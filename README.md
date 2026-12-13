@@ -73,6 +73,11 @@ Before nearness breaks a tie, the rest of the sentence chooses among the things 
 - **Where the thing is now must be true of it.** *ex/ab/dē* and *in* with the ablative say this. *lignum ex aquā movētur* and *lignum in aquā movētur* take the wood that lies in the water. A material counts when a tile of it touches the thing; anything else when the thing is part of it or within a body's length.
 - **Where it is to end up should not be true already.** *in* with the accusative, *sursum*, *deōrsum*, *procul* and *prope* say this. *lignum in aquam movētur* prefers the wood that is not yet in the water.
 
+## Going somewhere, and many things at once
+
+- **A thing moved to a place is carried there.** "*ad* X" sets it down beside X; *in* with the accusative puts it into X. *movē lapidem ad hostem*, *saxum ad iānuam movētur*, *movē Durzam ad mē*. It is freed, the ground in the way is bored through, and the carrying and lifting are paid for. If it is there already, nothing needs doing.
+- **A plural names every thing that fits the words best**, up to twelve: *frange lapidēs*, *necā hostēs*, *lapidēs ad Durzam moveantur*. Each is made so, and the cost is the sum. A block of tiles counts tile by tile, so *ligna* is every piece of wood, wall or plank. A singular names the one that fits best.
+
 ## Names
 
 Every player must give a name before a game starts. It must end in **-us** (second declension, masculine: *Bromus, Bromī, Bromō, Bromum, Brome*) or **-a** (first declension, feminine: *Durza, Durzae, Durzam, Durzā*), and it declines like any noun of that declension, with its endings' quantities (*cor Bromī*, *lapide Durzā*). It cannot be a Latin word, and it becomes a defined word of that game ("hic homō", numbered one above *homō*). It is listed in the codex.

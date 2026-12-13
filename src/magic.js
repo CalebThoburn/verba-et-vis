@@ -4,7 +4,7 @@
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable } from './body.js';
-import { resolve as resolveNP, refOf, doorCenter, personPos } from './target.js';
+import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos } from './target.js';
 
 export const G = 9.81;
 export const ETA = 0.25;                 // a body turns food into work at ~25%
@@ -84,7 +84,36 @@ function castSeq(ctx, seq) {
   return plan;
 }
 
+/** A plural names every thing that fits the words best ("frange lapidēs", "movē ligna ad mē"): each is made so, and
+ *  the cost is the sum. A singular names the one that fits best. */
 function castAct(ctx) {
+  const np = ctx.intent.patient;
+  if (!ctx.presetTarget && np && np.num === 'pl' && !np.self && !['throw', 'create'].includes(ctx.intent.action) && ctx.intent.action) {
+    // a block of tiles is many things: each tile is one of them ("ligna": every piece of wood, wall or plank)
+    const all = rankNP(ctx, np, ctx.intent.action).flatMap(c => c.type === 'tile' && c.tiles?.length > 1
+      ? c.tiles.map(q => ({ ...c, tiles: [q], pos: { x: (q.x + 0.5) * TILE, y: (q.y + 0.5) * TILE }, desc: `a tile of ${c.mat}` })) : [c]);
+    const top = all[0]?.score, group = [];
+    for (const c of all) if (c.score >= top && !group.some(d => sameThing(c, d)) && group.length < 12) group.push(c);
+    if (group.length > 1) {
+      const plans = group.map(c => castOne({ ...ctx, presetTarget: c }));
+      const ok = plans.filter(q => q.ok), use = ok.length ? ok : plans;
+      const P = { ...use[0], steps: [], fx: [], notes: [], wardList: [] };
+      for (const q of use) {
+        P.steps.push(...q.steps.map(x => ({ ...x, what: `${q.targetDesc}: ${x.what}` })));
+        P.fx.push(...q.fx);
+        for (const n of q.notes) if (!P.notes.includes(n)) P.notes.push(n);
+        for (const w of q.wardList || []) if (!P.wardList.includes(w)) P.wardList.push(w);
+      }
+      for (const k of ['base', 'ward', 'work', 'total']) P[k] = use.reduce((s, q) => s + (q[k] || 0), 0);
+      P.ok = ok.length > 0;
+      P.targetDesc = `${use.length} things: ${use.map(q => q.targetDesc).join(', ')}`;
+      P.notes.unshift(`"${np.lemma}" is plural: the words name ${use.length} of them${ok.length < plans.length ? ` (${plans.length - ok.length} could not be made so)` : ''}.`);
+      return P;
+    }
+  }
+  return castOne(ctx);
+}
+function castOne(ctx) {
   const { intent, lex } = ctx;
   const plan = { steps: [], fx: [], notes: [...intent.notes], targetDesc: '', targetPos: null, wardOf: null, ok: true };
   const say = (m) => plan.notes.push(m);
@@ -183,6 +212,8 @@ function castAct(ctx) {
   const o = { strength, speed, instrument: I ? instrumentOf(ctx, I) : null };
   if (I && !o.instrument) { const v = matterOf(ctx, I); o.instrument = { name: I.desc, mass: v.mass || 0, mat: v.mat || I.type, hard: 0, fire: I.type === 'fire', free: [], pos: I.pos || ctx.cursor, src: null }; }
 
+  // "movē lapidem ad hostem", "saxum in aquam movētur": the thing is carried where the words say
+  if (!o.instrument && intent.goal && ['move', 'push', 'pull', 'raise', 'fall'].includes(act) && goalCarry(ctx, t, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
   // a broken part's work, done by the magic in its place: "sanguis meus fluat" when the heart is broken
   if (!o.instrument && officiumAct(ctx, t, act, step, plan)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   if (act === 'flow' || act === 'stanch') { o.stanch = act === 'stanch'; const n0 = plan.notes.length; flowAct(ctx, t, step, plan, o); if (!plan.ok && !plan.steps.length) { plan.notes.length = n0; physical(ctx, t, act, step, plan, o); } plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
@@ -505,6 +536,31 @@ function instrumentCast(ctx, t, act, step, plan, o, handler) {
   plan.fx.push({ k: 'carry', src: T.src, from, to, dur, by: ctx.caster.id, then: innerFx });
 }
 const cap = (x) => x[0].toUpperCase() + x.slice(1);
+/** A thing moved "ad" something is carried to it and set down beside it; moved "in" something (accusative), into it. */
+function goalCarry(ctx, t, step, plan, o) {
+  const T = ['tile', 'stone', 'piece', 'door', 'person', 'tree'].includes(t.type) ? instrumentOf(ctx, t) : null;
+  if (!T || !T.mass) return false;
+  const g = resolve(ctx, ctx.intent.goal, 'use', { exclude: (c) => sameThing(c, t) });
+  if (!g || g.type === 'none') { plan.ok = false; plan.notes.push(g?.why || 'Where to? The words name no place.'); return true; }
+  const w = ctx.world, into = ctx.intent.goal.prep === 'in';
+  const from = T.pos, at = g.pos || ctx.cursor, d0 = distM(from, at);
+  if (d0 < (into ? 0.3 : 1)) { plan.notes.push(`${cap(t.desc)} is ${into ? 'in' : 'at'} ${g.desc} already.`); return true; }
+  const k = into ? 1 : Math.max(0, (d0 - 0.8) / d0), to = { x: from.x + (at.x - from.x) * k, y: from.y + (at.y - from.y) * k };
+  const bore = blocked(w, from, to, g, T) ? solidBetween(w, from, to, g, T) : [];
+  if (bore.length) {
+    plan.notes.push(`The way to ${g.desc} is shut by solid ground: the magic bores through ${bore.length} tile${bore.length > 1 ? 's' : ''} of it.`);
+    step(`bore a way through ${bore.length} tile${bore.length > 1 ? 's' : ''}`, bore.reduce((s, q) => s + (w.mats[q.m]?.break || 300), 0), 'fracture energy');
+    bore.forEach(q => plan.fx.push({ k: 'shatter', x: q.x, y: q.y, m: q.m, drops: w.mats[q.m]?.drops || q.m }));
+  }
+  for (const [what, J, how] of T.free) step(what, J, how);
+  if (T.pouch) plan.fx.push({ k: 'inv', item: 'lapis', n: -1 });
+  const d = distM(from, to), v = o.speed >= 40 ? 10 : o.speed <= 12 ? 1.5 : 4, rise = Math.max(0, (from.y - to.y) / PXM);
+  step(`carry ${T.person ? T.name : 'the ' + T.name} ${d.toFixed(1)} m ${into ? 'into' : 'to'} ${g.desc} (${T.mass.toFixed(T.mass < 10 ? 1 : 0)} kg at ${v} m/s)`, 0.5 * T.mass * v * v, '½mv² to set it moving');
+  if (rise > 0.05) step(`lift it ${rise.toFixed(1)} m`, T.mass * G * rise, 'mgh');
+  if (t.type === 'person' && t.p !== ctx.caster) plan.wardOf = t.p;
+  plan.fx.push({ k: 'carry', src: T.src, from, to, dur: Math.max(0.35, Math.min(3, d / v)), by: ctx.caster.id, then: [] });
+  return true;
+}
 function intentRole(ctx) { return ctx.intent.agent ? 'vocative' : 'ablative'; }
 function targetHardness(ctx, t) {
   const H = (m) => ctx.world.mats[m]?.hard ?? 1;

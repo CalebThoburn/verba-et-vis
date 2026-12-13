@@ -1106,7 +1106,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   const goalNP = nps.find(n => n.role === 'goal');
   const srcNP = nps.find(n => n.role === 'source');
   const ppNP = (x) => ({ at: x.i, gen: genOf(x.a), lemma: x.a.lemma, self: x.a.lemma === 'ego', name: x.a.pos === 'name' ? x.a.lemma : null, pos: x.a.pos, num: x.a.num, mods: [...(x.mods || [])], desc: [...(x.desc || [])], poss: possOf(x.possN) });
-  if (goalNP) intent.goal = ppNP(goalNP);
+  if (goalNP) intent.goal = { ...ppNP(goalNP), prep: goalNP.prep };
   if (srcNP) intent.source = ppNP(srcNP);
   const atNP = nps.find(n => n.role === 'at');
   if (atNP) intent.at = { ...ppNP(atNP), prep: atNP.prep };
