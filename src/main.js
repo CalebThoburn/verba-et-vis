@@ -8,8 +8,8 @@ import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
-const [lexSrc, codex, comp, book1] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.book1.json'].map(u => fetch(u).then(r => r.json())));
-lexSrc.extra = book1;     // every word of Pliny's book 1 (Whitaker's dictionary); hand-made entries take precedence
+const [lexSrc, codex, comp, book1] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.vol1.json'].map(u => fetch(u).then(r => r.json())));
+lexSrc.extra = book1;     // every word of Pliny's volume 1, books 1-2 (Whitaker's dictionary); hand-made entries take precedence
 const attested = new Set(Object.keys(codex.lemmas));
 const lex = new Lexicon(lexSrc, attested);
 

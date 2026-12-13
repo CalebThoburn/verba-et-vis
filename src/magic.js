@@ -69,6 +69,7 @@ export function castSpell(ctx) {
   const o = { strength, speed, instrument: I ? instrumentOf(ctx, I) : null };
   if (I && !o.instrument) { plan.base = 0; plan.ok = false; say(`${I.desc} cannot be used to do anything.`); return finish(plan, ctx); }
 
+  if (act === 'flow') { flowAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
   if (act === 'join') { joinAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   const handler = { door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type];
   if (o.instrument) {
@@ -86,6 +87,45 @@ function refresh(ctx, t) {
   if (t.type === 'part') { const p = ctx.persons.find(q => q.id === t.p.id) || t.p; const nodes = t.nodes.map(n => byPath(p.body, n.path)).filter(Boolean); return { ...t, p, nodes, pos: personPos(ctx, p) }; }
   if (t.type === 'person') { const p = ctx.persons.find(q => q.id === t.p.id) || t.p; return { ...t, p, pos: personPos(ctx, p) }; }
   return t;
+}
+
+// ------------------------------------------------------------ flowing ("fluat": what flows is a fluid, and it flows somewhere)
+// Plin. 2.106: "amnes retro fluere"; 16.39.192: trees girdled to the pith so that their moisture flows out.
+function flowAct(ctx, t, step, plan, o) {
+  const w = ctx.world, I = o.instrument;
+  const toward = ctx.intent.goal ? resolve(ctx, ctx.intent.goal, 'flow') : null;
+  if (toward && toward.type === 'none') { plan.ok = false; plan.notes.push(toward.why); return; }
+  if (t.type === 'tile' && w.mats[t.mat]?.fluid) {
+    const aim = toward?.pos || ctx.cursor;
+    const back = ctx.intent.adverbs.includes('back');
+    const mass = w.mats[t.mat].density * TILE_VOL, v = 2;
+    for (const q of t.tiles) {
+      const from = { x: (q.x + .5) * TILE, y: (q.y + .5) * TILE }, dir = (back ? -1 : 1) * (Math.sign(aim.x - from.x) || 1);
+      const rise = Math.max(0, (from.y - aim.y) / PXM);
+      step(`set ${mass.toFixed(0)} kg of ${t.mat} flowing at ${v} m/s${rise > 0.1 ? `, ${rise.toFixed(1)} m uphill` : ''}`, 0.5 * mass * v * v + mass * G * rise, rise > 0.1 ? '½mv² + mgh: water does not climb by itself' : '½mv²');
+      plan.fx.push({ k: 'block', x: q.x, y: q.y, m: t.mat, vx: dir * v * PXM, vy: rise > 0.1 ? -Math.sqrt(2 * G * rise) * PXM : 0 });
+    }
+    return;
+  }
+  // blood flows when a vein is opened: the cheapest vein to reach
+  if (t.type === 'part' && t.nodes.some(n => n.n === 'sanguis' || n.n === 'vena')) {
+    const p = t.p; plan.wardOf = p;
+    const veins = partsNamed(p.body, 'vena');
+    if (!veins.length) { plan.notes.push('Every vein is already open: the blood is flowing.'); return; }
+    const opts = veins.map(n => I ? { n, ...layeredCost(p.body, n) } : { n, J: n.brk, path: [n] }).sort((a, b) => a.J - b.J);
+    const c = opts[0];
+    for (const q of c.path) step(`${q === c.n ? 'open a vein' : 'cut through the ' + q.n}${q === c.n ? ` in the ${regionOf(p.body, q)?.n || 'body'}` : ''}`, q.brk, q === c.n ? 'Plin. 11.37.219: the veins are the rivers of the blood' : 'bond energy');
+    plan.fx.push({ k: 'person', id: p.id, op: 'break', paths: c.path.map(q => q.path), cause: `bled by ${ctx.caster.name}'s word` });
+    return;
+  }
+  // a tree's moisture flows out when it is cut round into the pith
+  if (t.type === 'treepart' && ['sanguis', 'vena'].includes(t.sub) || t.type === 'tree') {
+    const tb = w.mats.arbor.break;
+    step('cut a ring into the pith so the moisture runs out', 0.92 * tb / 12, 'Plin. 16.39.192: girdled into the pith, "ut omnis umor stantibus defluat"');
+    plan.fx.push({ k: 'tree', id: t.tree.id, op: 'wither' });
+    return;
+  }
+  plan.ok = false; plan.notes.push(`${t.desc} is not a fluid: it cannot flow.`);
 }
 
 // ------------------------------------------------------------ joining ("iunge", and "reiunge": join back to what it was joined to)

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Widen the vocabulary to every word Pliny uses in book 1 (his table of contents, NH 1).
+// Widen the vocabulary to every word Pliny uses in volume 1 (NH books 1 and 2).
 // Each word of book 1 is lemmatised against William Whitaker's WORDS dictionary (DICTLINE.GEN,
 // "permission is hereby freely given for any and all use of program and data"): every dictionary
 // entry is turned into our own lexicon format, all its forms are generated with our own grammar,
 // and the entry is kept if Pliny's book 1 contains one of them.
-// usage: node tools/import_whitaker.mjs /path/to/DICTLINE.GEN   -> data/lexicon.book1.json
+// usage: node tools/import_whitaker.mjs /path/to/DICTLINE.GEN   -> data/lexicon.vol1.json
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -14,11 +14,13 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dictPath = process.argv[2];
 if (!dictPath) { console.error('usage: node tools/import_whitaker.mjs DICTLINE.GEN'); process.exit(1); }
 const hand = JSON.parse(fs.readFileSync(path.join(root, 'data/lexicon.src.json'), 'utf8'));
+const handParticles = new Set([...Object.keys(hand.particles.prep_acc), ...Object.keys(hand.particles.prep_abl), ...(hand.particles.conj || [])].map(norm));
+const handKinds = new Set([...hand.nouns.map(e => 'noun|' + norm(e.l)), ...hand.adjectives.map(e => 'adj|' + norm(e.l)), ...hand.verbs.map(e => 'verb|' + norm(e.l))]);
 const handLemmas = new Set([...hand.nouns, ...hand.adjectives, ...hand.verbs].map(e => norm(e.l)));
 
-// every word form in book 1 (section numbers and page refs are not words)
+// every word form in volume 1 (books 1 and 2: the contents, and the cosmos); section numbers are not words
 const book1 = new Set();
-for (const line of fs.readFileSync(path.join(root, 'data/pliny/nh01.txt'), 'utf8').split('\n')) {
+for (const line of ['nh01', 'nh02'].flatMap(b => fs.readFileSync(path.join(root, `data/pliny/${b}.txt`), 'utf8').split('\n'))) {
   const text = line.split('\t')[1] || '';
   for (const w of norm(text).replace(/[^a-z]+/g, ' ').split(' ')) if (w.length >= 2 && !/^[iuxlcdm]+$/.test(w)) book1.add(w);
 }
@@ -47,6 +49,7 @@ function convert(line) {
   const age = flags[1], freq = flags[4];
   if (['F', 'G', 'H'].includes(age)) return null;                    // late and medieval words: not Pliny's Latin
   const rank = 'ABCDEFI'.indexOf(freq) < 0 ? 9 : 'ABCDEFI'.indexOf(freq);
+  if (pos === 'N' && a === 9) return st[0] ? { kind: 'noun', e: { l: st[0], d: 'fixed', g: GEN[rest[3]] || 'n', gloss: gloss(meaning) }, rank, forms: () => nounForms({ l: st[0], d: 'fixed' }) } : null;
   if (pos === 'N') {
     const g = GEN[rest[3]] || 'm', [s1, s2] = st;
     let e = null;
@@ -62,10 +65,22 @@ function convert(line) {
     if (!e || !s1) return null;
     return { kind: 'noun', e: { ...e, gloss: gloss(meaning) }, rank, forms: () => nounForms(e) };
   }
-  if (pos === 'ADJ' && rest[3] === 'POS' || pos === 'ADJ' && st[2] && st[3]) {
+  if (pos === 'NUM') {
+    // cardinals (unus, duo, tres, ducenti; centum and decem do not decline), and their ordinals
+    const [s1, s2] = st, list = [];
+    const fixed = { du: ['duo', 'duae', 'duorum', 'duarum', 'duobus', 'duabus', 'duos', 'duas'], tr: ['tres', 'tria', 'trium', 'tribus'] };
+    if (a === 2 && s1) list.push({ l: s1, d: 'fixed', num: 'pl' });
+    else if (a === 1 && b === 1 && s1) list.push({ l: s1 + 'us', d: 12, st: s1 });
+    else if (a === 1 && fixed[s1]) list.push({ l: fixed[s1][0], d: 'fixed', forms: fixed[s1], num: 'pl' });
+    else if (a === 1 && b === 4 && s1) list.push({ l: s1 + 'i', d: 12, st: s1, noDegree: true });
+    if (s2 && s2.length > 2) list.push({ l: s2 + 'us', d: 12, st: s2, noDegree: true });
+    if (!list.length) return null;
+    return list.map(e => ({ kind: 'adj', e: { ...e, gloss: gloss(meaning) }, rank, forms: () => adjForms(e) }));
+  }
+  if (pos === 'ADJ' && ['POS', 'X'].includes(rest[3])) {
     const [s1, s2] = st;
     let e = null;
-    if (a === 1 && b === 1) e = { l: s1 + 'us', d: 12, st: s2 };
+    if (a === 1 && (b === 1 || b === 3)) e = { l: s1 + 'us', d: 12, st: s2 };     // 1 3: unus, solus, totus (genitive -ius)
     else if (a === 1 && b === 2) e = { l: s1, d: 12, st: s2 };
     else if (a === 3 && b === 1) e = { l: s1, d: 3, n: s1, gen: s2 + 'is' };
     else if (a === 3 && b === 2) e = { l: s1 + 'is', d: 3, n: s1 + 'e', gen: s2 + 'is' };
@@ -73,13 +88,30 @@ function convert(line) {
     if (!e || !s1) return null;
     return { kind: 'adj', e: { ...e, gloss: gloss(meaning) }, rank, forms: () => adjForms(e) };
   }
-  if (pos === 'ADV' && (rest[1] === 'POS' || !rest[1]) && st[0]) {
+  if (pos === 'ADV' && ['POS', 'COMP', 'SUPER', 'X', undefined].includes(rest[1]) && st[0]) {
     const e = { l: st[0], gloss: gloss(meaning) };
     return { kind: 'adv', e, rank, forms: () => [{ form: st[0] }] };
   }
+  if (pos === 'V' && [[3, 2], [6, 1], [5, 1], [5, 2], [6, 2]].some(([x, y]) => a === x && b === y)) {
+    // irregular families: fero, eo, compounds of sum, possum, volo/nolo/malo
+    const kind = rest[3] || '', [s1, s2, s3, s4] = st;
+    if (!s1) return null;
+    let c, l;
+    if (a === 3) { c = 'fero'; l = s1 + 'o'; }
+    else if (a === 6 && b === 1) { c = 'eo'; l = s1.replace(/e$/, '') + 'eo'; }
+    else if (a === 5) { c = 'sumc'; l = s1 + 'um'; if (l === 'sum') return null; }
+    else { c = { uol: 'volo', nol: 'nolo', mal: 'malo' }[s1]; l = c; if (!c) return null; }
+    const e = { l, c, st: [s1, s2, s3, s4], gloss: gloss(meaning) };
+    if (kind === 'INTRANS' || c === 'sumc' || c === 'eo' && kind !== 'TRANS') e.intr = true;
+    const act = NOT_PHYSICAL.has(l) ? null : actOf(meaning);
+    if (act) { e.act = act; e.actFrom = 'gloss'; }
+    return { kind: 'verb', e, rank, forms: () => verbForms(e) };
+  }
+  if (pos === 'PREP' && st[0]) return { kind: 'prep', e: { l: st[0], gov: (rest[1] || '').toLowerCase() }, rank, forms: () => [{ form: st[0] }] };
+  if (pos === 'CONJ' && st[0]) return { kind: 'conj', e: { l: st[0] }, rank, forms: () => [{ form: st[0] }] };
   if (pos === 'V') {
     const kind = rest[3] || '', dep = kind === 'DEP', [s1, s2, s3, s4] = st;
-    if (['IMPERS', 'SEMIDEP', 'PERFDEF'].includes(kind) || !s1 || !s2) return null;
+    if (['IMPERS', 'PERFDEF'].includes(kind) || !s1 || !s2) return null;   // semideponents (audeo, soleo) keep an active present
     let c = null, p1, inf;
     if (a === 1 && b === 1) { c = 1; p1 = s1 + (dep ? 'or' : 'o'); inf = s2 + (dep ? 'ari' : 'are'); }
     else if (a === 2 && b === 1) { c = 2; p1 = s1 + (dep ? 'eor' : 'eo'); inf = s2 + (dep ? 'eri' : 'ere'); }
@@ -87,6 +119,7 @@ function convert(line) {
     else if (a === 3 && b === 4) { c = 4; p1 = s1 + (dep ? 'or' : 'o'); inf = s2 + (dep ? 'iri' : 'ire'); }
     if (!c) return null;
     const e = { l: p1, c, pp: [p1, inf, dep || !s3 ? null : s3 + 'i', s4 ? s4 + 'um' : null], gloss: gloss(meaning) };
+    if (kind === 'SEMIDEP') e.pp[2] = null;
     if (dep) e.dep = true;
     if (kind === 'INTRANS') e.intr = true;
     const act = NOT_PHYSICAL.has(p1) ? null : actOf(meaning);
@@ -119,22 +152,38 @@ const keep = new Map();      // lemma -> best entry
 let n = 0;
 for (const raw of fs.readFileSync(dictPath, 'latin1').split(/\r?\n/)) {
   if (raw.length < 80) continue;
-  const c = convert(raw);
-  if (!c) continue;
+  const cs = convert(raw);
+  if (!cs) continue;
+  for (const c of [].concat(cs)) {
   n++;
-  if (handLemmas.has(c.e.l)) continue;
+  // a hand verb and an irregular one with the same first form (volo "fly", volo "want") are both kept
+  if (handKinds.has(c.kind + '|' + c.e.l) && !(c.kind === 'verb' && typeof c.e.c === 'string' && c.e.c !== '3io') || handParticles.has(c.e.l) && (c.kind === 'prep' || c.kind === 'conj')) continue;
   let forms; try { forms = c.forms(); } catch { continue; }
-  const hits = [...forms.filter(f => book1.has(f.form)).map(f => f.form), ...(c.kind === 'adv' ? [] : stemHits(raw, c.kind))];
+  const regular = ['noun', 'adj'].includes(c.kind) && c.e.d !== 'fixed' || c.kind === 'verb' && typeof c.e.c !== 'string' || c.e.c === '3io';
+  const hits = [...forms.filter(f => book1.has(f.form)).map(f => f.form), ...(regular ? stemHits(raw, c.kind) : [])];
   if (!hits.length) continue;
-  const prev = keep.get(c.e.l);
-  if (!prev || c.rank < prev.rank) keep.set(c.e.l, { ...c, hits: new Set(hits) });
+  const key = c.kind === 'prep' ? c.e.l + '|' + c.e.gov : [c.kind, c.e.l, c.e.d, c.e.g, c.e.st, c.e.gen, c.e.c].join('|');   // homographs that decline differently are kept apart
+  const prev = keep.get(key);
+  if (!prev || c.rank < prev.rank) keep.set(key, { ...c, hits: new Set(hits) });
+  }
 }
-const out = { source: "Every word of Pliny, NH book 1, lemmatised with William Whitaker's WORDS (DICTLINE.GEN; free for any use)", nouns: [], adjectives: [], verbs: [], adverbs: [] };
+const out = { source: "Every word of Pliny, NH volume 1 (books 1 and 2), lemmatised with William Whitaker's WORDS (DICTLINE.GEN; free for any use)", nouns: [], adjectives: [], verbs: [], adverbs: [], prepositions: [], conjunctions: [] };
 const covered = new Set();
-for (const c of keep.values()) { out[{ noun: 'nouns', adj: 'adjectives', verb: 'verbs', adv: 'adverbs' }[c.kind]].push(c.e); c.hits.forEach(h => covered.add(h)); }
+// a lemma that is both noun and verb etc. keeps each reading; the same lemma twice in one kind keeps the commonest
+const seenL = new Set();
+for (const c of [...keep.values()].sort((x, y) => x.rank - y.rank)) {
+  c.hits.forEach(h => covered.add(h));
+  if (c.kind === 'prep') { out.prepositions.push([c.e.l, c.e.gov]); continue; }
+  if (c.kind === 'conj') { out.conjunctions.push(c.e.l); continue; }
+  // a homograph of another lemma (liber "book" beside liber "free") is told apart by a mark: liber²
+  if (handLemmas.has(norm(c.e.l)) || seenL.has(c.e.l)) { let k = 2; while (seenL.has(c.e.l + '⁰¹²³⁴⁵⁶⁷⁸⁹'[k])) k++; c.e.l += '⁰¹²³⁴⁵⁶⁷⁸⁹'[k]; }
+  seenL.add(c.e.l);
+  out[{ noun: 'nouns', adj: 'adjectives', verb: 'verbs', adv: 'adverbs' }[c.kind]].push(c.e);
+}
 for (const k of ['nouns', 'adjectives', 'verbs', 'adverbs']) out[k].sort((x, y) => x.l.localeCompare(y.l));
-fs.writeFileSync(path.join(root, 'data/lexicon.book1.json'), JSON.stringify(out));
+out.conjunctions = [...new Set(out.conjunctions)];
+fs.writeFileSync(path.join(root, 'data/lexicon.vol1.json'), JSON.stringify(out));
 const miss = [...book1].filter(w => !covered.has(w));
 console.log(`${n} dictionary entries read; kept ${out.nouns.length} nouns, ${out.adjectives.length} adjectives, ${out.adverbs.length} adverbs, ${out.verbs.length} verbs (${out.verbs.filter(v => v.act).length} with a physical act from their gloss)`);
-console.log(`book 1 forms: ${book1.size}; covered ${covered.size}; not lemmatised ${miss.length} (names, particles, irregulars), e.g. ${miss.slice(0, 40).join(' ')}`);
+console.log(`volume 1 forms: ${book1.size}; covered ${covered.size}; not lemmatised ${miss.length} (names, particles, irregulars), e.g. ${miss.slice(0, 40).join(' ')}`);
 if (process.argv[3] === '--misses') fs.writeFileSync(process.argv[4], miss.join('\n'));

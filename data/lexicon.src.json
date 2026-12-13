@@ -1532,6 +1532,24 @@
    ],
    "gloss": "pluck out, uproot",
    "act": "detach"
+  },
+  {
+   "l": "fluo",
+   "c": 3,
+   "pp": [
+    "fluo",
+    "fluere",
+    "fluxi",
+    "fluxum"
+   ],
+   "intr": true,
+   "gloss": "flow, stream",
+   "act": "flow",
+   "books": [
+    2,
+    16,
+    31
+   ]
   }
  ],
  "particles": {
@@ -1580,7 +1598,13 @@
    "semper": "long",
    "diu": "long",
    "omnino": "all",
-   "prorsus": "all"
+   "prorsus": "all",
+   "retro": "back",
+   "semel": null,
+   "bis": null,
+   "ter": null,
+   "minus": null,
+   "magis": null
   },
   "conj": [
    "o",

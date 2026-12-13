@@ -26,6 +26,7 @@ const ENDINGS = {
 export function nounForms(e) {
   const out = [];
   const add = (form, c, n) => out.push({ form: norm(form), lemma: e.l, pos: 'noun', case: c, num: n, gen: e.g });
+  if (e.d === 'fixed') { (e.forms || [e.l]).forEach(f => out.push({ form: norm(f), lemma: e.l, pos: 'noun', case: 'any', num: e.num || 'sg', gen: e.g })); return out; }
   if (e.d === 'vis') {
     [['uis', 'nom', 'sg'], ['uim', 'acc', 'sg'], ['ui', 'abl', 'sg'], ['uires', 'nom', 'pl'], ['uires', 'acc', 'pl'], ['uirium', 'gen', 'pl'], ['uiribus', 'abl', 'pl']]
       .forEach(([f, c, n]) => add(f, c, n));
@@ -81,11 +82,21 @@ function adj3(lemma, nomMF, nomN, stem, extra) {
   return out;
 }
 export function adjForms(e) {
-  if (e.d === 12) {
-    const stem = e.st || e.l.replace(/us$/, '');
-    return adj12(e.l, stem, e.l, {});
+  if (e.d === 'fixed') return (e.forms || [e.l]).map(f => ({ form: norm(f), lemma: e.l, pos: 'adj', case: 'any', num: e.num || 'pl', gen: 'any' }));
+  const stem = e.d === 12 ? (e.st || e.l.replace(/us$/, '')) : e.gen.replace(/is$/, '');
+  const out = e.d === 12 ? adj12(e.l, stem, e.l, {}) : adj3(e.l, e.l, e.n || e.l, stem, {});
+  if (e.mod || e.noDegree) return out;
+  // degrees (longior, longissimus; acerrimus, facillimus) and the adverb (longe, fortiter)
+  const comp = (g, f, c, n) => out.push({ form: norm(f), lemma: e.l, pos: 'adj', case: c, num: n, gen: g, degree: 'comp' });
+  for (const g of ['m', 'f', 'n']) {
+    const nom = g === 'n' ? stem + 'ius' : stem + 'ior';
+    [nom, stem + 'ioris', stem + 'iori', g === 'n' ? nom : stem + 'iorem', stem + 'iore', nom].forEach((f, i) => comp(g, f, CASES[i], 'sg'));
+    (g === 'n' ? ['iora', 'iorum', 'ioribus', 'iora', 'ioribus', 'iora'] : ['iores', 'iorum', 'ioribus', 'iores', 'ioribus', 'iores']).forEach((x, i) => comp(g, stem + x, CASES[i], 'pl'));
   }
-  return adj3(e.l, e.l, e.n || e.l, e.gen.replace(/is$/, ''), {});
+  const sup = /er$/.test(e.l) ? e.l + 'rim' : /(fac|simil|difficil|dissimil|gracil|humil)is$/.test(e.l) ? stem + 'lim' : stem + 'issim';
+  out.push(...adj12(e.l, sup, sup + 'us', { pos: 'adj', degree: 'sup' }));
+  out.push({ form: norm(e.d === 12 ? stem + 'e' : (/nt$/.test(stem) ? stem + 'er' : stem + 'iter')), lemma: e.l, pos: 'adv', role: null }, { form: norm(stem + 'ius'), lemma: e.l, pos: 'adv', role: null, degree: 'comp' }, { form: norm(sup + 'e'), lemma: e.l, pos: 'adv', role: null, degree: 'sup' });
+  return out;
 }
 
 // ---------- verbs ----------
@@ -96,7 +107,18 @@ const SUM = [
   ['erit', 'ind', 3, 'sg', 'fut'], ['erunt', 'ind', 3, 'pl', 'fut'], ['erat', 'ind', 3, 'sg', 'impf'], ['fuit', 'ind', 3, 'sg', 'perf'], ['fuerunt', 'ind', 3, 'pl', 'perf'],
   ['esse', 'inf', 0, null], ['fiat', 'subj', 3, 'sg'], // fiat handled by fio too
 ];
+['eram', 'eras', 'erat', 'eramus', 'eratis', 'erant'].forEach((f, i) => SUM.splice(-1, 0, [f, 'ind', i % 3 + 1, i < 3 ? 'sg' : 'pl', 'impf']));
+['ero', 'eris', 'erit', 'erimus', 'eritis', 'erunt'].forEach((f, i) => SUM.splice(-1, 0, [f, 'ind', i % 3 + 1, i < 3 ? 'sg' : 'pl', 'fut']));
+['essem', 'esses', 'esset', 'essemus', 'essetis', 'essent', 'forem', 'fores', 'foret', 'foremus', 'foretis', 'forent'].forEach((f, i) => SUM.splice(-1, 0, [f, 'subj', i % 3 + 1, i % 6 < 3 ? 'sg' : 'pl', 'impf']));
+SUM.splice(-1, 0, ['sitis', 'subj', 2, 'pl'], ['sis', 'subj', 2, 'sg'], ['fore', 'inf', 0, null, 'fut'], ['futurus', 'part', 0, 'sg', 'fut']);
+SUM.splice(-1, 0, ['fuere', 'ind', 3, 'pl', 'perf']);
+for (const [ends, mood, t] of [[['i', 'isti', 'it', 'imus', 'istis', 'erunt'], 'ind', 'perf'], [['eram', 'eras', 'erat', 'eramus', 'eratis', 'erant'], 'ind', 'plup'], [['ero', 'eris', 'erit', 'erimus', 'eritis', 'erint'], 'ind', 'futp'], [['erim', 'eris', 'erit', 'erimus', 'eritis', 'erint'], 'subj', 'perf'], [['issem', 'isses', 'isset', 'issemus', 'issetis', 'issent'], 'subj', 'plup']])
+  ends.forEach((x, i) => SUM.splice(-1, 0, ['fu' + x, mood, i % 3 + 1, i < 3 ? 'sg' : 'pl', t]));
+SUM.splice(-1, 0, ['fuisse', 'inf', 0, null, 'perf']);
 const FIO = [
+  ['fio', 'ind', 1, 'sg'], ['fis', 'ind', 2, 'sg'], ['fimus', 'ind', 1, 'pl'], ['fitis', 'ind', 2, 'pl'],
+  ['fiebam', 'ind', 1, 'sg', 'impf'], ['fiebat', 'ind', 3, 'sg', 'impf'], ['fiebant', 'ind', 3, 'pl', 'impf'], ['fiam', 'subj', 1, 'sg'], ['fiamus', 'subj', 1, 'pl'],
+  ['fierem', 'subj', 1, 'sg', 'impf'], ['fieret', 'subj', 3, 'sg', 'impf'], ['fierent', 'subj', 3, 'pl', 'impf'], ['fient', 'ind', 3, 'pl', 'fut'],
   ['fit', 'ind', 3, 'sg'], ['fiunt', 'ind', 3, 'pl'], ['fiat', 'subj', 3, 'sg'], ['fiant', 'subj', 3, 'pl'], ['fi', 'imp', 2, 'sg'], ['fite', 'imp', 2, 'pl'], ['fieri', 'inf', 0, null], ['fiet', 'ind', 3, 'sg', 'fut'], ['factum', 'part', 0, null],
 ];
 
@@ -112,6 +134,7 @@ export function verbForms(e) {
     out.push(...adj12(e.l, 'fact', 'factus', { pos: 'part', partType: 'perf', verb: e.l }));
     return out;
   }
+  if (IRREGULAR[e.c]) return IRREGULAR[e.c](e, add, out);
   const [p1, inf, perf, sup] = e.pp;
   const c = e.c;
   let s; // present stem with theme vowel where relevant
@@ -175,6 +198,157 @@ export function verbForms(e) {
     const st = sup.replace(/um$/, '');
     out.push(...adj12(e.l, st, st + 'us', { pos: 'part', partType: 'perf', verb: e.l }));
   }
+  const infA = { 1: s + 're', 2: s + 're', 3: s + 'ere', '3io': s + 'ere', 4: s + 're' }[c];
+  moreTenses(e, add, out, {
+    act, pas: pas && !(e.intr && !e.dep),
+    impf: { 1: s + 'ba', 2: s + 'ba', 3: s + 'eba', '3io': s + 'ieba', 4: s + 'eba' }[c],
+    fut: (c === 1 || c === 2) ? ['bi', s] : ['e', { 3: s, '3io': s + 'i', 4: s }[c]],
+    subjImpf: infA, perf: perf && perf.replace(/i$/, ''), sup: sup && sup.replace(/um$/, ''),
+    gerund: { 1: s + 'nd', 2: s + 'nd', 3: s + 'end', '3io': s + 'iend', 4: s + 'end' }[c],
+  });
+  return out;
+}
+
+// the rest of a verb's paradigm: imperfect, future, imperfect subjunctive, the whole perfect system,
+// gerund and gerundive, future participle (Pliny writes all of them; a spell may too)
+const A6 = ['m', 's', 't', 'mus', 'tis', 'nt'], PS6 = ['r', 'ris', 'tur', 'mur', 'mini', 'ntur'];
+function moreTenses(e, add, out, o) {
+  const six = (stem, ends, mood, voice, tense) => ends.forEach((x, i) => add(stem + x, mood, ...P6[i], voice, tense));
+  if (o.impf) { if (o.act) six(o.impf, A6, 'ind', 'act', 'impf'); if (o.pas) six(o.impf, PS6, 'ind', 'pas', 'impf'); }
+  if (o.fut) {
+    const [kind, st] = o.fut;
+    if (kind === 'bi') {
+      if (o.act) ['bo', 'bis', 'bit', 'bimus', 'bitis', 'bunt'].forEach((x, i) => add(st + x, 'ind', ...P6[i], 'act', 'fut'));
+      if (o.pas) ['bor', 'beris', 'bitur', 'bimur', 'bimini', 'buntur'].forEach((x, i) => add(st + x, 'ind', ...P6[i], 'pas', 'fut'));
+    } else {
+      if (o.act) ['am', 'es', 'et', 'emus', 'etis', 'ent'].forEach((x, i) => add(st + x, 'ind', ...P6[i], 'act', 'fut'));
+      if (o.pas) ['ar', 'eris', 'etur', 'emur', 'emini', 'entur'].forEach((x, i) => add(st + x, 'ind', ...P6[i], 'pas', 'fut'));
+    }
+  }
+  if (o.subjImpf) { if (o.act) six(o.subjImpf, A6, 'subj', 'act', 'impf'); if (o.pas) six(o.subjImpf, PS6, 'subj', 'pas', 'impf'); }
+  if (o.perf && o.act !== false) perfectSystem(add, o.perf);
+  if (o.sup) out.push(...adj12(e.l, o.sup + 'ur', o.sup + 'urus', { pos: 'part', partType: 'fut', verb: e.l }));
+  if (o.gerund) out.push(...adj12(e.l, o.gerund, o.gerund + 'us', { pos: 'part', partType: 'gerundive', verb: e.l }));
+}
+function perfectSystem(add, ps) {
+  const T = (ends, mood, tense) => ends.forEach((x, i) => add(ps + x, mood, ...P6[i], 'act', tense));
+  T(['i', 'isti', 'it', 'imus', 'istis', 'erunt'], 'ind', 'perf'); add(ps + 'ere', 'ind', 3, 'pl', 'act', 'perf');
+  T(['eram', 'eras', 'erat', 'eramus', 'eratis', 'erant'], 'ind', 'plup');
+  T(['ero', 'eris', 'erit', 'erimus', 'eritis', 'erint'], 'ind', 'futp');
+  T(['erim', 'eris', 'erit', 'erimus', 'eritis', 'erint'], 'subj', 'perf');
+  T(['issem', 'isses', 'isset', 'issemus', 'issetis', 'issent'], 'subj', 'plup');
+  add(ps + 'isse', 'inf', 0, null, 'act', 'perf');
+  // syncopated perfects: amasti, amarunt, nosse; desiit, petiit
+  if (/[aeo][uv]$/.test(ps)) { const q = ps.slice(0, -1); [['sti', 'ind', 2, 'sg', 'perf'], ['stis', 'ind', 2, 'pl', 'perf'], ['runt', 'ind', 3, 'pl', 'perf'], ['ram', 'ind', 1, 'sg', 'plup'], ['rat', 'ind', 3, 'sg', 'plup'], ['rant', 'ind', 3, 'pl', 'plup'], ['rit', 'subj', 3, 'sg', 'perf'], ['rint', 'subj', 3, 'pl', 'perf'], ['ssem', 'subj', 1, 'sg', 'plup'], ['sset', 'subj', 3, 'sg', 'plup'], ['ssent', 'subj', 3, 'pl', 'plup'], ['sse', 'inf', 0, null, 'perf']].forEach(([x, m, p, n, t]) => add(q + x, m, p, n, 'act', t)); }
+  if (/i[uv]$/.test(ps)) { const q = ps.slice(0, -1); [['i', 'ind', 1, 'sg', 'perf'], ['it', 'ind', 3, 'sg', 'perf'], ['isti', 'ind', 2, 'sg', 'perf'], ['erunt', 'ind', 3, 'pl', 'perf'], ['erat', 'ind', 3, 'sg', 'plup'], ['isse', 'inf', 0, null, 'perf'], ['sse', 'inf', 0, null, 'perf'], ['sset', 'subj', 3, 'sg', 'plup']].forEach(([x, m, p, n, t]) => add(q + x, m, p, n, 'act', t)); }
+}
+
+// ---------- irregular verbs (eo, fero, the compounds of sum, volo/nolo/malo) ----------
+// Each takes Whitaker's stems: e.st = [present, infinitive, perfect, supine].
+const P6 = [[1, 'sg'], [2, 'sg'], [3, 'sg'], [1, 'pl'], [2, 'pl'], [3, 'pl']];
+const many = (add, forms, mood, voice, tense = 'pres') => forms.forEach((f, i) => f && add(f, mood, ...P6[i], voice, tense));
+function perfAndSupine(e, add, out, perf, sup) {
+  if (perf) perfectSystem(add, perf);
+  if (sup) { out.push(...adj12(e.l, sup, sup + 'us', { pos: 'part', partType: 'perf', verb: e.l })); out.push(...adj12(e.l, sup + 'ur', sup + 'urus', { pos: 'part', partType: 'fut', verb: e.l })); }
+}
+const IRREGULAR = {
+  // eo and its compounds: ab-eo, ex-eo, trans-eo ...
+  eo(e, add, out) {
+    const [s1, , s3, s4] = e.st, P = s1.replace(/e$/, '');
+    many(add, [P + 'eo', P + 'is', P + 'it', P + 'imus', P + 'itis', P + 'eunt'], 'ind', 'act');
+    many(add, [P + 'eam', P + 'eas', P + 'eat', P + 'eamus', P + 'eatis', P + 'eant'], 'subj', 'act');
+    add(P + 'i', 'imp', 2, 'sg'); add(P + 'ite', 'imp', 2, 'pl'); add(P + 'ito', 'imp', 3, 'sg'); add(P + 'ire', 'inf', 0, null);
+    add(P + 'ibit', 'ind', 3, 'sg', 'act', 'fut'); add(P + 'ibunt', 'ind', 3, 'pl', 'act', 'fut');
+    add(P + 'iit', 'ind', 3, 'sg', 'act', 'perf'); add(P + 'ierunt', 'ind', 3, 'pl', 'act', 'perf');
+    if (!e.intr) { many(add, [P + 'eor', P + 'iris', P + 'itur', P + 'imur', P + 'imini', P + 'euntur'], 'ind', 'pas'); add(P + 'eatur', 'subj', 3, 'sg', 'pas'); add(P + 'eantur', 'subj', 3, 'pl', 'pas'); add(P + 'iri', 'inf', 0, null, 'pas'); }
+    out.push(...adj3(e.l, P + 'iens', P + 'iens', P + 'eunt', { pos: 'part', partType: 'pres', verb: e.l }));
+    moreTenses(e, add, out, { act: true, pas: !e.intr, impf: P + 'iba', fut: ['bi', P + 'i'], subjImpf: P + 'ire', gerund: P + 'eund' });
+    perfectSystem(add, P + 'i'); add(P + 'isse', 'inf', 0, null, 'act', 'perf');   // contracted: abii, abiit, abisse
+    perfAndSupine(e, add, out, s3, s4);
+    return out;
+  },
+  // fero and its compounds: af-fero, au-fero, trans-fero ...
+  fero(e, add, out) {
+    const [X, , s3, s4] = e.st;
+    many(add, [X + 'o', X + 's', X + 't', X + 'imus', X + 'tis', X + 'unt'], 'ind', 'act');
+    many(add, [X + 'am', X + 'as', X + 'at', X + 'amus', X + 'atis', X + 'ant'], 'subj', 'act');
+    add(X, 'imp', 2, 'sg'); add(X + 'te', 'imp', 2, 'pl'); add(X + 'to', 'imp', 3, 'sg'); add(X + 're', 'inf', 0, null);
+    add(X + 'et', 'ind', 3, 'sg', 'act', 'fut'); add(X + 'ent', 'ind', 3, 'pl', 'act', 'fut');
+    many(add, [X + 'or', X + 'ris', X + 'tur', X + 'imur', X + 'imini', X + 'untur'], 'ind', 'pas');
+    many(add, [X + 'ar', X + 'aris', X + 'atur', X + 'amur', X + 'amini', X + 'antur'], 'subj', 'pas');
+    add(X + 'ri', 'inf', 0, null, 'pas'); add(X + 'etur', 'ind', 3, 'sg', 'pas', 'fut'); add(X + 'entur', 'ind', 3, 'pl', 'pas', 'fut');
+    out.push(...adj3(e.l, X + 'ens', X + 'ens', X + 'ent', { pos: 'part', partType: 'pres', verb: e.l }));
+    moreTenses(e, add, out, { act: true, pas: true, impf: X + 'eba', fut: ['e', X], subjImpf: X + 're', gerund: X + 'end' });
+    perfAndSupine(e, add, out, s3, s4);
+    return out;
+  },
+  // compounds of sum: ab-sum, ad-sum, pro-sum, possum ...
+  sumc(e, add, out) {
+    const [S, V, s3] = e.st, pot = S === 'poss';
+    many(add, [S + 'um', V + 'es', V + 'est', S + 'umus', V + 'estis', S + 'unt'], 'ind', 'act');
+    many(add, [S + 'im', S + 'is', S + 'it', S + 'imus', S + 'itis', S + 'int'], 'subj', 'act');
+    add(pot ? 'posse' : V + 'esse', 'inf', 0, null);
+    add(V + 'erit', 'ind', 3, 'sg', 'act', 'fut'); add(V + 'erunt', 'ind', 3, 'pl', 'act', 'fut');
+    add(V + 'erat', 'ind', 3, 'sg', 'act', 'impf'); add(V + 'erant', 'ind', 3, 'pl', 'act', 'impf');
+    if (!pot) { add(V + 'es', 'imp', 2, 'sg'); add(V + 'este', 'imp', 2, 'pl'); }
+    ['eram', 'eras', 'erat', 'eramus', 'eratis', 'erant'].forEach((x, i) => add(V + x, 'ind', ...P6[i], 'act', 'impf'));
+    ['ero', 'eris', 'erit', 'erimus', 'eritis', 'erunt'].forEach((x, i) => add(V + x, 'ind', ...P6[i], 'act', 'fut'));
+    A6.forEach((x, i) => add((pot ? 'posse' : V + 'esse') + x, 'subj', ...P6[i], 'act', 'impf'));
+    const pp = pot ? 'pot' : S;
+    if (pot || /s$/.test(S)) out.push(...adj3(e.l, pp + 'ens', pp + 'ens', pp + 'ent', { pos: 'part', partType: 'pres', verb: e.l }));
+    perfAndSupine(e, add, out, s3, null);
+    return out;
+  },
+  volo(e, add, out) { return wish(e, add, out, ['volo', 'vis', 'vult', 'volumus', 'vultis', 'volunt'], 'vel', 'velle', 'volu', 'volent'); },
+  nolo(e, add, out) { wish(e, add, out, ['nolo', 'non vis', 'non vult', 'nolumus', 'non vultis', 'nolunt'], 'nol', 'nolle', 'nolu', 'nolent'); add('noli', 'imp', 2, 'sg'); add('nolite', 'imp', 2, 'pl'); return out; },
+  malo(e, add, out) { return wish(e, add, out, ['malo', 'mavis', 'mavult', 'malumus', 'mavultis', 'malunt'], 'mal', 'malle', 'malu', null); },
+};
+function wish(e, add, out, pres, subj, inf, perf, part) {
+  many(add, pres.map(f => f.includes(' ') ? null : f), 'ind', 'act');
+  many(add, ['im', 'is', 'it', 'imus', 'itis', 'int'].map(x => subj + x), 'subj', 'act');
+  add(inf, 'inf', 0, null);
+  const r = pres[0].slice(0, -1);
+  moreTenses(e, add, out, { act: true, impf: r + 'eba', fut: ['e', r], subjImpf: inf });
+  add(pres[0].slice(0, -1) + 'et', 'ind', 3, 'sg', 'act', 'fut'); add(pres[0].slice(0, -1) + 'ent', 'ind', 3, 'pl', 'act', 'fut');
+  perfAndSupine(e, add, out, perf, null);
+  if (part) out.push(...adj3(e.l, part.replace(/nt$/, 'ns'), part.replace(/nt$/, 'ns'), part, { pos: 'part', partType: 'pres', verb: e.l }));
+  return out;
+}
+
+// ---------- pronouns (Whitaker keeps their paradigms apart from his dictionary; these are the classical ones) ----------
+const CASE6 = ['nom', 'gen', 'dat', 'acc', 'abl'];
+const PRON = {
+  // lemma: [person, { m: [sg nom gen dat acc abl, pl ...], f: [...], n: [...] }]
+  is: { m: 'is eius ei eum eo ii eorum eis eos eis', f: 'ea eius ei eam ea eae earum eis eas eis', n: 'id eius ei id eo ea eorum eis ea eis' },
+  hic: { m: 'hic huius huic hunc hoc hi horum his hos his', f: 'haec huius huic hanc hac hae harum his has his', n: 'hoc huius huic hoc hoc haec horum his haec his' },
+  ille: { m: 'ille illius illi illum illo illi illorum illis illos illis', f: 'illa illius illi illam illa illae illarum illis illas illis', n: 'illud illius illi illud illo illa illorum illis illa illis' },
+  iste: { m: 'iste istius isti istum isto isti istorum istis istos istis', f: 'ista istius isti istam ista istae istarum istis istas istis', n: 'istud istius isti istud isto ista istorum istis ista istis' },
+  ipse: { m: 'ipse ipsius ipsi ipsum ipso ipsi ipsorum ipsis ipsos ipsis', f: 'ipsa ipsius ipsi ipsam ipsa ipsae ipsarum ipsis ipsas ipsis', n: 'ipsum ipsius ipsi ipsum ipso ipsa ipsorum ipsis ipsa ipsis' },
+  idem: { m: 'idem eiusdem eidem eundem eodem iidem eorundem eisdem eosdem eisdem', f: 'eadem eiusdem eidem eandem eadem eaedem earundem eisdem easdem eisdem', n: 'idem eiusdem eidem idem eodem eadem eorundem eisdem eadem eisdem' },
+  qui: { m: 'qui cuius cui quem quo qui quorum quibus quos quibus', f: 'quae cuius cui quam qua quae quarum quibus quas quibus', n: 'quod cuius cui quod quo quae quorum quibus quae quibus' },
+  quis: { m: 'quis cuius cui quem quo qui quorum quibus quos quibus', f: 'quis cuius cui quam qua quae quarum quibus quas quibus', n: 'quid cuius cui quid quo quae quorum quibus quae quibus' },
+  aliquis: { m: 'aliquis alicuius alicui aliquem aliquo aliqui aliquorum aliquibus aliquos aliquibus', f: 'aliqua alicuius alicui aliquam aliqua aliquae aliquarum aliquibus aliquas aliquibus', n: 'aliquid alicuius alicui aliquid aliquo aliqua aliquorum aliquibus aliqua aliquibus' },
+  quisque: { m: 'quisque cuiusque cuique quemque quoque quique quorumque quibusque quosque quibusque', f: 'quaeque cuiusque cuique quamque quaque quaeque quarumque quibusque quasque quibusque', n: 'quidque cuiusque cuique quidque quoque quaeque quorumque quibusque quaeque quibusque' },
+  quidam: { m: 'quidam cuiusdam cuidam quendam quodam quidam quorundam quibusdam quosdam quibusdam', f: 'quaedam cuiusdam cuidam quandam quadam quaedam quarundam quibusdam quasdam quibusdam', n: 'quoddam cuiusdam cuidam quoddam quodam quaedam quorundam quibusdam quaedam quibusdam' },
+  alius: { m: 'alius alterius alii alium alio alii aliorum aliis alios aliis', f: 'alia alterius alii aliam alia aliae aliarum aliis alias aliis', n: 'aliud alterius alii aliud alio alia aliorum aliis alia aliis' },
+  quicumque: { m: 'quicumque cuiuscumque cuicumque quemcumque quocumque quicumque quorumcumque quibuscumque quoscumque quibuscumque', f: 'quaecumque cuiuscumque cuicumque quamcumque quacumque quaecumque quarumcumque quibuscumque quascumque quibuscumque', n: 'quodcumque cuiuscumque cuicumque quodcumque quocumque quaecumque quorumcumque quibuscumque quaecumque quibuscumque' },
+  quisquam: { m: 'quisquam cuiusquam cuiquam quemquam quoquam - - - - -', f: 'quisquam cuiusquam cuiquam quemquam quoquam - - - - -', n: 'quicquam cuiusquam cuiquam quicquam quoquam - - - - -' },
+  quisquis: { m: 'quisquis - - quemquem quoquo - - - - -', f: 'quisquis - - quemquem quoquo - - - - -', n: 'quicquid - - quicquid quoquo - - - - -' },
+  quidquid: { n: 'quidquid - - quidquid - - - - - -', m: '- - - - - - - - - -', f: '- - - - - - - - - -' },
+  quidquam: { n: 'quidquam - - quidquam - - - - - -', m: '- - - - - - - - - -', f: '- - - - - - - - - -' },
+  ii: { m: '- - - - - ii iis iis iis iis', f: '- - - - - - iis iis - iis', n: '- - - - - - - iis - iis' },
+  plerique: { m: '- - - - - plerique plerorumque plerisque plerosque plerisque', f: '- - - - - pleraeque plerarumque plerisque plerasque plerisque', n: '- - - - - pleraque plerorumque plerisque pleraque plerisque' },
+  nos: { c: 'nos nostrum nobis nos nobis', person: 1, plOnly: true },
+  vos: { c: 'vos vestrum vobis vos vobis', person: 2, plOnly: true },
+  sui: { c: '- sui sibi se se', person: 3 },
+};
+export function pronounForms() {
+  const out = [];
+  for (const [l, t] of Object.entries(PRON)) {
+    const push = (f, c, num, gen) => { if (f && f !== '-') out.push({ form: norm(f), lemma: l, pos: 'pron', person: t.person || 3, case: c, num, gen, wide: true }); };
+    if (t.c) { t.c.split(' ').forEach((f, i) => push(f, CASE6[i], t.plOnly ? 'pl' : 'sg', null)); continue; }
+    for (const g of ['m', 'f', 'n']) t[g].split(' ').forEach((f, i) => push(f, CASE6[i % 5], i < 5 ? 'sg' : 'pl', g));
+  }
   return out;
 }
 
@@ -217,6 +391,17 @@ export class Lexicon {
           forms.forEach(addX);
         }
       }
+      pronounForms().forEach(addX);
+      // pronouns with -cum fused on: mecum, tecum, secum, nobiscum, vobiscum
+      for (const [f, l, person, num] of [['mecum', 'ego', 1, 'sg'], ['tecum', 'tu', 2, 'sg'], ['secum', 'sui', 3, 'sg'], ['nobiscum', 'nos', 1, 'pl'], ['vobiscum', 'vos', 2, 'pl'], ['quocum', 'qui', 3, 'sg'], ['quibuscum', 'qui', 3, 'pl']])
+        addX({ form: norm(f), lemma: l, pos: 'pron', person, case: 'abl', num, with: true });
+      // defective verbs of saying
+      for (const [l, fs] of [['aio', 'aio ais ait - - aiunt'], ['inquam', 'inquam inquis inquit inquimus inquitis inquiunt']]) {
+        this.entries.set(l, { l, kind: 'verb', wide: true, intr: true, gloss: 'say' });
+        fs.split(' ').forEach((f, i) => f !== '-' && addX({ form: f, lemma: l, pos: 'verb', mood: 'ind', person: i % 3 + 1, num: i < 3 ? 'sg' : 'pl', voice: 'act', morphVoice: 'act', tense: 'pres' }));
+      }
+      for (const [w, gov] of src.extra.prepositions || []) addX({ form: norm(w), lemma: w, pos: 'prep', governs: gov, role: null });
+      for (const w of src.extra.conjunctions || []) addX({ form: norm(w), lemma: w, pos: 'conj' });
       for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!shadow.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this._add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
     }
     this.allForms = [...this.forms.keys()];
@@ -240,6 +425,8 @@ export class Lexicon {
     if (this.forms.has(w)) return { word: raw, analyses: this.forms.get(w), via: 'exact', heard: w };
     // enclitic -que
     if (w.endsWith('que') && this.forms.has(w.slice(0, -3))) return { word: raw, analyses: this.forms.get(w.slice(0, -3)), via: 'exact', heard: w.slice(0, -3) };
+    // enclitics -ue ("or") and -ne (a question)
+    for (const enc of ['ue', 'ne']) if (w.endsWith(enc) && w.length > enc.length + 2 && this.forms.has(w.slice(0, -enc.length))) return { word: raw, analyses: this.forms.get(w.slice(0, -enc.length)), via: 'exact', heard: w.slice(0, -enc.length) };
     // verbal prefix (ex-rapta, de-iace, dis-frange ...). Allows non-classical compounds too.
     for (const [p, meaning] of PREFIXES) {
       if (w.startsWith(p) && w.length - p.length >= 3) {
@@ -255,8 +442,8 @@ export class Lexicon {
     if (w.length >= 4) {
       const maxD = w.length >= 7 ? 2 : 1;
       let best = null, bd = 99;
-      for (const f of this.allForms) {
-        if (Math.abs(f.length - w.length) > maxD) continue;
+      if (!this.byLen) { this.byLen = []; for (const f of this.allForms) (this.byLen[f.length] ||= []).push(f); }
+      for (let L = w.length - maxD; L <= w.length + maxD; L++) for (const f of this.byLen[L] || []) {
         const d = lev(w, f, maxD);
         if (d < bd || (d === bd && best && this.forms.get(f).length > this.forms.get(best).length)) { bd = d; best = f; }
       }
@@ -285,7 +472,8 @@ function lev(a, b, cap) {
 /** Does an adjective/participle analysis agree with a noun analysis? */
 function agrees(adj, n) {
   if (n.pos === 'name' || n.pos === 'dem') return true;
-  if (n.case !== 'any' && adj.case !== n.case) return false;
+  if (n.case !== 'any' && adj.case !== 'any' && adj.case !== n.case) return false;
+  if (adj.case === 'any') return true;          // indeclinable (centum, decem)
   if (adj.num !== n.num) return false;
   if (n.pos === 'pron') return true;            // ego/me take any gender
   return adj.gen === n.gen;
@@ -442,22 +630,49 @@ export function parseSpell(lex, text, knownNames = []) {
   // roles are set on the noun-group objects themselves, so adjectives attached to them travel along
   let subj = null, obj = null, means = null;
   const take = (n, a) => { n.a = a; return n; };
-  for (const n of cores) {
-    const acc = pick(n, ['acc']), nom = pick(n, ['nom', 'voc']), abl = n.cands.find(a => a.case === 'abl');
-    const marked = vocMarked.has(n.i);
-    if (isImpAct && !intrans && acc && !obj && !marked) { obj = take(n, acc); continue; }
-    // in a command, a bare noun that could be ablative is the means ("frange ianuam lapide"),
-    // unless commas mark it as the one addressed ("lapis, frange ianuam")
-    if (isImpAct && nom && abl && !marked && !means) { means = take(n, abl); continue; }
-    if (nom && !subj) { subj = take(n, nom); continue; }
-    if (acc && !obj) { obj = take(n, acc); continue; }
-    if (abl && !means) { means = take(n, abl); continue; }
-    if (!subj) subj = take(n, n.cands[0]);
-  }
-  // a nominative subject that is really an accusative object of an active transitive verb
-  if (vA && !passive && !intrans && subj && !obj && cores.length === 1 && !vocMarked.has(subj.i)) {
-    const acc = pick(subj, ['acc']);
-    if (acc && (isImpAct || vA.person !== 3)) { obj = take(subj, acc); subj = null; }
+  // Every way the free nouns could share the roles (one subject, one object, one means; a noun may also be
+  // left without a role) is weighed, and the best wins:
+  //   1. a reading the grammar allows (the subject agrees with the verb, an object only where the verb takes one,
+  //      every noun with a role) beats one that would call down lightning;
+  //   2. a reading in which the phrase has an object beats one without;
+  //   3. in a command, a noun that could be nominative or ablative, not set off by commas, is the means
+  //      (outside a command it is the subject);
+  //   4. then the earlier noun is the subject.
+  const canObj = !!vA && !passive && !intrans && vA.lemma !== 'fio' && vA.lemma !== 'creo';
+  const vForms = vA ? words[vIdx].analyses.filter(a => a.pos === 'verb' && a.lemma === vA.lemma && (a.mood === 'ind' || a.mood === 'subj')) : [];
+  const agreesV = (a) => !vA || vA.mood === 'imp' || vA.mood === 'inf' || a.case === 'any' || a.pos === 'dem' ||
+    vForms.some(f => (a.pos === 'pron' ? f.person === a.person : f.person === 3) && f.num === a.num);
+  const options = (n) => {
+    const marked = vocMarked.has(n.i), o = [];
+    const nom = pick(n, ['nom', 'voc']), acc = pick(n, ['acc']), abl = n.cands.find(a => a.case === 'abl');
+    if (nom) o.push({ r: 'subj', a: nom, bad: agreesV(nom) ? 0 : 1, impMeans: isImpAct && !marked && abl ? 1 : 0 });
+    if (acc && !marked) o.push({ r: 'obj', a: acc, bad: canObj ? 0 : 1 });
+    if (abl && !marked) o.push({ r: 'means', a: abl, bad: !isImpAct && nom ? 1 : 0 });   // outside a command, a word that can be nominative is not the means
+    o.push({ r: 'subj', a: n.cands[0], bad: 2, last: true });     // nothing fits: the checks below will say why
+    o.push({ r: null, bad: 3 });
+    return o.filter((x, k) => !x.last || !o.slice(0, k).some(y => y.r === 'subj'));
+  };
+  let best = null;
+  const score = (as) => {
+    const has = (r) => as.find(x => x.o.r === r);
+    const s = has('subj');
+    return [as.reduce((t, x) => t + x.o.bad, 0), canObj && !has('obj') ? 1 : 0, as.reduce((t, x) => t + (x.o.r === 'subj' && x.o.impMeans ? 1 : 0), 0), s ? s.n.i : 1e9];
+  };
+  const better = (a, b) => { for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k]; return false; };
+  const walkRoles = (k, as, used) => {
+    if (k === cores.length) { const sc = score(as); if (!best || better(sc, best.sc)) best = { sc, as: [...as] }; return; }
+    for (const o of options(cores[k])) {
+      if (o.r && used.has(o.r)) continue;
+      as.push({ n: cores[k], o }); if (o.r) used.add(o.r);
+      walkRoles(k + 1, as, used);
+      as.pop(); if (o.r) used.delete(o.r);
+    }
+  };
+  walkRoles(0, [], new Set());
+  for (const { n, o } of best?.as || []) {
+    if (o.r === 'subj') subj = take(n, o.a);
+    else if (o.r === 'obj') obj = take(n, o.a);
+    else if (o.r === 'means') means = take(n, o.a);
   }
 
   // adjectives: modifiers (totus, meus), descriptions that pick out a thing (ianuam clausam),

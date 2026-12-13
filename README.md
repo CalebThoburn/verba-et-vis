@@ -49,6 +49,14 @@ What Pliny does **not** provide, so it is authored by hand: grammar (declension 
 
   Valid Latin the magic can't act on is refused without lightning, e.g. two commands joined by *et*. In a lenient (training) room the bolt only stuns you, and the spell bar warns of mistakes before you speak. In a real duel there is no warning.
 
+### Which noun plays which role
+
+When the cases leave a choice (neuters are nominative and accusative alike), every way of giving the nouns their roles is weighed:
+1. A reading the grammar allows beats one that would call down lightning. The subject must agree with the verb, there is an object only where the verb takes one, and every noun has a role.
+2. A reading where the phrase has an object beats one without: `frangit cor` means "(it) breaks the heart".
+3. In a command, a noun that could be nominative or ablative, and isn't set off by commas, is the means (`frange ianuam terra`).
+4. Then the earlier noun is the subject: `saxum frangit cor` is "the stone breaks the heart", and `cor frangit saxum` is the reverse.
+
 ### Commas and attachment
 
 Commas outrank every other way of grouping words:
@@ -74,19 +82,23 @@ Each step is itemised in the spell report with its formula (½mv², mgh, m·c·�
 
 **Wards** (`me tuere`, `protege me valde`) are stored energy. A spell aimed at someone must first deliver energy equal to their ward. Thrown stones and falls only wear the ward down by their kinetic energy. Digging by hand costs the same joules from your vis as the equivalent spell.
 
-## The wider vocabulary: all of Pliny's book 1
+## The wider vocabulary: all of Pliny's volume 1 (books 1 and 2)
 
-Alongside the hand-made lexicon of words with physical effects, the game knows every word of Pliny's book 1 (his table of contents) that a dictionary can lemmatise. That is about 3,500 lemmas: 2,200 nouns, 580 adjectives, 735 verbs and 119 adverbs.
+Alongside the hand-made lexicon of words with physical effects, the game knows every word of Pliny's volume 1 (book 1, his table of contents, and book 2, the cosmos) that a dictionary can lemmatise. That is about 6,500 lemmas, including irregular verbs (*eo*, *fero*, *possum*, *volo* and their compounds), numerals, pronouns, prepositions and conjunctions.
+
+Every verb has its whole paradigm: imperfect, future, perfect, pluperfect, future perfect, both subjunctives, gerund and gerundive, the future participle, and syncopated perfects (*amasti*, *desiit*). Adjectives have comparatives, superlatives and adverbs. The enclitics *-que*, *-ve* and *-ne* are stripped off. About 8,800 of the volume's 11,500 distinct word forms are recognised; the rest are mostly names of people and places, Greek terms and misprints in the source text.
+
+Homographs are told apart with a mark: *liber* "free" (hand-made), *liber²* "children", *liber³* "book"; *volo* "fly" and *volo²* "want".
 
 How it was built:
 - Each word was matched against William Whitaker's *WORDS* dictionary (`DICTLINE.GEN`, "permission is hereby freely given for any and all use of program and data").
 - Every candidate entry was converted to our own declension and conjugation format.
-- An entry was kept if one of its generated forms, or one of its four stems plus a regular ending, occurs in book 1.
-- `tools/import_whitaker.mjs /path/to/DICTLINE.GEN` regenerates `data/lexicon.book1.json`. Then run `node tools/build_codex.mjs`.
+- An entry was kept if one of its generated forms, or one of its four stems plus a regular ending, occurs in volume 1.
+- `tools/import_whitaker.mjs /path/to/DICTLINE.GEN` regenerates `data/lexicon.vol1.json`. Then run `node tools/build_codex.mjs`.
 
 How it behaves:
 - A correctly formed word no longer calls down lightning.
-- A verb whose first English sense is plainly physical (*caedo*, *seco*, *interficio*, *eruo*, *medeor*, *includo*, *lapido* …) does that thing.
+- A verb whose first English sense is plainly physical (*fluo* by hand; *caedo*, *seco*, *interficio*, *eruo*, *medeor*, *includo*, *lapido* …) does that thing.
 - Any other verb is understood but does nothing yet, and the log says so.
 - Hand-made entries always win. A form the hand lexicon already has keeps only the hand-made readings, so existing spells parse exactly as before.
 - What is left unmatched is mostly names of authors and places, Greek plant and stone names, pronouns and particles.
