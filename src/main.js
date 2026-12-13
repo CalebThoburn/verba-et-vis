@@ -10,8 +10,10 @@ import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
-const [lexSrc, codex, comp, book1] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json'].map(u => fetch(u).then(r => r.json())));
+const [lexSrc, codex, comp, book1, ls] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json', 'data/lexicon.ls.json'].map(u => fetch(u).then(r => r.json())));
 lexSrc.extra = book1;     // every word of Pliny's volumes 1-2, books 1-7 (Whitaker's dictionary); hand-made entries take precedence
+lexSrc.ls = ls.words;
+lexSrc.plinyOf = (l) => codex.lemmas[l]?.passages?.[0];     // what Lewis & Short says of each in Latin (CC BY-SA 4.0, Perseus Digital Library)
 const attested = new Set(Object.keys(codex.lemmas));
 const lex = new Lexicon(lexSrc, attested);
 
@@ -497,7 +499,7 @@ function describeCond(A, b) {
     return `${b.neg ? 'it is not so that ' : ''}${who} ${who === 'you' ? k[1] : k[0]}${what}`;
   }
   if (st) return `${b.desc} ${b.neg ? 'is not' : 'is'} ${st}`;
-  const g = (lex.entries.get(A.verb)?.gloss || '').split(/[;,]/)[0];
+  const g = lex.brief(A.verb);
   return `${b.agent && b.cand ? b.agent.desc + ' does' : ''} "${lex.cite(A.verb)}"${g ? ` (${g})` : ''} ${b.cand ? 'to ' + b.cand.desc : 'by ' + b.desc}${b.neg ? ' (not)' : ''}`.trim();
 }
 /** Cast the main clause of a ward. Its dropped subject is the very thing the si-clause watches. */
@@ -1116,7 +1118,7 @@ const esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;'
 function codexHome() {
   const groups = { Nouns: lexSrc.nouns, 'Adjectives (states)': lexSrc.adjectives, Verbs: lexSrc.verbs.filter(v => v.c !== 'sum' && v.c !== 'fio') };
   let h = `<p class="small">The words of power are the lemmas below, and each one is attested in Pliny's text (${codex.source}). Pliny's text supplies the definitions and the composition of things; grammar is generated, so every form of a word works. Click a word, or search any word to find it in all 37 books.</p>`;
-  for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(e.gloss)}">${esc(lex.cite(e.l))}</span>`).join('');
+  for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(lex.brief(e.l))}">${esc(lex.cite(e.l))}</span>`).join('');
   if (codex.dropped.length) h += `<p class="small">Cut from the magic because Pliny never uses them: ${codex.dropped.join(', ')}.</p>`;
   h += '<h3>How things are built</h3>';
   for (const [k, th] of Object.entries(comp.things)) {
@@ -1139,6 +1141,17 @@ async function loadPliny() {
   plinyText = texts.join('\n').split('\n').filter(Boolean).map(l => { const [ref, text] = l.split('\t'); return { ref, text, n: norm(text) }; });
   return plinyText;
 }
+/** A word's definition in the codex: Lewis & Short's Latin (its comparisons, its opposites, the sentences of
+ *  Pliny's it quotes); its English only where it gives no Latin. */
+function defHtml(l) {
+  const d = lex.def(l), e = lex.entries.get(l), cite = (w) => `<span class="lemma">${esc(lex.cite(lex.lemmaOf(w, e?.kind)))}</span>`;
+  let h = '';
+  if (d?.syn?.length) h += `<div>cf. ${d.syn.map(cite).join(', ')}</div>`;
+  if (d?.opp?.length) h += `<div>opp. ${d.opp.map(cite).join(', ')}</div>`;
+  if (d?.pliny?.length) h += d.pliny.map(([ref, q, full]) => `<blockquote><span class="ref">Plin. NH ${ref}</span> ${esc(full || q)}</blockquote>`).join('');
+  if (!h) { const en = d?.en || e?.gloss; if (en) h = `<div class="small">Eng. “${esc(en)}”${d?.en ? '' : ' (Whitaker)'}: Lewis &amp; Short gives no Latin for it</div>`; }
+  return h ? `<div class="def">${h}<div class="small">Lewis &amp; Short, CC BY-SA 4.0</div></div>` : '';
+}
 async function codexSearch(q) {
   q = q.trim(); if (!q) return codexHome();
   const a = lex.analyze(q);
@@ -1147,7 +1160,8 @@ async function codexSearch(q) {
     const lemmas = [...new Set(a.analyses.map(x => x.verb || x.lemma))];
     for (const l of lemmas) {
       const e = lex.entries.get(l), c = codex.lemmas[l];
-      h += `<h3>${esc(lex.cite(l))}${e?.kind === 'verb' && lex.cite(l) !== l ? ` <span class="small">(${esc(l)})</span>` : ''} ${e ? `<span class="small">— ${esc(e.gloss || '')}${e.act ? ` · magic: <b>${e.act}</b>` : e.state ? ` · state: <b>${e.state}</b>` : ''}</span>` : ''}</h3>`;
+      h += `<h3>${esc(lex.cite(l))}${e?.kind === 'verb' && lex.cite(l) !== l ? ` <span class="small">(${esc(l)})</span>` : ''} ${e ? `<span class="small">${e.act ? ` · magic: <b>${e.act}</b>` : e.state ? ` · state: <b>${e.state}</b>` : ''}${e.from ? ` <i>(${esc(e.from)})</i>` : ''}</span>` : ''}</h3>`;
+      h += defHtml(l);
       h += `<div class="small">“${esc(q)}” = ${a.analyses.filter(x => (x.verb || x.lemma) === l).map(x => [x.pos, x.case, x.num, x.gen, x.mood, x.morphVoice, x.person && 'p' + x.person, x.partType].filter(Boolean).join(' ')).join(' | ')}${a.via !== 'exact' ? ` (heard as ${a.heard})` : ''}</div>`;
       if (c) { h += `<div class="small">${c.count} occurrences in Pliny; most in book${Object.keys(c.books).length > 1 ? 's' : ''} ${Object.entries(c.books).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([b, n]) => `${b} (${n})`).join(', ')}</div>`; c.passages.forEach(p => h += `<blockquote><span class="ref">Plin. NH ${p.ref}</span> ${esc(p.text)}</blockquote>`); }
       if (e) h += `<div class="small">Forms: ${lex.formsOf(l).slice(0, 80).join(', ')}</div>`;
@@ -1155,6 +1169,7 @@ async function codexSearch(q) {
   } else h += `<p>“${esc(q)}” is not a word of power.</p>`;
   h += `<h3>In Pliny's full text</h3><div id="ft">searching…</div>`;
   $('codex-body').innerHTML = h;
+  $('codex-body').querySelectorAll('.def .lemma').forEach(el => el.onclick = () => { $('codex-q').value = el.textContent; codexSearch(el.textContent); });
   const txt = await loadPliny();
   const nq = norm(q).replace(/[^a-z ]/g, '');
   const re = new RegExp(`\\b${nq}\\b`);

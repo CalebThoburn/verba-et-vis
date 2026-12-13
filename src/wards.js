@@ -14,7 +14,7 @@ const RECENT_DEED = 10;                                                       //
 // of the thing; a verb of a kind the world knows (dying, living, going, speaking, bleeding ...) through that;
 // and every verb at all through deeds: whenever anyone's spell does that verb to the thing, or the thing
 // (a person) speaks a spell with that verb in it.
-const KINDS = [
+export const KINDS = [
   ['die', /^(die|perish|expire|be killed|pass away)\b/], ['live', /^(live|be alive|survive)\b/], ['breathe', /^(breathe|respire)\b/],
   ['bleed', /^(bleed|shed blood)\b/], ['flow', /^(flow|stream|pour|drip|leak|gush|run out)\b/],
   ['touch', /^(touch|handle|feel|stroke|lay hands|come into contact|graze|brush|adhere|stick|cling|hold fast|press|squeeze|lean|rub|scratch)\b/], ['enter', /^(enter|go into|come into|go in)\b/],
@@ -35,7 +35,8 @@ const KINDS = [
   ['dig', /^(dig|excavate|delve|burrow)\b/], ['build', /^(build|construct|erect|place|put(?! to)|set up|pile)\b/],
   ['warm', /^(be warm|be hot|grow warm|boil|seethe|be heated|warm|heat)\b/], ['shine', /^(shine|gleam|glitter|be bright|sparkle|glow)\b/],
 ];
-const HAND_KIND = {
+export const HAND_KIND = {
+  moveo: 'go', volo: 'fly', calefacio: 'warm', fluo: 'flow', pateo: null,
   morior: 'die', pereo: 'die', intereo: 'die', vivo: 'live', spiro: 'breathe', eo: 'go', ambulo: 'go', curro: 'go', venio: 'go', fugio: 'depart', discedo: 'depart', abeo: 'depart',
   accedo: 'approach', appropinquo: 'approach', adsum: 'near', intro: 'enter', ingredior: 'enter', sto: 'stand', iaceo: 'lie', cubo: 'lie', salio: 'jump', scando: 'rise', ascendo: 'rise', descendo: 'descend',
   nato: 'swim', no: 'swim', mergo: 'sink', tango: 'touch', attingo: 'touch', contingo: 'touch', ferio: 'hit', percutio: 'hit', pulso: 'hit', uulnero: 'hit', laedo: 'hit',
@@ -47,9 +48,8 @@ const HAND_KIND = {
 const bare = (l) => String(l || '').normalize('NFKD').replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '').toLowerCase().replace(/v/g, 'u').replace(/j/g, 'i');
 export function verbKind(lex, lemma) {
   const hk = bare(lemma); if (hk in HAND_KIND) return HAND_KIND[hk];
-  const g = (lex?.entries.get(lemma)?.gloss || '').toLowerCase().split(/[;,(]/)[0].trim();
-  for (const [k, re] of KINDS) if (re.test(g)) return k;
-  return null;
+  // every other verb's watch was settled when the vocabulary was made (tools/assign_meanings.mjs), from its Latin first
+  return lex?.entries.get(lemma)?.watch ?? null;
 }
 /** What a deed touched: keys for the thing (and, for a body part, the person). */
 export function thingKeys(c) {

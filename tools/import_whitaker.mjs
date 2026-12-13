@@ -5,7 +5,6 @@
 // entry is turned into our own lexicon format, all its forms are generated with our own grammar,
 // and the entry is kept if Pliny's book 1 contains one of them.
 // usage: node tools/import_whitaker.mjs /path/to/DICTLINE.GEN   -> data/lexicon.wide.json
-import { verbMeaning, nounMeaning, adjMeaning, REALMS } from './meanings.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -26,19 +25,7 @@ for (const line of ['nh01', 'nh02', 'nh03', 'nh04', 'nh05', 'nh06', 'nh07'].flat
   for (const w of norm(text).replace(/[^a-z]+/g, ' ').split(' ')) if (w.length >= 2 && !/^[iuxlcdm]+$/.test(w)) book1.add(w);
 }
 
-// what each sense of a verb does in the world, when its FIRST English sense says so plainly
-const ACT = [
-  [/^(kill|slay|murder|put to death)\b/, 'kill'], [/^(burn|set on fire|kindle|ignite|scorch)\b/, 'burn'], [/^(open|uncover|unlock)\b/, 'open'],
-  [/^(close|shut|lock)\b/, 'close'], [/^(break|shatter|smash|crush|split|cut|chop|cleave|crack)\b/, 'break'], [/^(heal|cure|restore)\b/, 'heal'],
-  [/^(join|unite|attach|fasten|bind|tie)\b/, 'join'], [/^(move|stir|shake)\b/, 'move'], [/^(raise|lift|elevate)\b/, 'raise'], [/^(throw|hurl|cast|fling)\b/, 'throw'],
-  [/^(pull|drag|draw out)\b/, 'pull'], [/^(push|thrust|drive|shove)\b/, 'push'], [/^(dig|excavate)\b/, 'dig'], [/^(cool|chill)\b/, 'cool'],
-  [/^(heat|warm)\b/, 'heat'], [/^(freeze|congeal)\b/, 'freeze'], [/^(extinguish|quench|put out)\b/, 'extinguish'], [/^(tear|rip|pluck|uproot|snatch)\b/, 'detach'],
-  [/^(fall|drop)\b/, 'fall'], [/^(stop|halt|check|restrain)\b/, 'stop'], [/^(strike|hit|beat|smite|wound)\b/, 'throw'], [/^(repair|mend)\b/, 'repair'],
-];
 const gloss = (m) => m.replace(/\s+/g, ' ').trim().replace(/;$/, '').slice(0, 90);
-// glosses whose first word misleads: "fall in love", "fall into disuse", "cast lots", "cast a shadow", "join company" ...
-const NOT_PHYSICAL = new Set(['adamo', 'obsolesco', 'sortior', 'umbro', 'comitor', 'consentio', 'interrumpo', 'auctoro', 'uersor', 'reiecto']);
-const actOf = (m) => { const first = m.trim().toLowerCase().split(/[;,]/)[0].trim(); for (const [re, a] of ACT) if (re.test(first)) return a; return null; };
 // verbs whose first sense is plainly intransitive (going, coming, dying, standing ...) take no object, whatever the dictionary's flag says
 const INTR_GLOSS = /^(go|come|approach|draw near|arrive|depart|flee|go away|withdraw|retreat|recede|die|perish|live|stand|lie|sit|jump|leap|spring|fall|rise|ascend|descend|flow|stream|sleep|walk|run|hasten|hurry|laugh|swim|float|sink|be|become|happen|exist|remain|stay|wait|shine|glow|gleam|burn|blaze|tremble|creep|crawl|wander|march|proceed|advance)\b/;
 const GEN = { M: 'm', F: 'f', N: 'n', C: 'm', X: 'm' };
@@ -106,8 +93,6 @@ function convert(line) {
     else { c = { uol: 'volo', nol: 'nolo', mal: 'malo' }[s1]; l = c; if (!c) return null; }
     const e = { l, c, st: [s1, s2, s3, s4], gloss: gloss(meaning) };
     if (kind === 'INTRANS' || c === 'sumc' || c === 'eo' && kind !== 'TRANS') e.intr = true;
-    const act = NOT_PHYSICAL.has(l) ? null : actOf(meaning);
-    if (act) { e.act = act; e.actFrom = 'gloss'; }
     return { kind: 'verb', e, rank, forms: () => verbForms(e) };
   }
   if (pos === 'PREP' && st[0]) return { kind: 'prep', e: { l: st[0], gov: (rest[1] || '').toLowerCase() }, rank, forms: () => [{ form: st[0] }] };
@@ -125,8 +110,6 @@ function convert(line) {
     if (kind === 'SEMIDEP') e.pp[2] = null;
     if (dep) e.dep = true;
     if (kind === 'INTRANS' || INTR_GLOSS.test(meaning.trim().toLowerCase().split(/[;,(]/)[0].trim())) e.intr = true;
-    const act = NOT_PHYSICAL.has(p1) ? null : actOf(meaning);
-    if (act) { e.act = act; e.actFrom = 'gloss'; }
     return { kind: 'verb', e, rank, forms: () => verbForms(e) };
   }
   return null;
@@ -185,12 +168,9 @@ for (const c of [...keep.values()].sort((x, y) => x.rank - y.rank)) {
 }
 for (const k of ['nouns', 'adjectives', 'verbs', 'adverbs']) out[k].sort((x, y) => x.l.localeCompare(y.l));
 out.conjunctions = [...new Set(out.conjunctions)];
-// every word means something to the magic: what it does or names in the world, or why it cannot
-for (const e of out.verbs) if (!e.act) { const m = NOT_PHYSICAL.has(e.l) ? 'relation' : verbMeaning(e.gloss); if (REALMS.has(m)) e.realm = m; else { e.act = m; e.actFrom = 'sense'; } }
-for (const e of out.nouns) Object.assign(e, nounMeaning(e.gloss, e.l));
-for (const e of out.adjectives) Object.assign(e, adjMeaning(e.gloss));
+// what each word means to the magic is settled afterwards, from its Latin first: tools/assign_meanings.mjs
 fs.writeFileSync(path.join(root, 'data/lexicon.wide.json'), JSON.stringify(out));
 const miss = [...book1].filter(w => !covered.has(w));
-console.log(`${n} dictionary entries read; kept ${out.nouns.length} nouns, ${out.adjectives.length} adjectives, ${out.adverbs.length} adverbs, ${out.verbs.length} verbs (${out.verbs.filter(v => v.act).length} with a physical act from their gloss)`);
+console.log(`${n} dictionary entries read; kept ${out.nouns.length} nouns, ${out.adjectives.length} adjectives, ${out.adverbs.length} adverbs, ${out.verbs.length} verbs `);
 console.log(`books 1-7 forms: ${book1.size}; covered ${covered.size}; not lemmatised ${miss.length} (names, particles, irregulars), e.g. ${miss.slice(0, 40).join(' ')}`);
 if (process.argv[3] === '--misses') fs.writeFileSync(process.argv[4], miss.join('\n'));

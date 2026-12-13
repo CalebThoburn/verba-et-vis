@@ -45,8 +45,8 @@ export function castSpell(ctx) {
       shape: 'reshapes, measures or orders a thing: a craft the magic does not have; name the force instead (break it, join it, move it, heat it)',
       relation: 'says how things are or stand to each other, not something done to them: there is nothing for the magic to do',
     }[v?.realm];
-    if (v && why) say(`"${lex.cite(intent.verb)}" (${String(v.gloss).split(/[;,]/)[0]}) ${why}. Nothing happens.`);
-    else if (v && v.wide) say(`The magic knows "${lex.cite(intent.verb)}" (${v.gloss}), from Pliny's own words, but not yet what it does in the world: nothing happens.`);
+    if (v && why) say(`"${lex.cite(intent.verb)}" (${lex.brief(intent.verb)}) ${why}. Nothing happens.`);
+    else if (v && v.wide) say(`The magic knows "${lex.cite(intent.verb)}" (${lex.brief(intent.verb)}), from Pliny's own words, but not yet what it does in the world: nothing happens.`);
     return finish(plan, ctx);
   }
   if (intent.action === 'nothing') { plan.base = 0; say('Nothing happens.'); return finish(plan, ctx); }

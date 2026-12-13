@@ -26,7 +26,7 @@ The vocabulary of power is drawn from the literal text of **Pliny the Elder's *N
 * **Things are built from parts, and the composition is cited.** Everything is a tree of subcomponents ([`data/compositions.src.json`](data/compositions.src.json)): a person is *caput*, *pectus*, *venter*, *bracchia*, *crura* and a linen *tunica*, which contain *cutis*, *caro*, *os*, *cor*, *cerebrum*, *pulmo*, *iecur*, *sanguis*, *nervus*. A door is *lignum*, two iron *cardines* and a *claustrum*. The build attaches the Pliny passage that names each thing together with the most of its parts. For the door this is NH 16.43.230 (*"ex olea, durissimo ligno, cardines in foribus…"*), and for the body NH 11.44.246.
 * Damage is not hit points. It is energy breaking bonds layer by layer (skin 200 J, flesh 500 J, bone 400 J, heart 60 J…).
 
-What Pliny does **not** provide, so it is authored by hand: grammar (declension and principal parts, from which every form is generated), the short English gloss shown in the Codex, the game meaning of each verb (*frango* → break), and the physical numbers (densities, specific heats, fracture and bond energies).
+What Pliny does **not** provide, so it is authored by hand: grammar (declension and principal parts, from which every form is generated), the game meaning of each verb (*frango* → break), and the physical numbers (densities, specific heats, fracture and bond energies).
 
 ## The grammar
 
@@ -143,7 +143,7 @@ Verbs are named by their present infinitive throughout the game: *fluere*, *vell
 
 A ward can wait for any verb:
 - **Verbs the world simulates** (open, shut, break, tear away, burn, move, strike, fall, lift, kill) are watched as states and events of the thing itself.
-- **Kinds of verb the world knows about a person** are watched through that person's state. The kind is read from the verb's first English sense, so it covers the whole vocabulary:
+- **Kinds of verb the world knows about a person** are watched through that person's state. The kind comes from the verb's Latin, where L&S compares it with a verb whose kind is known, and otherwise from its first English sense. Either way it covers the whole vocabulary:
   - dying (*moriatur*, *pereat*), living, breathing, bleeding, and flowing (a body's blood flows while it bleeds: `si sanguis meus fluat, saner`);
   - going (*currat*, *eat*, *veniat*, *fugiat*: the person is on the move);
   - being senseless;
@@ -162,9 +162,29 @@ A ward answers when its condition comes true. While the condition stays true, it
 - **Stopping blood:** `desinat sanguis fluere`, or `sanguis ne fluat`, closes every bleeding wound. It costs the bond energy of the opened tissue. A torn-off limb keeps bleeding until it is joined back.
 - **Blood flowing back:** `refluat sanguis meus (in corpus)` gathers the blood that has run out and returns it to its own body. Lifting it is cheap (mgh + ½mv²), but the wound stays open. It can flow back only into the body it came from.
 
+### Definitions are Latin
+
+A word is defined in Latin, never by an English gloss, wherever Latin is to be had. The sources are Lewis & Short's *A Latin Dictionary* (1879) and Pliny himself. The Codex and every message that names a word's meaning show, in this order:
+- **L&S's comparisons and opposites:** *fluere* "cf. manare, labi"; *cadere* "cf. ruere, labi; opp. oriri"; *lapis* "cf. saxum, silex, cautes". In the Codex each one links to its own entry.
+- **Pliny's own sentence**, where L&S quotes him for the word: *ruber* "Plin. 10.180: «rubriore pilo»". The Codex gives the whole sentence, found in the committed text.
+- **Pliny's own words with it**, from the Codex, when L&S quotes someone else for it (*sanguis*, *ianua*, *elephantus*).
+- **English**, marked "Eng.", only when there is no Latin at all: L&S's first sense, then Whitaker's. That is about 9% of words, mostly names.
+
+L&S's Latin also decides what a word does, before any English is read (`tools/assign_meanings.mjs`):
+- **A comparison carries meaning over:** a word L&S compares with a word whose meaning is settled takes that meaning. So *ruo* falls (cf. *cado*), *pulso* and *percutio* strike (cf. *ferio*), *torreo* burns (cf. *uro*), *deleo* extinguishes (cf. *exstinguo*), *ostium* is a door (cf. *porta*) and *quercus* a tree (cf. *robur*). The chain is followed to a fixed point.
+- **An opposite carries over the inverse.**
+- **A compound does what its simple verb does** when the dictionary agrees: *de-fluere*, *in-rumpere*, *de-fodere*.
+- **L&S's grammar says whether a verb takes an object** (*v. a.* or *v. n.*).
+- **The ward kind follows the same rules**, so *perfodere* is watched as digging.
+- **Comparisons too loose to be the same act are left out:** *parcere* "spare" is not *mittere*, however L&S compares them.
+
+Each word records where its meaning came from, shown in the Codex. About 80 words take their meaning from Latin. The rest fall back to English, read by `tools/meanings.mjs`, but are still shown in Latin.
+
+Rebuild: `node tools/import_whitaker.mjs DICTLINE.GEN`, then `node tools/import_ls.mjs lat.ls.perseus-eng1.xml` (from [PerseusDL/lexica](https://github.com/PerseusDL/lexica)), then `node tools/assign_meanings.mjs`.
+
 ### Every word means something
 
-Every word of the wider vocabulary has a meaning for the magic, read from its English senses by `tools/meanings.mjs`. A sense is read whenever the vocabulary is imported.
+Every word of the wider vocabulary has a meaning for the magic: from its Latin where L&S gives one (above), otherwise read from its English senses by `tools/meanings.mjs`.
 - **Verbs** do one of the magic's physical acts, such as moving, pulling, breaking, joining, flowing, lighting or darkening. If a verb's act is beyond the magic, casting it says which kind it is and why nothing happens:
   - a working of the mind (*amare*)
   - speech (*dicere*)
@@ -207,7 +227,7 @@ A ward also sees what people do with their own hands and feet. It watches the wo
 - **Distance and the senses:** approaching (within 3 m), going away (beyond 10 m), being near, following (moving within 8 m of it). Seeing means alive, not blind, within 30 m, facing it, with a clear line of sight to its head, body or legs; hiding is the opposite, and appearing means being seen. Hearing means not deaf, within 30 m of someone who speaks.
 - **Your hands:** holding (only your own pouch is known to you), taking (picking up a piece), digging by hand, building (placing a tile), being struck by anything.
 
-A verb is matched to one of these by its first English sense, so the whole vocabulary is covered. A spell that does the verb also counts, for a moment. Verbs of smell, taste, eating, sound, weather and changes in a material (melting, hardening) have nothing in the world to watch yet, so for them only spells count.
+A verb is matched to one of these through its Latin comparisons, or else its first English sense, so the whole vocabulary is covered. A spell that does the verb also counts, for a moment. Verbs of smell, taste, eating, sound, weather and changes in a material (melting, hardening) have nothing in the world to watch yet, so for them only spells count.
 
 ### Sentences without a subject
 
@@ -285,4 +305,6 @@ No build step: plain ES modules served as static files (GitHub Pages).
 
 ## Credits
 
-Latin text: C. Plinius Secundus, *Naturalis Historia*, ed. K. F. T. Mayhoff (Leipzig: Teubner, 1906). TEI encoding by the Perseus Digital Library, Tufts University / Universität Leipzig, licensed CC BY-SA. The derived plain text in `data/pliny/` is shared under the same licence. The magic system is inspired by Christopher Paolini's *Inheritance* cycle. This is an original fan-made game with no affiliation.
+Latin text: C. Plinius Secundus, *Naturalis Historia*, ed. K. F. T. Mayhoff (Leipzig: Teubner, 1906). TEI encoding by the Perseus Digital Library, Tufts University / Universität Leipzig, licensed CC BY-SA. The derived plain text in `data/pliny/` is shared under the same licence.
+
+Definitions: Charlton T. Lewis and Charles Short, *A Latin Dictionary* (Oxford: Clarendon Press, 1879). TEI encoding by the Perseus Digital Library (PerseusDL/lexica), licensed CC BY-SA 4.0. The extract in `data/lexicon.ls.json` (Latin comparisons, opposites, Pliny quotations, first English sense) and the meanings derived from it in `data/lexicon.wide.json` are shared under the same licence. The magic system is inspired by Christopher Paolini's *Inheritance* cycle. This is an original fan-made game with no affiliation.

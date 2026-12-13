@@ -34,7 +34,7 @@ function whyNone(ctx, np) {
   if (!np.pos || np.pos === 'dem') return 'There is nothing there.';
   const ref = refOf(ctx, np.lemma);
   if (!ref) {
-    const e = ctx.lex.entries.get(np.lemma), g = e?.gloss ? ` (${String(e.gloss).split(/[;,]/)[0]})` : '';
+    const e = ctx.lex.entries.get(np.lemma), b = ctx.lex.brief?.(np.lemma), g = b ? ` (${b})` : '';
     if (e?.absent === 'abstract') return `"${np.lemma}"${g} is not a body: the magic acts only on things.`;
     if (e?.absent === 'thing') return `"${np.lemma}"${g}: there is none in this world for the magic to find.`;
     return `"${np.lemma}" names nothing the magic can find.`;

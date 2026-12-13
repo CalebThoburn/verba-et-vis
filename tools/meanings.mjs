@@ -19,7 +19,7 @@ const ANY = (list) => new RegExp(`(?<![\\w-])(?:${list})(?![\\w-])`);
 const VERB = [
   // acts
   ['kill', W('kill|slay|murder|put to death|slaughter|butcher|strangle|throttle|choke|drown|poison|die|perish|expire|be killed|destroy (?:life|living)')],
-  ['heal', W('heal|cure|revive|recover|restore to health|nurse|refresh|reanimate|bring back to life|come to life|live again')],
+  ['heal', W('heal|cure|revive|restore|recover|restore to health|nurse|refresh|reanimate|bring back to life|come to life|live again')],
   ['burn', W('burn|set (?:on )?fire|set alight|kindle|ignite|inflame|scorch|singe|char|blaze|catch fire|be on fire|consume by fire')],
   ['heat', W('heat|warm|cook|boil|bake|roast|toast|seethe|melt|thaw|parch|grow warm|be hot|be warm|steam|smelt')],
   ['cool', W('cool|chill|grow cold|be cold|refrigerate')],
@@ -59,7 +59,7 @@ const IDIOM = [
   ['dealings', W('earn|merit|deserve|reject|compel|constrain|oblige|fortify|entrench|wall in|take hostage|take prisoner|take by storm|take vengeance|give way|give ground|lay siege|set free|set up as king|put to flight|put in command')],
 ];
 const LEAD = /^(?:cause to|make|be made|become|get|grow|to) (?=\w)/;
-export function verbMeaning(gloss) {
+export function verbMeaning(gloss, strict = false) {
   if (/\b(deceiv|false|feign|lies\b|untru)/.test(String(gloss).toLowerCase()) && /^lie\b/.test(senses(gloss)[0] || '')) return 'speech';
   for (const raw of senses(gloss).slice(0, 4)) {
     const s = raw.split('/')[0].trim();
@@ -68,7 +68,7 @@ export function verbMeaning(gloss) {
     for (const t of ts) for (const [m, re] of VERB) if (!REALMS.has(m) && re.test(t)) return m;
     for (const t of ts) for (const [m, re] of VERB) if (REALMS.has(m) && re.test(t)) return m;
   }
-  return 'relation';
+  return strict ? null : 'relation';
 }
 export const REALMS = new Set(['mind', 'speech', 'dealings', 'sense', 'body', 'shape', 'relation']);
 
@@ -114,12 +114,13 @@ function headOf(s) {
   return p.trim();
 }
 const ends = (p, words) => new RegExp(`(?:^|[ /-])(?:${words})$`).test(p);
-export function nounMeaning(gloss, lemma) {
+export function nounMeaning(gloss, lemma, strict = false) {
   const ss = senses(gloss), lone = /^(light|dark|fast|swift|small|large|great|little|big|wild|sacred|white|black|red|green|old|young|new|long|short|high|low|fine|thin|thick|rough|smooth|sweet|bitter|sharp|holy|common|female|male)$/;
   const s0 = (lone.test(ss[0] || '') && ss[1]) ? ss[1] : (ss[0] || '');
   let p = headOf(s0); if (p.includes('/')) p = p.split('/')[0].trim() || p;
   for (const [n, words] of Object.entries(PARTS)) if (ends(p, words)) return { ref: 'part:' + n };
   for (const [ref, re] of NOUN) if (ends(p, re.source.replace(/^\^\(\?:|^\(\?<!\[\\w-\]\)\(\?:/, '').replace(/\)\(\?!\[\\w-\]\)$/, ''))) return { ref };
+  if (strict) return null;
   const head = p.split(/[ /-]/).pop();
   if (ABSTRACT.test(head) || ABSTRACT.test(p) || /(tio|sio|tas|tudo|itia|itudo|antia|entia|ura)$/.test(String(lemma))) return { absent: 'abstract' };
   return { absent: 'thing' };
@@ -168,8 +169,8 @@ const ADJ = [
   ['near', W('near|nearby|neighboring|neighbouring|close|close at hand|bordering|next|nearest|adjoining|at hand|present')],
   ['far', W('far|distant|remote|far off|faraway|far-off|farthest|outlying|foreign|absent')],
 ];
-export function adjMeaning(gloss) {
+export function adjMeaning(gloss, strict = false) {
   if (/\b(false|deceit|untru)/.test(String(gloss).toLowerCase())) return { quality: true };
   for (const s of senses(gloss).slice(0, 1).map(x => x.split('/')[0].trim())) for (const [m, re] of ADJ) if (re.test(s.replace(/^(?:very|most|quite|rather|somewhat|being|made of|made from) /, ''))) return m.startsWith('state:') ? { state: m.slice(6) } : { desc: m };
-  return { quality: true };
+  return strict ? null : { quality: true };
 }

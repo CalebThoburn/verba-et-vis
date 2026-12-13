@@ -464,27 +464,42 @@ export class Lexicon {
         this.entries.set(l, { l, kind: 'verb', wide: true, intr: true, gloss: 'say' });
         fs.split(' ').forEach((f, i) => f !== '-' && M({ form: f, lemma: l, pos: 'verb', mood: 'ind', person: i % 3 + 1, num: i < 3 ? 'sg' : 'pl', voice: 'act', morphVoice: 'act', tense: 'pres' }));
       }
-      // a compound verb does what its simple verb does (de-fluo, re-fluo, ef-fluo flow as fluo does), when the
-      // dictionary's own sense says so; its prefix then says how (re-: back; de-: down ...)
-      const hand = new Map(src.verbs.filter(e => e.act).map(e => [norm(e.l), e]));
-      for (const e of src.extra.verbs || []) {
-        const x = this.entries.get(e.l);
-        if (!x?.wide || x.act || x.kind !== 'verb' || e.c === 'sumc') continue;
-        const w = norm(e.l);
-        for (const [p] of PREFIXES) {
-          if (!w.startsWith(p) || w.length - p.length < 3) continue;
-          const rest = w.slice(p.length);
-          const base = [rest, rest.replace(/^([^aeiou]*)[ei]/, '$1a'), rest.replace(/^e/, 'a'), rest.replace(/^i/, 'a')].map(r => hand.get(r)).find(Boolean);
-          if (!base) continue;
-          const sense = String(base.gloss || '').toLowerCase().split(/[;,/ ]/)[0];
-          if (sense && String(e.gloss || '').toLowerCase().includes(sense)) { x.act = base.act; x.prefix = p; x.simple = base.l; }
-          break;
-        }
-      }
+      // (a compound verb's act, de-fluo flowing as fluo does, was settled with the rest: tools/assign_meanings.mjs)
       for (const [w, gov] of src.extra.prepositions || []) M({ form: norm(w), lemma: w, pos: 'prep', governs: gov, role: null });
       for (const w of src.extra.conjunctions || []) M({ form: norm(w), lemma: w, pos: 'conj' });
       for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!this.hand.map.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this.more.add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
     }
+  }
+  /** What Lewis & Short says of a word in Latin: {syn, opp, pliny: [[ref, sentence]], en}, or null. */
+  def(l) { return this.src.ls?.[l] || null; }
+  /** A word's meaning, said briefly and in Latin where the dictionary gives any: "cf. mano, labor", "opp. orior",
+   *  or Pliny's own words with it; L&S's English only where there is no Latin, and Whitaker's after that. */
+  brief(l) {
+    const d = this.def(l), k = this.entries.get(l)?.kind, cite = (w) => this.cite(this.lemmaOf(w, k));
+    if (d?.syn?.length) return `cf. ${d.syn.slice(0, 3).map(cite).join(', ')}${d.opp?.length ? `; opp. ${cite(d.opp[0])}` : ''}`;
+    if (d?.opp?.length) return `opp. ${d.opp.slice(0, 2).map(cite).join(', ')}`;
+    if (d?.pliny?.length) { const [ref, q] = d.pliny.reduce((a, b) => b[1].length < a[1].length ? b : a); return `Plin. ${ref}: «${q.length > 90 ? q.slice(0, 88).replace(/\s\S*$/, '') + ' …' : q}»`; }
+    // L&S quotes no Pliny for it: Pliny's own words with it, from the codex
+    const p = this.src.plinyOf?.(l);
+    if (p) { const w = this.inPliny(l, p.text); if (w) return `Plin. ${p.ref}: «${w}»`; }
+    const en = d?.en || String(this.entries.get(l)?.gloss || '').split(/[;,]/)[0].trim();
+    return en ? `Eng. “${en}”` : '';
+  }
+  /** A few words of Pliny's around a form of the lemma, or null. */
+  inPliny(l, text) {
+    const forms = new Set(this.formsOf(l).map(norm));
+    const words = text.replace(/[…]/g, ' ').split(/\s+/);
+    const i = words.findIndex(w => forms.has(norm(w.replace(/[^\p{L}]/gu, ''))));
+    if (i < 0) return null;
+    const a = Math.max(0, i - 4), b = Math.min(words.length, i + 5);
+    return (a > 0 ? '… ' : '') + words.slice(a, b).join(' ').replace(/[,;:.]+$/, '') + (b < words.length ? ' …' : '');
+  }
+  /** The lemma a bare dictionary spelling stands for (L&S writes "fluo"; the lexicon may hold "fluo" or "fluo²"). */
+  lemmaOf(w, kind = null) {
+    if (!this._bare) { this._bare = new Map(); for (const l of this.entries.keys()) { const b = norm(l).replace(/[²³⁴⁵⁶⁷⁸⁹]/g, ''); if (!this._bare.has(b)) this._bare.set(b, []); this._bare.get(b).push(l); } }
+    const all = this._bare.get(norm(w)) || [];
+    // L&S compares a word with words of its own kind: "labor" beside fluo is the verb (labi), not the noun
+    return all.find(l => this.entries.get(l).kind === kind) || all[0] || w;
   }
   /** The paradigm of one wider-vocabulary lemma, form -> readings (generated once, then kept while it is in use). */
   _paradigm(n) {
@@ -643,7 +658,7 @@ function hint(lex, a, want) {
   }
   return '';
 }
-const INVERSE = { flow: 'stanch', stanch: 'flow', move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
+export const INVERSE = { flow: 'stanch', stanch: 'flow', move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
 
 /**
  * Parse an incantation into an intent:
@@ -883,7 +898,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     const state = e?.state || e?.desc || lex.entries.get(n.adjOnly[0].verb)?.act;
     const host = hostFor(n);
     if (host && state) { (host.desc ||= []).push(state); role.add(n.i); }
-    else if (host && e?.quality) { role.add(n.i); notes.push(`"${n.w.word}" (${String(e.gloss || '').split(/[;,]/)[0]}): the magic sees no such quality in things, so it does not narrow the choice.`); }
+    else if (host && e?.quality) { role.add(n.i); notes.push(`"${n.w.word}" (${lex.brief(n.adjOnly[0].lemma)}): the magic sees no such quality in things, so it does not narrow the choice.`); }
     else if (!host && nomAdj(n)) { const a = nomAdj(n); if (state) dropped.desc.push(state); dropped.gen ||= a.gen; dropped.num ||= a.num; role.add(n.i); }
     else if (!copular) errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
   }
