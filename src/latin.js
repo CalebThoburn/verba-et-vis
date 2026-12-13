@@ -415,6 +415,17 @@ export function pronounForms() {
 export const quant = (s) => fin(asIs(s));
 
 // ---------- the dictionary ----------
+/** A name's singular forms, by its ending: -us (2nd declension, masculine), -a (1st, feminine), -um (2nd, neuter). */
+const NAME_FORMS = new Map();
+export function nameForms(name) {
+  if (NAME_FORMS.has(name)) return NAME_FORMS.get(name);
+  const b = String(name).toLowerCase(), e = /us$/.test(b) ? { d: 2, g: 'm' } : /a$/.test(b) ? { d: 1, g: 'f' } : /um$/.test(b) ? { d: 2, g: 'n' } : null;
+  const out = e ? nounForms({ l: b, ...e }).filter(r => r.num === 'sg') : [];
+  NAME_FORMS.set(name, out);
+  return out;
+}
+/** A player's name must end in -us or -a: a noun of the second or the first declension. */
+export const nameDeclension = (name) => /us$/i.test(name) ? 2 : /a$/i.test(name) ? 1 : 0;
 // the quantity of a prefix, where it is fixed: ē-, ā-, dē-, dī- are long; ex-, ab-, ad-, re- short
 const PREFIX_Q = { e: 'ē', a: 'ā', de: 'dē', di: 'dī', ex: 'ĕx', ab: 'ăb', abs: 'ăbs', ad: 'ăd', ob: 'ŏb', per: 'pĕr', sub: 'sŭb', re: 'rĕ', dis: 'dĭs' };
 export const PREFIXES = [
@@ -569,7 +580,8 @@ export class Lexicon {
   /** A player's name is a word of this game only: defined as the one who bears it, "hic homō", one level above homō. */
   defineName(name) {
     if (!name || this.entries.has(norm(name)) || this.entries.has(name)) return;     // a word the dictionary has keeps its own definition
-    (this.names ||= new Map()).set(norm(name), { name, d: ['hic homō'], note: 'nōmen lūsōris huius certāminis', level: (this.D?.level?.homo ?? 1) + 1 });
+    const dcl = nameDeclension(name);
+    (this.names ||= new Map()).set(norm(name), { name, d: ['hic homō'], note: `nōmen lūsōris huius certāminis; dēclīnātiō ${dcl === 1 ? 'prīma' : 'secunda'}`, level: (this.D?.level?.homo ?? 1) + 1 });
   }
   /** The magic's own definition of a word, in Latin: { d: [...], basic, why, level, plin } or null. */
   official(l) {
@@ -829,11 +841,14 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   const notes = [];
   const words = tokens.map(t => {
     const nt = norm(t);
-    const name = knownNames.find(n => { const b = norm(n), st = b.replace(/(us|a|um)$/, ''); return [b, b + 'em', b + 'um', b + 'is', b + 'i', b + 'ae', st + 'um', st + 'i', st + 'ae', st + 'am', st + 'o'].includes(nt); });
-    if (name) {
-      // a name declines too: Simulacrum / Simulacri / Simulacro
-      const b = norm(name), cases = nt === b ? ['nom', 'voc', ...(/um$/.test(b) ? ['acc'] : [])] : /(em|um|am)$/.test(nt) ? ['acc'] : /(is|i|ae)$/.test(nt) ? ['gen', 'dat'] : /o$/.test(nt) ? ['abl', 'dat'] : ['any'];
-      return { word: t, analyses: cases.map(c => ({ form: nt, lemma: name, pos: 'name', case: c, num: 'sg' })), via: 'exact', heard: nt };
+    // a name is a noun of the declension its ending says: -us the second (Bromus, Bromī, Bromō, Bromum, Brome),
+    // -a the first (Durza, Durzae, Durzam, Durzā); -um the second neuter (the dummy, Simulacrum)
+    for (const name of knownNames) {
+      const rs = nameForms(name).filter(r => r.form === nt);
+      if (!rs.length) continue;
+      const ok = rs.filter(r => qOK(t, r.q));
+      if (ok.length) return { word: t, analyses: ok.map(r => ({ form: nt, q: r.q, lemma: name, pos: 'name', case: r.case, num: 'sg' })), via: 'exact', heard: nt };
+      return { word: t, analyses: rs.map(r => ({ form: nt, q: r.q, lemma: name, pos: 'name', case: r.case, num: 'sg' })), via: 'quantity', heard: nt, want: shown(rs[0].q), wants: [...new Set(rs.map(r => shown(r.q)))] };
     }
     return lex.analyze(t);
   });

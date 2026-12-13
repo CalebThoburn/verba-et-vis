@@ -75,7 +75,7 @@ Before nearness breaks a tie, the rest of the sentence chooses among the things 
 
 ## Names
 
-Every player must give a name before a game starts. The name cannot be a Latin word, and it becomes a defined word of that game ("hic homō", numbered one above *homō*). It is listed in the codex.
+Every player must give a name before a game starts. It must end in **-us** (second declension, masculine: *Bromus, Bromī, Bromō, Bromum, Brome*) or **-a** (first declension, feminine: *Durza, Durzae, Durzam, Durzā*), and it declines like any noun of that declension, with its endings' quantities (*cor Bromī*, *lapide Durzā*). It cannot be a Latin word, and it becomes a defined word of that game ("hic homō", numbered one above *homō*). It is listed in the codex.
 
 ## The grammar
 

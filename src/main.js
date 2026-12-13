@@ -1,5 +1,5 @@
 import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
-import { Lexicon, parseSpell, parseCast, norm, shown } from './latin.js';
+import { Lexicon, parseSpell, parseCast, norm, shown, nameDeclension } from './latin.js';
 import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys } from './wards.js';
 import { resolve } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
@@ -83,6 +83,7 @@ function nameOk() {
   const n = myName();
   if (!n) { $('lobby-status').textContent = 'Name yourself first: the magic must know who you are in this game.'; $('name').focus(); return false; }
   if (!/^[A-Za-zĀ-ſ]+$/.test(n)) { $('lobby-status').textContent = 'A name is one word of letters.'; $('name').focus(); return false; }
+  if (!nameDeclension(n)) { $('lobby-status').textContent = `A name must end in -us (second declension: Bromus) or -a (first declension: Durza), so the magic can decline it.`; $('name').focus(); return false; }
   if (lex.analyze(n).via === 'exact') { $('lobby-status').textContent = `"${n}" is already a Latin word: choose a name the magic cannot mistake for one.`; $('name').focus(); return false; }
   return true;
 }
