@@ -11,7 +11,7 @@ import { Lexicon, norm } from '../src/latin.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = JSON.parse(fs.readFileSync(path.join(root, 'data/lexicon.src.json'), 'utf8'));
-const book1Path = path.join(root, 'data/lexicon.vol1.json');
+const book1Path = path.join(root, 'data/lexicon.wide.json');
 if (fs.existsSync(book1Path)) src.extra = JSON.parse(fs.readFileSync(book1Path, 'utf8'));
 const comp = JSON.parse(fs.readFileSync(path.join(root, 'data/compositions.src.json'), 'utf8'));
 const plinyDir = path.join(root, 'data/pliny');

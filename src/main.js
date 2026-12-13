@@ -2,6 +2,7 @@ import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
 import { Lexicon, parseSpell, parseCast, norm } from './latin.js';
 import { bindCondition, conditionValue, triggered, holdsNow, thingKeys } from './wards.js';
 import { resolve } from './target.js';
+import { Senses, keysOfPerson } from './senses.js';
 import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
 import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal } from './body.js';
 import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION } from './sprites.js';
@@ -9,8 +10,8 @@ import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
-const [lexSrc, codex, comp, book1] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.vol1.json'].map(u => fetch(u).then(r => r.json())));
-lexSrc.extra = book1;     // every word of Pliny's volume 1, books 1-2 (Whitaker's dictionary); hand-made entries take precedence
+const [lexSrc, codex, comp, book1] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json'].map(u => fetch(u).then(r => r.json())));
+lexSrc.extra = book1;     // every word of Pliny's volumes 1-2, books 1-7 (Whitaker's dictionary); hand-made entries take precedence
 const attested = new Set(Object.keys(codex.lemmas));
 const lex = new Lexicon(lexSrc, attested);
 
@@ -116,7 +117,7 @@ function onNet(m, from) {
     case 'fx': applyFx(m.list, m.from); break;
     case 'say': bubble(m.id, m.text); if (m.report) { m.report.by = m.id; addEntry(m.report, false); } break;
     case 'leave': persons.delete(m.id); break;
-    case 'pick': wreck.removeGroup(m.id); break;
+    case 'pick': wreck.removeGroup(m.id); if (persons.get(m.by)) persons.get(m.by).events.take = time; break;
     case 'projhit': { const i = projs.findIndex(x => x.id === m.id); if (i >= 0) projs.splice(i, 1); break; }
     case 'death': {
       const killer = persons.get(m.by); if (killer) killer.kills = (killer.kills || 0) + (m.by !== m.id ? 1 : 0);
@@ -133,7 +134,7 @@ function authoritative(p) { return p.id === myId || (p.isDummy && !p.remote && (
 function applyFx(list, from) {
   for (const f of list) {
     switch (f.k) {
-      case 'tile': world.set(f.x, f.y, M[f.m] ?? 0); break;
+      case 'tile': world.set(f.x, f.y, M[f.m] ?? 0); if (f.m !== 'air' && persons.get(from)) persons.get(from).events.build = time; break;
       case 'fire': if (world.mats[world.matName(f.x, f.y)]?.ignite) world.fire[f.y * W + f.x] = f.t; break;
       case 'unfire': world.fire[f.y * W + f.x] = 0; break;
       case 'glow': world.heat[f.y * W + f.x] = 1; break;
@@ -160,6 +161,7 @@ function applyFx(list, from) {
         break;
       }
       case 'shatter': {
+        if (persons.get(from)) persons.get(from).events.dig = time;
         // a tile breaks into four quarters of itself; they can be picked up as what it drops
         const m = M[f.m]; if (m === undefined) break;
         world.set(f.x, f.y, M.air);
@@ -350,20 +352,83 @@ function cast(text) {
   if (intent.errors.length) return smite(text, intent);
   if (intent.refuse) { logNote(intent.refuse); return; }
   me.castT = 0.7;
-  if (intent.conditional) return castConditional(text, intent);
-  const plan = castSpell(baseCtx(intent));
+  if (intent.conditional) {
+    if (intent.cond.dropped) fillDropped(intent.cond);
+    if (intent.then.dropped && !intent.then.patient && !intent.then.inherited) fillDropped(intent.then);
+    remember(intent.cond); remember(intent.then);
+    return castConditional(text, intent);
+  }
+  const filled = fillDropped(intent);
+  const plan = castSpell(baseCtx(intent, filled?.cand ? { presetTarget: filled.cand } : {}));
+  remember(intent, plan);
   const outcome = spend(plan, text);
   const report = buildReport(text, intent, plan, outcome, me.name);
   addEntry(report, true);
   bubble(myId, text);
   net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
 }
-function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, ...extra }; }
+function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, senses, lights, time, ...extra }; }
+const senses = new Senses();     // who touches what, without any spell
+/** Things that happen to a body as it moves: a landing after a drop is a fall, whoever's body it is. */
+function trackBody(p) {
+  if (p.body.dead) { p._air = null; return; }
+  if (p._face !== undefined && p.face !== p._face) p.events.turn = time;
+  p._face = p.face;
+  if (!p.onGround) { if (!p._air) p._air = { top: p.y }; p._air.top = Math.min(p._air.top, p.y); }
+  else if (p._air) { if ((p.y - p._air.top) / PXM > 1.5) p.events.fall = time; p._air = null; }
+}
+// ------------------------------------------------------------------ context: what a sentence without a subject means
+// The things your spells mention, in the order the words named them. A sentence with no subject ("claudatur",
+// "clausa aperiatur", "moriatur") means the last thing mentioned that fits its number, and its gender when a
+// nominative adjective gives one; failing that, the nearest such thing.
+const mentions = [];
+function remember(intent, plan) {
+  const list = [];
+  const add = (np, cand) => { if (!np) return; if (!np.self && !np.you) list.push({ np, cand: cand || null, at: np.at ?? 99 }); add(np.poss, null); };
+  add(intent.patient, plan?.target && plan.target.type !== 'none' ? plan.target : null);
+  add(intent.agent); add(intent.means); add(intent.goal); add(intent.projectile);
+  list.sort((a, b) => a.at - b.at).forEach(m => mentions.push({ ...m, gen: m.np.gen || null, num: m.np.num || 'sg', t: time }));
+  while (mentions.length > 24) mentions.shift();
+}
+const nameGen = (n) => /um$/i.test(n) ? 'n' : /a$/i.test(n) ? 'f' : 'm';
+function fillDropped(it) {
+  const d = it.dropped;
+  if (!d || (d.role === 'patient' ? it.patient : it.agent)) return null;
+  const fits = (num, gen) => num === d.num && (!d.gen || !gen || gen === d.gen);
+  const dress = (np) => ({ ...np, at: undefined, mods: [...(np.mods || []), ...d.mods], desc: [...(np.desc || []), ...d.desc] });
+  let pick = null;
+  for (let k = mentions.length - 1; k >= 0 && !pick; k--) {
+    const m = mentions[k];
+    if (!fits(m.num, m.gen)) continue;
+    const cand = m.cand ? m.cand : resolve(baseCtx(it), m.np, it.action);
+    if (cand && cand.type !== 'none') pick = { np: dress(m.np), cand: m.cand, how: 'the last thing mentioned' };
+  }
+  if (!pick) {
+    // nothing mentioned fits: the nearest thing that does
+    const kinds = [...[...persons.values()].filter(p => p !== me).map(p => ({ lemma: p.name, name: p.name, pos: 'name', num: 'sg', gen: nameGen(p.name) })),
+      { lemma: 'ianua', pos: 'noun', num: 'sg', gen: 'f' }, { lemma: 'arbor', pos: 'noun', num: 'sg', gen: 'f' }, { lemma: 'lapis', pos: 'noun', num: 'sg', gen: 'm' }, { lemma: 'arbor', pos: 'noun', num: 'pl', gen: 'f' }];
+    let best = null, bd = Infinity;
+    for (const k of kinds) {
+      if (!fits(k.num, k.gen)) continue;
+      const np = dress({ ...k, mods: [], desc: [] }), cand = resolve(baseCtx(it), np, it.action);
+      if (!cand || cand.type === 'none' || !cand.pos || cand.from === 'pouch') continue;     // what you carry is not "the nearest thing"
+      const dd = Math.hypot(cand.pos.x - (me.x + 6), cand.pos.y - (me.y + 22));
+      if (dd < bd) { bd = dd; best = { np, cand, how: 'the nearest thing' }; }
+    }
+    pick = best;
+  }
+  if (!pick) { it.notes.push('The sentence has no subject, and nothing near fits it.'); return null; }
+  if (d.role === 'patient') it.patient = pick.np; else it.agent = pick.np;
+  it.notes.push(`No subject is spoken, so it is ${pick.np.self ? 'you' : pick.np.name || pick.np.lemma}: ${pick.how}${d.gen ? ` that is ${({ m: 'masculine', f: 'feminine', n: 'neuter' })[d.gen]}` : ''}${d.num === 'pl' ? ' (plural)' : ''}.`);
+  return d.role === 'patient' ? pick : null;
+}
+
 // every spell spoken, by anyone, is a deed a ward can watch for: who spoke, the verbs, what it touched
 const deeds = [];
 function recordDeed(r) {
   if (!r || !r.by) return;
-  deeds.push({ t: time, by: r.by, wardId: r.wardId || null, verbs: r.deed?.verbs || [], act: r.deed?.act || null, keys: r.deed?.keys || [] });
+  const sp = persons.get(r.by);
+  deeds.push({ t: time, x: sp?.x, y: sp?.y, by: r.by, wardId: r.wardId || null, verbs: r.deed?.verbs || [], act: r.deed?.act || null, keys: r.deed?.keys || [] });
   while (deeds.length && time - deeds[0].t > 30) deeds.shift();
 }
 /** Pay for a plan from your vis and make it happen; or, if it costs more than you have, it takes everything and fails. */
@@ -387,7 +452,7 @@ function castConditional(text, intent) {
   const ctx = baseCtx(intent.cond);
   const bound = bindCondition(ctx, intent.cond);
   const say = (report) => { addEntry(report, true); bubble(myId, text); net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } }); };
-  const base = { by: myId, deed: { verbs: [intent.cond.verb, intent.then.verb].filter(Boolean), act: null, keys: [] }, who: me.name, text, words: buildReport(text, intent, { steps: [], notes: [] }, 'nothing', me.name).words, notes: [...intent.notes], steps: [], base: 0, ward: 0, range: 1, dist: 0, fuzz: 1 + 0.15 * (intent.fuzzy || 0), total: 0, visLeft: me.vis, cite: null, comp: null };
+  const base = { by: myId, deed: { verbs: [], act: null, keys: [], setWard: true }, who: me.name, text, words: buildReport(text, intent, { steps: [], notes: [] }, 'nothing', me.name).words, notes: [...intent.notes], steps: [], base: 0, ward: 0, range: 1, dist: 0, fuzz: 1 + 0.15 * (intent.fuzzy || 0), total: 0, visLeft: me.vis, cite: null, comp: null };
   if (bound.why) return say({ ...base, action: 'ward', outcome: 'nothing', notes: [...base.notes, bound.why] });
   if (intent.standing) {
     // a standing ward: bind it to the thing, and pay only for watching now; each firing is paid when it fires
@@ -412,9 +477,22 @@ function castConditional(text, intent) {
 const thenText = (text) => { const m = text.split(','); return (/^\s*si\b/i.test(text) ? m.slice(1) : m.slice(0, -1)).join(',').trim() || text; };
 function describeCond(A, b) {
   const st = ({ move: 'moved', detach: 'torn away', break: 'broken', kill: 'dead', burn: 'burning', open: 'open', close: 'shut', throw: 'struck', fall: 'knocked down', raise: 'lifted' })[A.baseAction];
-  const kind = ({ die: 'dies', live: 'is alive', breathe: 'breathes', bleed: 'bleeds', go: 'is on the move', speak: 'speaks', sleep: 'is senseless' })[b.kind];
-  const you = b.desc === 'yourself';
-  if (kind && !st) return `${you ? 'you' : b.desc} ${b.neg ? 'no longer ' : ''}${you ? ({ dies: 'die', 'is alive': 'are alive', breathes: 'breathe', bleeds: 'bleed', 'is on the move': 'are on the move', speaks: 'speak', 'is senseless': 'are senseless' })[kind] : kind}`;
+  // [he does it, you do it]; verbs with an object take it after
+  const K = { die: ['dies', 'die'], live: ['is alive', 'are alive'], breathe: ['breathes', 'breathe'], bleed: ['bleeds', 'bleed'], flow: ['bleeds', 'bleed'], go: ['is on the move', 'are on the move'],
+    speak: ['speaks', 'speak'], sleep: ['is senseless', 'are senseless'], wake: ['is awake', 'are awake'], stand: ['stands', 'stand'], lie: ['lies down', 'lie down'], still: ['keeps still', 'keep still'],
+    jump: ['jumps', 'jump'], rise: ['rises', 'rise'], descend: ['comes down', 'come down'], swim: ['is in water', 'are in water'], wet: ['is wet', 'are wet'], dry: ['is dry', 'are dry'], sink: ['is under water', 'are under water'],
+    warm: ['is warm', 'are warm'], shine: ['is in the light', 'are in the light'], hide: ['is out of sight', 'are out of sight'], appear: ['is in sight', 'are in sight'], ill: ['is hurt', 'are hurt'],
+    fly: ['is off the ground', 'are off the ground'], laugh: ['laughs', 'laugh'], blind: ['is blind', 'are blind'], turn: ['turns', 'turn'], rot: ['rots', 'rot'],
+    touch: ['touches', 'touch'], enter: ['enters', 'enter'], hit: ['strikes', 'strike'], approach: ['comes near', 'come near'], depart: ['goes away from', 'go away from'], near: ['is near', 'are near'],
+    follow: ['follows', 'follow'], see: ['sees', 'see'], hear: ['hears', 'hear'], hold: ['holds', 'hold'], take: ['takes something', 'take something'], dig: ['digs', 'dig'], build: ['builds', 'build'] };
+  const name = (c, np) => !c ? (np ? `any ${np.lemma}` : 'anyone') : c.type === 'stone' ? 'any stone' : c.desc === 'yourself' ? 'you' : c.desc;
+  const k = K[b.kind];
+  if (k && !st) {
+    const OBJ = ['touch', 'enter', 'hit', 'see', 'hear', 'hold', 'follow', 'approach', 'depart', 'near'];
+    const who = b.subj ? name(b.subj, A.agent) : OBJ.includes(b.kind) && b.cand && (!b.active || b.agent) ? (A.voice === 'pas' ? 'anything' : 'anyone') : name(b.cand, A.patient);
+    const what = b.goal ? ' ' + name(b.goal, A.goal) : OBJ.includes(b.kind) && b.cand && (b.subj || A.voice === 'pas') ? ' ' + name(b.cand, A.patient) : ['approach', 'depart', 'near', 'follow'].includes(b.kind) && !b.subj ? ' you' : '';
+    return `${b.neg ? 'it is not so that ' : ''}${who} ${who === 'you' ? k[1] : k[0]}${what}`;
+  }
   if (st) return `${b.desc} ${b.neg ? 'is not' : 'is'} ${st}`;
   const g = (lex.entries.get(A.verb)?.gloss || '').split(/[;,]/)[0];
   return `${b.agent && b.cand ? b.agent.desc + ' does' : ''} "${lex.cite(A.verb)}"${g ? ` (${g})` : ''} ${b.cand ? 'to ' + b.cand.desc : 'by ' + b.desc}${b.neg ? ' (not)' : ''}`.trim();
@@ -739,6 +817,8 @@ function updateThings(dt) {
       if (pr.x > p.x - 3 && pr.x < p.x + p.w + 3 && pr.y > p.y && pr.y < p.y + p.h) { hit = p; break; }
     }
     if (hit) {
+      senses.strike(['j:' + pr.id, 'm:' + (pr.kind === 'lapis' ? 'lapis' : pr.mat)], keysOfPerson(hit), time);
+      hit.lastHitBy = pr.owner;
       if (authoritative(hit)) {
         const v2 = (pr.vx ** 2 + pr.vy ** 2) / PXM ** 2;
         let J = 0.5 * pr.mass * v2;
@@ -757,6 +837,7 @@ function updateThings(dt) {
       projs.splice(i, 1); continue;
     }
     if (world.solid(tx, ty) || pr.life <= 0 || !world.in(tx, ty)) {
+      if (world.in(tx, ty) && world.solid(tx, ty)) senses.strike(['j:' + pr.id, 'm:' + (pr.kind === 'lapis' ? 'lapis' : pr.mat)], senses.tileKeys(world, tx, ty), time);
       if (pr.owner === myId && pr.kind === 'lapis' && world.in(tx, ty)) { const fx = [{ k: 'stone', id: uid(), x: pr.x - pr.vx * dt, y: pr.y - pr.vy * dt, vx: -pr.vx * 0.2, vy: -Math.abs(pr.vy) * 0.2 }]; applyFx(fx, myId); broadcastFx(fx); }
       if (pr.owner === myId && pr.kind === 'block') { const bx = Math.floor((pr.x - pr.vx * dt) / TILE), by = Math.floor((pr.y - pr.vy * dt) / TILE); const fx = [{ k: 'tile', x: bx, y: by, m: pr.mat }]; applyFx(fx, myId); broadcastFx(fx); }
       for (let k = 0; k < 6; k++) particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - .5) * 100, vy: -Math.random() * 100, life: .4, c: '#888', grav: 1 });
@@ -804,7 +885,7 @@ function updateThings(dt) {
       const c = wreck.center(pc);
       if (Math.abs(c.x - (me.x + 6)) < 14 && Math.abs(c.y - (me.y + 24)) < 26) {
         me.inv[pc.pickup.m] = (me.inv[pc.pickup.m] || 0) + pc.pickup.n; buildHotbar();
-        wreck.removeGroup(pc.group); net.send({ t: 'pick', id: pc.group });
+        wreck.removeGroup(pc.group); net.send({ t: 'pick', id: pc.group, by: myId }); me.events.take = time;
         break;
       }
     }
@@ -1077,6 +1158,8 @@ function loop(now) {
     else if (p.remote) { if (p.tx !== undefined) { p.x += (p.tx - p.x) * 0.3; p.y += (p.ty - p.y) * 0.3; } p.status = bodyStatus(p.body); }
   }
   updateThings(dt);
+  for (const p of persons.values()) trackBody(p);
+  senses.update({ world, persons: [...persons.values()], debris: wreck, time });
   if (!me.body.dead) checkWards();
   hostSim(dt);
   sendTick += dt;
@@ -1090,4 +1173,4 @@ function loop(now) {
 }
 
 // debugging handle (console): __vv.cast('fiat lux'), __vv.me, __vv.world
-window.__vv = { get wreck() { return wreck; }, get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, bolts, get time() { return time; }, get zoom() { return ZOOM; }, lex };
+window.__vv = { get wreck() { return wreck; }, get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, bolts, get time() { return time; }, get zoom() { return ZOOM; }, lex, senses, baseCtx: (i) => baseCtx(i), deeds };

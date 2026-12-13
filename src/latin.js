@@ -725,21 +725,27 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   const copular = (!vA && copula) || (vA && (vA.lemma === 'fio' || vA.lemma === 'creo'));
   const hosts = () => [subj, obj, means, ...cores, ...free.filter(n => n.isGen)].filter((x, k, arr) => x && arr.indexOf(x) === k);
   const hostFor = (n) => hosts().find(c => grp[c.i] === grp[n.i] && c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
+  // a nominative adjective with no noun of its own describes the subject the sentence leaves out
+  // ("clausa aperiatur": the shut one, feminine, is to be opened)
+  const dropped = { mods: [], desc: [], gen: null, num: null };
+  const nomAdj = (n) => !subj && n.adjOnly.find(a => a.case === 'nom' || a.case === 'any');
   for (const n of adjs) {
     const e = lex.entries.get(n.adjOnly[0].lemma);
     const across = hosts().find(c => grp[c.i] !== grp[n.i] && c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
     if (!hostFor(n) && across && !(copular && !predicate && !e?.mod)) { errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with "${across.w.word}", but a comma cuts it off from it.` }); continue; }
     if (e?.mod) {
       const host = hostFor(n);
+      if (!host && nomAdj(n)) { const a = nomAdj(n); dropped.mods.push(e.mod); dropped.gen ||= a.gen; dropped.num ||= a.num; role.add(n.i); continue; }
       if (host) { (host.mods ||= []).push(e.mod); role.add(n.i); }
       else errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
       continue;
     }
-    if (copular && !predicate) { predicate = { a: n.adjOnly[0], all: n.adjOnly, e, prefix: n.adjOnly[0].prefix, i: n.i, w: n.w }; continue; }
+    if (copular && !predicate) { predicate = { a: n.adjOnly[0], all: n.adjOnly, e, prefix: n.adjOnly[0].prefix, i: n.i, w: n.w }; if (nomAdj(n)) { const a = nomAdj(n); dropped.gen ||= a.gen; dropped.num ||= a.num; } continue; }
     // an attribute: the door that is shut, the man who is burning
     const state = e?.state || lex.entries.get(n.adjOnly[0].verb)?.act;
     const host = hostFor(n);
     if (host && state) { (host.desc ||= []).push(state); role.add(n.i); }
+    else if (!host && nomAdj(n)) { const a = nomAdj(n); if (state) dropped.desc.push(state); dropped.gen ||= a.gen; dropped.num ||= a.num; role.add(n.i); }
     else if (!copular) errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
   }
   if (subj) role.add(subj.i);
@@ -747,9 +753,10 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   if (means) role.add(means.i);
   free.filter(n => n.isGen).forEach(n => role.add(n.i));
 
-  const possOf = (m) => m ? { lemma: m.gA.lemma, num: m.gA.num, self: m.gA.lemma === 'ego', name: m.gA.pos === 'name' ? m.gA.lemma : null, pos: m.gA.pos, mods: [...(m.mods || [])], desc: [...(m.desc || [])], poss: possOf(m.possN) } : null;
+  const genOf = (a) => a.pos === 'name' ? (/um$/.test(a.lemma) ? 'n' : /a$/.test(a.lemma) ? 'f' : 'm') : a.gen || null;
+  const possOf = (m) => m ? { at: m.i, gen: genOf(m.gA), lemma: m.gA.lemma, num: m.gA.num, self: m.gA.lemma === 'ego', name: m.gA.pos === 'name' ? m.gA.lemma : null, pos: m.gA.pos, mods: [...(m.mods || [])], desc: [...(m.desc || [])], poss: possOf(m.possN) } : null;
   const np = (n) => n && ({
-    lemma: n.a.lemma, num: n.a.num, pos: n.a.pos, self: n.a.lemma === 'ego', you: n.a.lemma === 'tu', name: n.a.pos === 'name' ? n.a.lemma : null,
+    at: n.i, gen: genOf(n.a), lemma: n.a.lemma, num: n.a.num, pos: n.a.pos, self: n.a.lemma === 'ego', you: n.a.lemma === 'tu', name: n.a.pos === 'name' ? n.a.lemma : null,
     poss: possOf(n.possN),
     mods: [...(n.mods || [])], desc: [...(n.desc || [])],
   });
@@ -773,7 +780,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   for (const i of advs) { const ok = attach(i, words[i].word); if (ok && words[i].analyses[0].role) intent.adverbs.push(words[i].analyses[0].role); }
   const goalNP = nps.find(n => n.role === 'goal');
   const srcNP = nps.find(n => n.role === 'source');
-  const ppNP = (x) => ({ lemma: x.a.lemma, self: x.a.lemma === 'ego', name: x.a.pos === 'name' ? x.a.lemma : null, pos: x.a.pos, num: x.a.num, mods: [], desc: [] });
+  const ppNP = (x) => ({ at: x.i, gen: genOf(x.a), lemma: x.a.lemma, self: x.a.lemma === 'ego', name: x.a.pos === 'name' ? x.a.lemma : null, pos: x.a.pos, num: x.a.num, mods: [], desc: [] });
   if (goalNP) intent.goal = ppNP(goalNP);
   if (srcNP) intent.source = ppNP(srcNP);
   intent.means = np(means);
@@ -842,6 +849,17 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     notes.push('There is no verb: the magic does not know what you want done.');
   }
 
+  // no subject: the speaker (saner), the one addressed (sanaris), or for the third person whatever the
+  // context gives (the game fills it: the last thing mentioned, or the nearest thing, of that number and gender)
+  const finiteV = vA && !vA.inf && ['ind', 'subj'].includes(vA.mood) ? vA : (!vA && copula && ['ind', 'subj'].includes(copula.a.mood) ? copula.a : null);
+  if (!subj && finiteV && !(vA?.lemma === 'fio' || vA?.lemma === 'creo') && (vA || predicate)) {
+    const subjRole = !vA || passive || intrans || (vEntry?.dep && !obj) ? 'patient' : 'agent';
+    const pron = finiteV.person === 1 ? { lemma: 'ego', self: true } : finiteV.person === 2 ? { lemma: 'tu', you: true } : null;
+    if (pron) {
+      const it = { ...pron, num: 'sg', pos: 'pron', mods: [...dropped.mods], desc: [...dropped.desc] };
+      if (subjRole === 'patient' && !patient) patient = it; else if (subjRole === 'agent' && !agent && finiteV.person !== 1) agent = it;
+    } else intent.dropped = { role: subjRole, num: dropped.num || finiteV.num || 'sg', gen: dropped.gen, mods: dropped.mods, desc: dropped.desc };
+  }
   if (subj?.mods && patient && subj && patient.lemma === subj.a.lemma) patient.mods = subj.mods;
   if (obj?.mods && patient && obj && patient.lemma === obj.a.lemma) patient.mods = obj.mods;
 

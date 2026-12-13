@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Widen the vocabulary to every word Pliny uses in volume 1 (NH books 1 and 2).
+// Widen the vocabulary to every word Pliny uses in volumes 1 and 2 (NH books 1 to 7).
 // Each word of book 1 is lemmatised against William Whitaker's WORDS dictionary (DICTLINE.GEN,
 // "permission is hereby freely given for any and all use of program and data"): every dictionary
 // entry is turned into our own lexicon format, all its forms are generated with our own grammar,
 // and the entry is kept if Pliny's book 1 contains one of them.
-// usage: node tools/import_whitaker.mjs /path/to/DICTLINE.GEN   -> data/lexicon.vol1.json
+// usage: node tools/import_whitaker.mjs /path/to/DICTLINE.GEN   -> data/lexicon.wide.json
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -20,7 +20,7 @@ const handLemmas = new Set([...hand.nouns, ...hand.adjectives, ...hand.verbs].ma
 
 // every word form in volume 1 (books 1 and 2: the contents, and the cosmos); section numbers are not words
 const book1 = new Set();
-for (const line of ['nh01', 'nh02'].flatMap(b => fs.readFileSync(path.join(root, `data/pliny/${b}.txt`), 'utf8').split('\n'))) {
+for (const line of ['nh01', 'nh02', 'nh03', 'nh04', 'nh05', 'nh06', 'nh07'].flatMap(b => fs.readFileSync(path.join(root, `data/pliny/${b}.txt`), 'utf8').split('\n'))) {
   const text = line.split('\t')[1] || '';
   for (const w of norm(text).replace(/[^a-z]+/g, ' ').split(' ')) if (w.length >= 2 && !/^[iuxlcdm]+$/.test(w)) book1.add(w);
 }
@@ -38,6 +38,8 @@ const gloss = (m) => m.replace(/\s+/g, ' ').trim().replace(/;$/, '').slice(0, 90
 // glosses whose first word misleads: "fall in love", "fall into disuse", "cast lots", "cast a shadow", "join company" ...
 const NOT_PHYSICAL = new Set(['adamo', 'obsolesco', 'sortior', 'umbro', 'comitor', 'consentio', 'interrumpo', 'auctoro', 'uersor', 'reiecto']);
 const actOf = (m) => { const first = m.trim().toLowerCase().split(/[;,]/)[0].trim(); for (const [re, a] of ACT) if (re.test(first)) return a; return null; };
+// verbs whose first sense is plainly intransitive (going, coming, dying, standing ...) take no object, whatever the dictionary's flag says
+const INTR_GLOSS = /^(go|come|approach|draw near|arrive|depart|flee|go away|withdraw|retreat|recede|die|perish|live|stand|lie|sit|jump|leap|spring|fall|rise|ascend|descend|flow|stream|sleep|walk|run|hasten|hurry|laugh|swim|float|sink|be|become|happen|exist|remain|stay|wait|shine|glow|gleam|burn|blaze|tremble|creep|crawl|wander|march|proceed|advance)\b/;
 const GEN = { M: 'm', F: 'f', N: 'n', C: 'm', X: 'm' };
 
 function convert(line) {
@@ -121,7 +123,7 @@ function convert(line) {
     const e = { l: p1, c, pp: [p1, inf, dep || !s3 ? null : s3 + 'i', s4 ? s4 + 'um' : null], gloss: gloss(meaning) };
     if (kind === 'SEMIDEP') e.pp[2] = null;
     if (dep) e.dep = true;
-    if (kind === 'INTRANS') e.intr = true;
+    if (kind === 'INTRANS' || INTR_GLOSS.test(meaning.trim().toLowerCase().split(/[;,(]/)[0].trim())) e.intr = true;
     const act = NOT_PHYSICAL.has(p1) ? null : actOf(meaning);
     if (act) { e.act = act; e.actFrom = 'gloss'; }
     return { kind: 'verb', e, rank, forms: () => verbForms(e) };
@@ -167,7 +169,7 @@ for (const raw of fs.readFileSync(dictPath, 'latin1').split(/\r?\n/)) {
   if (!prev || c.rank < prev.rank) keep.set(key, { ...c, hits: new Set(hits) });
   }
 }
-const out = { source: "Every word of Pliny, NH volume 1 (books 1 and 2), lemmatised with William Whitaker's WORDS (DICTLINE.GEN; free for any use)", nouns: [], adjectives: [], verbs: [], adverbs: [], prepositions: [], conjunctions: [] };
+const out = { source: "Every word of Pliny, NH volumes 1 and 2 (books 1 to 7), lemmatised with William Whitaker's WORDS (DICTLINE.GEN; free for any use)", nouns: [], adjectives: [], verbs: [], adverbs: [], prepositions: [], conjunctions: [] };
 const covered = new Set();
 // a lemma that is both noun and verb etc. keeps each reading; the same lemma twice in one kind keeps the commonest
 const seenL = new Set();
@@ -182,8 +184,8 @@ for (const c of [...keep.values()].sort((x, y) => x.rank - y.rank)) {
 }
 for (const k of ['nouns', 'adjectives', 'verbs', 'adverbs']) out[k].sort((x, y) => x.l.localeCompare(y.l));
 out.conjunctions = [...new Set(out.conjunctions)];
-fs.writeFileSync(path.join(root, 'data/lexicon.vol1.json'), JSON.stringify(out));
+fs.writeFileSync(path.join(root, 'data/lexicon.wide.json'), JSON.stringify(out));
 const miss = [...book1].filter(w => !covered.has(w));
 console.log(`${n} dictionary entries read; kept ${out.nouns.length} nouns, ${out.adjectives.length} adjectives, ${out.adverbs.length} adverbs, ${out.verbs.length} verbs (${out.verbs.filter(v => v.act).length} with a physical act from their gloss)`);
-console.log(`volume 1 forms: ${book1.size}; covered ${covered.size}; not lemmatised ${miss.length} (names, particles, irregulars), e.g. ${miss.slice(0, 40).join(' ')}`);
+console.log(`books 1-7 forms: ${book1.size}; covered ${covered.size}; not lemmatised ${miss.length} (names, particles, irregulars), e.g. ${miss.slice(0, 40).join(' ')}`);
 if (process.argv[3] === '--misses') fs.writeFileSync(process.argv[4], miss.join('\n'));

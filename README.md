@@ -98,9 +98,9 @@ Each step is itemised in the spell report with its formula (½mv², mgh, m·c·�
 
 **Wards** (`me tuere`, `protege me valde`) are stored energy. A spell aimed at someone must first deliver energy equal to their ward. Thrown stones and falls only wear the ward down by their kinetic energy. Digging by hand costs the same joules from your vis as the equivalent spell.
 
-## The wider vocabulary: all of Pliny's volume 1 (books 1 and 2)
+## The wider vocabulary: all of Pliny's volumes 1 and 2 (books 1 to 7)
 
-Alongside the hand-made lexicon of words with physical effects, the game knows every word of Pliny's volume 1 (book 1, his table of contents, and book 2, the cosmos) that a dictionary can lemmatise. That is about 6,500 lemmas, including irregular verbs (*eo*, *fero*, *possum*, *volo* and their compounds), numerals, pronouns, prepositions and conjunctions.
+Alongside the hand-made lexicon of words with physical effects, the game knows every word of Pliny's volumes 1 and 2 that a dictionary can lemmatise: book 1 (his table of contents), book 2 (the cosmos), books 3 to 6 (the geography of the known world) and book 7 (humankind). That is about 9,000 lemmas, including irregular verbs (*eo*, *fero*, *possum*, *volo* and their compounds), numerals, pronouns, prepositions and conjunctions.
 
 Every verb has its whole paradigm: imperfect, future, perfect, pluperfect, future perfect, both subjunctives, gerund and gerundive, the future participle, and syncopated perfects (*amasti*, *desiit*). Adjectives have comparatives, superlatives and adverbs. The enclitics *-que*, *-ve* and *-ne* are stripped off. About 8,800 of the volume's 11,500 distinct word forms are recognised; the rest are mostly names of people and places, Greek terms and misprints in the source text.
 
@@ -109,8 +109,8 @@ Homographs are told apart with a mark: *liber* "free" (hand-made), *liber²* "ch
 How it was built:
 - Each word was matched against William Whitaker's *WORDS* dictionary (`DICTLINE.GEN`, "permission is hereby freely given for any and all use of program and data").
 - Every candidate entry was converted to our own declension and conjugation format.
-- An entry was kept if one of its generated forms, or one of its four stems plus a regular ending, occurs in volume 1.
-- `tools/import_whitaker.mjs /path/to/DICTLINE.GEN` regenerates `data/lexicon.vol1.json`. Then run `node tools/build_codex.mjs`.
+- An entry was kept if one of its generated forms, or one of its four stems plus a regular ending, occurs in books 1 to 7.
+- `tools/import_whitaker.mjs /path/to/DICTLINE.GEN` regenerates `data/lexicon.wide.json`. Then run `node tools/build_codex.mjs`.
 
 How it behaves:
 - A correctly formed word no longer calls down lightning.
@@ -148,6 +148,32 @@ A ward can wait for any verb:
   - being senseless;
   - speaking (*loquatur*, *dicat*, *clamet*: the person speaks any spell).
 - **Every other verb** is watched through deeds. Every spell anyone speaks is logged with its verbs, who spoke it and what it touched. `si cor Simulacri tangatur, frangatur` fires when someone's spell touches that heart. `si hostis ianuam aperiat, …` fires when the enemy's spell opens the door.
+
+### What happens without any spell
+
+A ward also sees what people do with their own hands and feet. It watches the world every frame, for every player:
+- **Contact:** a person against another person, a door, a tree, the ground, a wall, fire, water or a loose piece. A thrown stone or block counts as touching what it strikes. This covers *tangere*, *attingere*, *contingere*, *haerere*, *premere* and *niti* (to press or lean), *terere*, and *intrare*. `si Simulacrum tangam, …` fires when you walk into it. `si lapis Simulacrum tangat, …` fires when any stone strikes it. `si tangar, …` fires when anything but the ground touches you. Only the outside of a body can be touched: a heart is touched only once it has been torn out.
+- **The body:**
+  - standing, lying, sitting or keeping still
+  - jumping or rising, coming down, flying (off the ground)
+  - a landing after a drop of more than 1.5 m counts as falling
+  - swimming, being wet or dry, sinking (head under water)
+  - warm (burning, or near fire), in the light
+  - awake, hurt, blind, laughing (the pierced praecordia), turning round
+  - dying, rotting (a dead tree too)
+- **Distance and the senses:** approaching (within 3 m), going away (beyond 10 m), being near, following (moving within 8 m of it). Seeing means alive, not blind, within 30 m, facing it, with a clear line of sight to its head, body or legs; hiding is the opposite, and appearing means being seen. Hearing means not deaf, within 30 m of someone who speaks.
+- **Your hands:** holding (only your own pouch is known to you), taking (picking up a piece), digging by hand, building (placing a tile), being struck by anything.
+
+A verb is matched to one of these by its first English sense, so the whole vocabulary is covered. A spell that does the verb also counts, for a moment. Verbs of smell, taste, eating, sound, weather and changes in a material (melting, hardening) have nothing in the world to watch yet, so for them only spells count.
+
+### Sentences without a subject
+
+A third-person sentence with no subject means the last thing your spells mentioned that matches its number. If there are nominative adjectives, it must match their gender too. If nothing mentioned fits, it means the nearest such thing (not what you carry). The log says which it took.
+- `aperi ianuam`, then `claudatur`, shuts that door.
+- `frange bracchium Simulacri`, then `sanetur`, heals the Simulacrum, because it was named last.
+- `clausa aperiatur` opens the nearest feminine thing that is shut.
+
+A first-person or second-person sentence with no subject means you, or the one you address.
 
 A ward never sets itself off with its own answer, and the words that set a ward are not something it sees. `si loquar, saner` heals you after each later spell you speak.
 
