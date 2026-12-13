@@ -872,9 +872,10 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     }
     if (copular && !predicate) { predicate = { a: n.adjOnly[0], all: n.adjOnly, e, prefix: n.adjOnly[0].prefix, i: n.i, w: n.w }; if (nomAdj(n)) { const a = nomAdj(n); dropped.gen ||= a.gen; dropped.num ||= a.num; } continue; }
     // an attribute: the door that is shut, the man who is burning
-    const state = e?.state || lex.entries.get(n.adjOnly[0].verb)?.act;
+    const state = e?.state || e?.desc || lex.entries.get(n.adjOnly[0].verb)?.act;
     const host = hostFor(n);
     if (host && state) { (host.desc ||= []).push(state); role.add(n.i); }
+    else if (host && e?.quality) { role.add(n.i); notes.push(`"${n.w.word}" (${String(e.gloss || '').split(/[;,]/)[0]}): the magic sees no such quality in things, so it does not narrow the choice.`); }
     else if (!host && nomAdj(n)) { const a = nomAdj(n); if (state) dropped.desc.push(state); dropped.gen ||= a.gen; dropped.num ||= a.num; role.add(n.i); }
     else if (!copular) errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
   }

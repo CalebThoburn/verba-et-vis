@@ -36,7 +36,17 @@ export function castSpell(ctx) {
   if (!intent.action) {
     plan.ok = false; plan.base = 0;
     const v = intent.verb && lex.entries.get(intent.verb);
-    if (v && v.wide) say(`The magic knows "${lex.cite(intent.verb)}" (${v.gloss}), from Pliny's own words, but not yet what it does in the world: nothing happens.`);
+    const why = {
+      mind: 'is a working of the mind. The magic moves matter and spends energy; it does not reach into a will or a thought',
+      speech: 'is done with words and meaning, not with force: the magic does not speak for you or make anyone believe',
+      dealings: 'is a dealing between people (giving, ruling, helping, owing): no force of the magic makes it so',
+      sense: 'is a sense at work: the magic does not see or hear for anyone. A ward can watch for it ("si ... videat, ...")',
+      body: 'is something a living body does of itself: the magic can only do to a body what force does to it',
+      shape: 'reshapes, measures or orders a thing: a craft the magic does not have; name the force instead (break it, join it, move it, heat it)',
+      relation: 'says how things are or stand to each other, not something done to them: there is nothing for the magic to do',
+    }[v?.realm];
+    if (v && why) say(`"${lex.cite(intent.verb)}" (${String(v.gloss).split(/[;,]/)[0]}) ${why}. Nothing happens.`);
+    else if (v && v.wide) say(`The magic knows "${lex.cite(intent.verb)}" (${v.gloss}), from Pliny's own words, but not yet what it does in the world: nothing happens.`);
     return finish(plan, ctx);
   }
   if (intent.action === 'nothing') { plan.base = 0; say('Nothing happens.'); return finish(plan, ctx); }

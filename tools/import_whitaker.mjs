@@ -5,6 +5,7 @@
 // entry is turned into our own lexicon format, all its forms are generated with our own grammar,
 // and the entry is kept if Pliny's book 1 contains one of them.
 // usage: node tools/import_whitaker.mjs /path/to/DICTLINE.GEN   -> data/lexicon.wide.json
+import { verbMeaning, nounMeaning, adjMeaning, REALMS } from './meanings.mjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -184,6 +185,10 @@ for (const c of [...keep.values()].sort((x, y) => x.rank - y.rank)) {
 }
 for (const k of ['nouns', 'adjectives', 'verbs', 'adverbs']) out[k].sort((x, y) => x.l.localeCompare(y.l));
 out.conjunctions = [...new Set(out.conjunctions)];
+// every word means something to the magic: what it does or names in the world, or why it cannot
+for (const e of out.verbs) if (!e.act) { const m = NOT_PHYSICAL.has(e.l) ? 'relation' : verbMeaning(e.gloss); if (REALMS.has(m)) e.realm = m; else { e.act = m; e.actFrom = 'sense'; } }
+for (const e of out.nouns) Object.assign(e, nounMeaning(e.gloss, e.l));
+for (const e of out.adjectives) Object.assign(e, adjMeaning(e.gloss));
 fs.writeFileSync(path.join(root, 'data/lexicon.wide.json'), JSON.stringify(out));
 const miss = [...book1].filter(w => !covered.has(w));
 console.log(`${n} dictionary entries read; kept ${out.nouns.length} nouns, ${out.adjectives.length} adjectives, ${out.adverbs.length} adverbs, ${out.verbs.length} verbs (${out.verbs.filter(v => v.act).length} with a physical act from their gloss)`);

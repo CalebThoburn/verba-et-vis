@@ -4,7 +4,7 @@
 // descriptors ("ianuam clausam") and possession ("meum", a genitive). Ties go to whatever is CLOSEST
 // TO THE CASTER. So a bare "caput" means your own head; the enemy's head needs "caput hostis".
 import { TILE, W, M, MAT } from './world.js';
-import { partsNamed, regionOf } from './body.js';
+import { partsNamed, regionOf, walk } from './body.js';
 
 export const PXM_T = TILE / 0.6;
 const center = (p) => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
@@ -33,7 +33,12 @@ export function resolve(ctx, np, act, opts = {}) {
 function whyNone(ctx, np) {
   if (!np.pos || np.pos === 'dem') return 'There is nothing there.';
   const ref = refOf(ctx, np.lemma);
-  if (!ref) return `"${np.lemma}" names nothing the magic can find.`;
+  if (!ref) {
+    const e = ctx.lex.entries.get(np.lemma), g = e?.gloss ? ` (${String(e.gloss).split(/[;,]/)[0]})` : '';
+    if (e?.absent === 'abstract') return `"${np.lemma}"${g} is not a body: the magic acts only on things.`;
+    if (e?.absent === 'thing') return `"${np.lemma}"${g}: there is none in this world for the magic to find.`;
+    return `"${np.lemma}" names nothing the magic can find.`;
+  }
   if (np.poss) return `There is no ${np.lemma} of that ${np.poss.lemma || np.poss.name} within reach.`;
   return `There is no ${np.lemma} within reach.`;
 }
@@ -59,9 +64,47 @@ export function rank(ctx, np, act, opts = {}) {
     if (c.dist > REACH && c.tier < EXACT + 1) continue;
     out.push(c);
   }
+  // descriptions that compare the candidates: the biggest, the smallest, the farthest, the nearest, the highest
+  const rel = { 'size+': (c) => massOf(c), 'size-': (c) => -massOf(c), far: (c) => c.dist, near: (c) => -c.dist, raise: (c) => -c.pos.y, fall: (c) => c.pos.y };
+  for (const st of np.desc || []) {
+    const f = rel[st]; if (!f || out.length < 2) continue;
+    if (st === 'fall' && out.some(c => c.type === 'person')) continue;          // a lying person is told by his state
+    const best = Math.max(...out.map(f));
+    for (const c of out) if (f(c) >= best - 1e-6) c.score += 2;
+  }
   out.sort((a, b) => b.score - a.score || a.dist - b.dist);
   return out;
 }
+/** Roughly how much there is of a candidate, in kg: enough to tell the big from the small. */
+function massOf(c) {
+  if (c.mass) return c.mass;
+  if (c.tiles) return c.tiles.length * 500;
+  if (c.type === 'person') return 70;
+  if (c.type === 'part') return c.nodes.reduce((s, n) => s + (n.mass || 1), 0);
+  if (c.type === 'tree') return 2000;
+  if (c.type === 'silva') return 2000 * c.trees.length;
+  if (c.type === 'door') return 30;
+  if (c.type === 'stone') return 2;
+  return 1;
+}
+/** What a candidate is made of, as the lexicon names materials. */
+function matOf(c) {
+  if (c.type === 'tile' || c.type === 'piece') return c.mat;
+  if (c.type === 'stone') return 'saxum';
+  if (['door', 'doorpart', 'tree', 'treepart', 'silva'].includes(c.type)) return 'lignum';
+  if (c.type === 'person' || c.type === 'part') return 'caro';
+  return null;
+}
+const COLOR = { terra: 'brown', herba: 'green', frons: 'green', harena: 'yellow', saxum: 'white', lignum: 'brown', arbor: 'brown', radix: 'brown', ramus: 'brown', aqua: 'blue', ferrum: 'black', argentum: 'white', aurum: 'yellow', caro: 'red' };
+function colorOf(c) {
+  if (c.type === 'fire') return ['red', 'yellow'];
+  if (c.type === 'light') return ['white', 'yellow'];
+  if (c.type === 'part' && c.nodes.some(n => n.n === 'sanguis')) return ['red'];
+  if (c.type === 'part' && c.nodes.some(n => n.n === 'capillus')) return ['black', 'brown', 'yellow'];
+  if (c.type === 'tile' && c.mat === 'gemma') return ['red', 'green', 'blue', 'white'];
+  const m = matOf(c); return m && COLOR[m] ? [COLOR[m]] : null;
+}
+const broken = (body) => { let b = false; walk(body.root, x => { if (x.broken && !['tunica', 'capillus'].includes(x.n)) b = true; }); return b; };
 
 function ownedBy(c, o) {
   if (o.type === 'person') return c.ownerP === o.p;
@@ -79,6 +122,25 @@ function stateMatch(c, st) {
   }
   if (c.type === 'person') { if (st === 'kill') return c.p.body.dead; if (st === 'burn') return partsNamed(c.p.body, 'tunica').some(n => n.burning); }
   if (c.type === 'tree') { if (st === 'kill') return !!c.tree.dead; if (st === 'burn') return c.burning; }
+  if (st.startsWith('mat:')) { const m = matOf(c); return m ? m === st.slice(4) || (st === 'mat:lignum' && m === 'arbor') : null; }
+  if (st.startsWith('color:')) { const k = colorOf(c); return k ? k.includes(st.slice(6)) : null; }
+  if (c.type === 'person' || c.type === 'part') {
+    const p = c.p, b = p.body;
+    if (st === 'heal') return !b.dead && !broken(b);
+    if (st === 'break') return broken(b);
+    if (st === 'fall') return b.dead || (p.stunT || 0) > 0;
+    if (st === 'move') return Math.hypot(p.vx || 0, p.vy || 0) > 30;
+    if (st === 'stop') return Math.hypot(p.vx || 0, p.vy || 0) < 10;
+    if (st === 'flow') return c.type === 'part' ? c.nodes.some(n => n.n === 'sanguis') : null;
+    if (st === 'heat') return partsNamed(b, 'tunica').some(n => n.burning);
+    if (st === 'detach') return c.type === 'part' ? c.nodes.some(n => n.detached) : null;
+    if (st === 'join') return c.type === 'part' ? !c.nodes.some(n => n.detached) : null;
+  }
+  if (c.type === 'tree' && st === 'heal') return !c.tree.dead;
+  if (c.type === 'door') { if (st === 'join') return c.door.attached; if (st === 'heal' || st === 'repair') return !c.door.broken; }
+  if (c.type === 'fire' || c.type === 'light') { if (st === 'light' || st === 'burn' || st === 'heat') return true; if (st === 'darken' || st === 'cool' || st === 'freeze') return false; }
+  if (c.type === 'tile' && c.mat === 'aqua') { if (st === 'flow') return true; if (st === 'freeze') return false; }
+  if (c.type === 'piece') { if (st === 'detach') return true; if (st === 'join') return false; if (st === 'move') return Math.hypot(c.piece.vx || 0, c.piece.vy || 0) > 30; if (st === 'stop') return Math.hypot(c.piece.vx || 0, c.piece.vy || 0) < 10; }
   return null;
 }
 
