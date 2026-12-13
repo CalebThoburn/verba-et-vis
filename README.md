@@ -249,8 +249,36 @@ Every noun is matched against everything in the world. The best fit wins: what t
 - `lapis, aperi ianuam` (vocative, the agent) and `aperi ianuam lapide` (ablative, the means) both make the stone do it.
 - The cost is what it takes to free the thing, carry it there (½mv² + mgh), and do the act *through* it.
 - A blow is only as efficient as the hardness allows. A softer thing passes on less of the blow and breaks, or a person takes the blow back.
-- Wards of both the agent and the patient must be overcome. A blocked straight path fails.
-- Only fire can burn by touch, and only water can quench. Anything else used to heal or heat is refused.
+- Wards of both the agent and the patient must be overcome. If solid ground blocks the straight path, the magic bores through it and charges for each tile's fracture energy.
+- Fire burns by touch and water quenches. Anything else asked to heal or heat cannot do it alone. The magic carries it there and does the work through it, at the cost of the carrying plus the act.
+- If the named agent is not there (`equus, frange ianuam`), the magic makes it first, then uses it.
+
+## Any verb, any noun: the words are made true
+
+Everything is matter of some kind and mass. It lies in the world, or inside something it can leave: a stone in your pouch or in the rock, an organ in a body, a hinge in a door, a root in the earth. Leaving costs whatever held it there. No noun refuses a verb. Where a thing has no special handling (a door swings, a tree falls), the magic does the cheapest physical event that makes the words true:
+
+| Words | What happens |
+|---|---|
+| `aperi saxum`, `aperi hostem` | Nothing in it opens, so it is cut open: fracture energy, or the skin of the breast. |
+| `saxum fluat`, `ferrum fluat` | The solid is heated to its melting point and melted: m·c·ΔT + m·L, about 4 GJ for a block of stone. |
+| `lignum fluat` | Wood does not melt. It is ground fine enough to pour. |
+| `neca saxum`, `sana saxum`, `claude saxum` | Already true: it never lived, it is whole, it has no opening. Free. |
+| `saxum volet`, `lapis cadat` | Freed from what holds it, then lifted, or let fall. |
+
+### What is not there is made
+
+If nothing in the world answers to a noun (`fiat equus`, `frange elephantum`, `aquila volet`), the magic brings the thing into being, then does the rest of the words to it. Of two ways it takes the cheaper:
+
+- **Shaped** from the nearest matter of its kind (cut out, carried, lifted). `fiat lapis` costs about 60 J. A whole block taken leaves a hole where it was.
+- **Called out of nothing**, at E = mc². A sheep is 2.9×10¹⁹ J, more than any body has, so asking for one kills you.
+
+What a thing is made of comes from its composition in `data/compositions.src.json`. A creature's weight comes from the `animalia` table. A made thing gets a sprite of its material and lies in the world like any loose piece, so later spells can find it by name.
+
+Nothing is out of the magic's reach. A far thing only costs more, by the distance factor.
+
+### A doer is made able
+
+`lapis videat hostem`: a stone has no eyes and no brain. To make the words true, the magic must make them, at mc² each (two eyes and a brain, about 7×10¹⁷ J). Speaking needs a tongue, windpipe, lung and brain. A person whose eyes are broken has them mended. One who already has what the act needs pays nothing. Whether they *do* it is up to their will, which the magic does not reach.
 
 ## Groupings: forests, trees, bodies (Pliny)
 

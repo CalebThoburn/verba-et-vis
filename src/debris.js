@@ -62,6 +62,11 @@ export class Wreckage {
     p.pts.forEach(pt => { pt.px = pt.x - vx * H; pt.py = pt.y - vy * H; });
     return this.add(p);
   }
+  /** A thing the magic made: a lump of what it is made of, named for what it was called. */
+  made(id, name, mat, mass, x, y, len, color) {
+    const w = Math.max(3, Math.min(14, len * 0.6));
+    return this.add(this.rod(id, id, x, y, len, 'made', { color, w }, name, mass, 0, null, mat));
+  }
   rod(id, group, x, y, len, kind, extra, name, mass, spin, pickup, mat) {
     return { id, group, name, mat: mat || name, mass, pickup, pts: [{ x, y, px: x - spin * 0.2, py: y + 0.5 }, { x, y: y + len, px: x + spin * 0.2, py: y + len + 0.5 }], segs: [{ a: 0, b: 1, len, kind, extra, names: [name] }] };
   }

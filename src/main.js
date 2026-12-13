@@ -172,6 +172,12 @@ function applyFx(list, from) {
         break;
       }
       case 'stone': wreck.stone(f.id, f.x, f.y, f.vx || 0, f.vy || 0); break;
+      case 'spawn': {
+        wreck.made(f.id, f.n, f.mat, f.mass, f.x, f.y, f.len, f.color);
+        for (let i = 0; i < 18; i++) particles.push({ x: f.x, y: f.y + f.len / 2, vx: (Math.random() - .5) * 120, vy: (Math.random() - .5) * 120, life: .5, c: '#fff6d0' });
+        break;
+      }
+      case 'grant': break;            // the doer now has what it needs: told in the notes
       case 'debris': {
         if (f.remove) { wreck.removeGroup(f.group); break; }
         if (f.burn) { const ps = wreck.list.filter(q => q.group === f.group); ps.forEach(q => { const c = wreck.center(q); for (let k = 0; k < 8; k++) particles.push({ x: c.x, y: c.y, vx: (Math.random() - .5) * 40, vy: -40 - Math.random() * 60, life: .8, c: '#ff8a20' }); }); wreck.removeGroup(f.group); break; }

@@ -140,6 +140,7 @@ export function drawSeg(g, a, b, kind, look, key, extra = {}) {
     case 'hinge': px(-2.5, 0, 5, 4, '#3a3a40'); px(-2.5, 0, 5, 1, '#55555c'); break;
     case 'bolt': px(-1.5, 0, 3, 8, '#777'); px(-1.5, 0, 1, 8, '#999'); break;
     case 'organ': px(-2, 0, 4, 3, '#7a1414'); px(-2, 0, 2, 1, '#a83030'); break;
+    case 'made': { const w = extra.w || 4, len = Math.hypot(b.x - a.x, b.y - a.y); px(-w / 2, 0, w, len, extra.color || '#8a7a6a'); px(-w / 2, 0, Math.max(1, w / 3), len, shade(extra.color || '#8a7a6a', 1.25)); px(-w / 2, len - 1, w, 1, shade(extra.color || '#8a7a6a', 0.6)); break; }
     case 'stone': px(-3, 0, 6, 6, '#5c5c62'); px(-3, 0, 3, 2, '#8a8a92'); break;
     case 'tileFrag': g.drawImage(extra.atlas.atlas || extra.atlas, extra.v * TILE + extra.qx * 8, extra.m * TILE + extra.qy * 8, 8, 8, -4, 0, 8, 8); break;
   }

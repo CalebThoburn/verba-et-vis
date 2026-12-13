@@ -45,6 +45,22 @@ export function castSpell(ctx) {
       shape: 'reshapes, measures or orders a thing: a craft the magic does not have; name the force instead (break it, join it, move it, heat it)',
       relation: 'says how things are or stand to each other, not something done to them: there is nothing for the magic to do',
     }[v?.realm];
+    const doerNp = intent.agent || intent.patient;
+    if (v && doerNp && ['sense', 'speech', 'body', 'mind'].includes(v.realm)) {
+      const kind = DOER_KIND[intent.verb] || null;
+      const doer = resolve(ctx, doerNp, 'use');
+      const step = (what, J, how) => plan.steps.push({ what, J, how });
+      plan.ok = true;
+      if (doer.type === 'none') createThing(ctx, doerNp, 'create', step, plan);
+      const d = doer.type === 'none' ? { type: 'piece', desc: `the new ${doerNp.lemma}` } : doer;
+      if (enableDoer(ctx, d, kind, v.realm, step, plan)) {
+        plan.targetDesc = d.desc; plan.targetPos = d.pos || plan.targetPos;
+        plan.notes.push(`"${lex.cite(intent.verb)}" (${lex.brief(intent.verb)}): the magic gives ${d.desc} what it needs to do it.`);
+        plan.base = plan.steps.reduce((s, x) => s + x.J, 0);
+        return finish(plan, ctx);
+      }
+      plan.ok = false; plan.steps = []; plan.fx = [];
+    }
     if (v && why) say(`"${lex.cite(intent.verb)}" (${lex.brief(intent.verb)}) ${why}. Nothing happens.`);
     else if (v && v.wide) say(`The magic knows "${lex.cite(intent.verb)}" (${lex.brief(intent.verb)}), from Pliny's own words, but not yet what it does in the world: nothing happens.`);
     return finish(plan, ctx);
@@ -61,6 +77,12 @@ export function castSpell(ctx) {
 
   const t = ctx.presetTarget ? refresh(ctx, ctx.presetTarget) : resolve(ctx, intent.patient, intent.action);
   if (!t || t.type === 'none') {
+    const np = intent.patient, e = np && lex.entries.get(np.lemma);
+    if (np && np.pos !== 'dem' && !np.poss && e && e.absent !== 'abstract' && (e.ref || e.absent === 'thing' || e.pos === 'N')) {
+      createThing(ctx, np, intent.action, step, plan);
+      plan.base = plan.ok ? plan.steps.reduce((s, x) => s + x.J, 0) : 0;
+      return finish(plan, ctx);
+    }
     plan.base = 0; plan.ok = false;
     say(t?.why || 'The words find nothing in the world to act upon.');
     return finish(plan, ctx);
@@ -73,21 +95,35 @@ export function castSpell(ctx) {
   let I = null;
   if (inp && !inp.self) {
     I = resolve(ctx, inp, 'use', { exclude: (c) => sameThing(c, t) });
-    if (!I || I.type === 'none') { plan.base = 0; plan.ok = false; say(`${intent.agent ? 'The one you call' : 'The means you name'}: ${I?.why || 'nothing answers'}`); return finish(plan, ctx); }
+    if (!I || I.type === 'none') {
+      const e = lex.entries.get(inp.lemma);
+      if (!e || e.absent === 'abstract' || inp.pos === 'dem') { plan.base = 0; plan.ok = false; say(`${intent.agent ? 'The one you call' : 'The means you name'}: ${I?.why || 'nothing answers'}`); return finish(plan, ctx); }
+      // the doer is not here: make it beside the target, then let it act
+      const sub = { ...plan, steps: [], fx: [], notes: [] }, at = t.pos || ctx.cursor;
+      createThing({ ...ctx, cursor: { x: at.x - 30, y: at.y } }, inp, 'create', (w, J, h) => sub.steps.push({ what: w, J, how: h }), sub);
+      plan.steps.push(...sub.steps); plan.fx.push(...sub.fx); plan.notes.push(...sub.notes);
+      const mk = sub.fx.find(f => f.k === 'spawn');
+      I = mk ? { type: 'piece', group: mk.id, piece: { name: inp.lemma }, mat: mk.mat, mass: mk.mass, pos: { x: mk.x, y: mk.y }, desc: `the new ${inp.lemma}`, fresh: true } : null;
+    }
     if (I.type === 'person' && I.p === ctx.caster) I = null;
   }
   const o = { strength, speed, instrument: I ? instrumentOf(ctx, I) : null };
-  if (I && !o.instrument) { plan.base = 0; plan.ok = false; say(`${I.desc} cannot be used to do anything.`); return finish(plan, ctx); }
+  if (I && !o.instrument) { const v = matterOf(ctx, I); o.instrument = { name: I.desc, mass: v.mass || 0, mat: v.mat || I.type, hard: 0, fire: I.type === 'fire', free: [], pos: I.pos || ctx.cursor, src: null }; }
 
   // a broken part's work, done by the magic in its place: "sanguis meus fluat" when the heart is broken
   if (!o.instrument && officiumAct(ctx, t, act, step, plan)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
-  if (act === 'flow' || act === 'stanch') { o.stanch = act === 'stanch'; flowAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
+  if (act === 'flow' || act === 'stanch') { o.stanch = act === 'stanch'; const n0 = plan.notes.length; flowAct(ctx, t, step, plan, o); if (!plan.ok && !plan.steps.length) { plan.notes.length = n0; physical(ctx, t, act, step, plan, o); } plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
   if (act === 'join') { joinAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
-  const handler = { air: airAct, door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type];
+  const handler = { air: airAct, door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type] || physical[t.type];
   if (o.instrument) {
     instrumentCast(ctx, t, act, step, plan, o, handler);
   } else {
+    const n0 = plan.notes.length, s0 = plan.steps.length, f0 = plan.fx.length;
     handler(ctx, t, act, step, plan, o);
+    if (!plan.ok && plan.steps.length === s0 && t.type !== 'energy') {
+      plan.notes.length = n0; plan.fx.length = f0;
+      physical(ctx, t, act, step, plan, o);
+    }
   }
   plan.base = plan.steps.reduce((s, x) => s + x.J, 0);
   if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.');
@@ -100,6 +136,7 @@ export function castSpell(ctx) {
 // blood as the heart did; "spiritus intret in pulmonem meum" breathes as the lung did; "claudatur membrana" holds
 // the brain's rent membrane shut. A ward ("si cor meum frangatur, sanguis meus fluat") keeps doing it.
 const SUPPLY_S = 10;
+const DOER_KIND = { uideo: 'see', aspicio: 'see', specto: 'see', cerno: 'see', audio: 'hear', loquor: 'speak', dico: 'speak', clamo: 'speak', canto: 'speak', cano: 'speak', spiro: 'breathe', respiro: 'breathe', uiuo: 'live', rideo: 'laugh', dormio: 'sleep', uigilo: 'wake', expergiscor: 'wake' };
 function officiumAct(ctx, t, act, step, plan) {
   let p = null, names = [], nodes = [];
   if (t.type === 'part') { p = t.p; nodes = t.nodes; }
@@ -326,11 +363,24 @@ function instrumentCast(ctx, t, act, step, plan, o, handler) {
   if (!CONTACT.includes(act)) {
     if (T.fire && ['burn', 'heat'].includes(act)) { plan.notes.push('The fire is brought to it: kindling costs nothing more.'); const before = plan.fx.length; handler(ctx, t, act, () => {}, plan, { ...o, instrument: null }); return; }
     if (T.fluid && ['extinguish', 'cool'].includes(act)) { /* water carried to the fire, below */ }
-    else { plan.ok = false; plan.notes.push(`${cap(name)} cannot ${act === 'heal' || act === 'repair' ? 'heal' : act} anything: that is not a thing one body does to another by touch. Say it without the ${intentRole(ctx)}.`); return; }
+    else {
+      // it cannot do that by itself: the magic makes it able, carrying it there and working through it
+      plan.notes.push(`${cap(name)} cannot ${act === 'heal' || act === 'repair' ? 'heal' : act} by itself: the magic makes it able, carrying it to ${t.desc} and doing the work through it.`);
+      for (const [what, J, how] of T.free) step(what, J, how);
+      if (T.mass) step(`carry ${name} (${T.mass.toFixed(T.mass < 10 ? 1 : 0)} kg) there`, 0.5 * T.mass * 9, '½mv² at 3 m/s');
+      const f0 = plan.fx.length; handler(ctx, t, act, step, plan, { ...o, instrument: null });
+      if (!plan.ok) { plan.ok = true; physical(ctx, t, act, step, plan, o); }
+      return;
+    }
   }
   // the way must be open
   const from = T.pos, to = t.pos;
-  if (blocked(w, from, to, t, T)) { plan.ok = false; plan.notes.push(`The way from ${name === 'tree' ? 'the tree' : 'the ' + name} to ${t.desc} is shut by solid ground.`); return; }
+  const bore = blocked(w, from, to, t, T) ? solidBetween(w, from, to, t, T) : [];
+  if (bore.length) {
+    plan.notes.push(`The way from ${name === 'tree' ? 'the tree' : 'the ' + name} to ${t.desc} is shut by solid ground: the magic bores through ${bore.length} tile${bore.length > 1 ? 's' : ''} of it.`);
+    step(`bore a way through ${bore.length} tile${bore.length > 1 ? 's' : ''}`, bore.reduce((s, q) => s + (w.mats[q.m]?.break || 300), 0), 'fracture energy');
+    bore.forEach(q => plan.fx.push({ k: 'shatter', x: q.x, y: q.y, m: q.m, drops: w.mats[q.m]?.drops || q.m }));
+  }
   // 1. free it
   for (const [what, J, how] of T.free) step(what, J, how);
   if (T.pouch) plan.fx.push({ k: 'inv', item: 'lapis', n: -1 });
@@ -379,6 +429,16 @@ function targetHardness(ctx, t) {
     case 'piece': return H(t.mat);
     default: return 1;
   }
+}
+function solidBetween(world, a, b, t, T) {
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4), out = new Map();
+  const skip = new Set([...(t.tiles || []), ...(T.src?.kind === 'tile' ? [T.src] : []), ...(T.src?.tiles || [])].map(q => q.x + ',' + q.y));
+  for (let i = 2; i < n - 2; i++) {
+    const tx = Math.floor((a.x + (b.x - a.x) * i / n) / TILE), ty = Math.floor((a.y + (b.y - a.y) * i / n) / TILE), k = tx + ',' + ty;
+    const m = MAT[world.get(tx, ty)];
+    if (!skip.has(k) && world.solid(tx, ty) && world.mats[m]?.solid) out.set(k, { x: tx, y: ty, m });
+  }
+  return [...out.values()];
 }
 function blocked(world, a, b, t, T) {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4);
@@ -529,7 +589,10 @@ function tileAct(ctx, t, act, step, plan, o) {
       return;
     }
     case 'create': {
-      createMatter(plan, step, `${t.mat}`, mass);
+      // shaped from the nearest matter of its kind if that is cheaper than calling it out of nothing
+      const f0 = plan.fx.length;
+      createThing(ctx, { lemma: t.mat }, 'create', step, plan, t);
+      plan.fx.splice(f0, Infinity, ...plan.fx.slice(f0).filter(f => f.k !== 'spawn'));
       const tx = Math.floor(ctx.cursor.x / TILE), ty = Math.floor(ctx.cursor.y / TILE);
       plan.fx.push({ k: 'tile', x: tx, y: ty, m: t.mat });
       return;
@@ -800,6 +863,243 @@ function pieceAct(ctx, t, act, step, plan, o) {
   }
 }
 
+// ------------------------------------------------------------ every thing is matter: any verb on any noun
+// A thing is matter of some kind and mass, lying in the world or held inside something else (a stone in a pouch or
+// in the rock, an organ in a body, a hinge in a door, a root in the earth), which it can leave at the cost of what
+// holds it there. Whatever the words say of it, the magic does the cheapest physical thing that makes them true:
+// what cannot be opened is cut open; a solid made to flow is first melted (or ground fine enough to pour); what
+// is not alive is already "dead"; what is whole is already "healed". The special handlers above know how doors
+// swing and trees fall; this is what every thing has in common, and where they have nothing to say.
+const MELT_NONE = new Set(['lignum', 'arbor', 'herba', 'frons', 'linum', 'caro', 'radix', 'ramus']);
+/** What a thing is, as matter: the same few facts for every kind of thing. */
+export function matterOf(ctx, t) {
+  const mats = ctx.world.mats, M_ = (m) => mats[m] || {};
+  const tileMass = (m) => (M_(m).density || 1000) * TILE_VOL;
+  switch (t.type) {
+    case 'tile': return { mat: t.mat, mass: tileMass(t.mat) * t.tiles.length, inside: 'the ground', bond: (M_(t.mat).bond || 0) * t.tiles.length, burning: t.tiles.some(({ x, y }) => ctx.world.fire[y * W + x] > 0) };
+    case 'piece': return { mat: t.mat, mass: t.mass || 1, inside: null, bond: 0 };
+    case 'stone': return { mat: 'saxum', mass: 2, inside: t.from === 'pouch' ? 'your pouch' : 'the rock', bond: t.from === 'pouch' ? 0 : 150 };
+    case 'door': return { mat: 'lignum', mass: DOOR.mass, inside: t.door.attached ? 'its doorway' : null, bond: t.door.attached ? t.door.hinges * DOOR.hingeBond + (t.door.locked ? DOOR.boltBond : 0) : 0, burning: t.door.fire > 0 };
+    case 'doorpart': return { mat: 'ferrum', mass: t.part === 'cardo' ? 0.5 : 0.3, inside: 'the door', bond: t.part === 'cardo' ? DOOR.hingeBond : DOOR.boltBond };
+    case 'person': return { mat: 'caro', mass: 70, alive: !t.p.body.dead, inside: null, bond: 0, burning: partsNamed(t.p.body, 'tunica').some(n => n.burning) };
+    case 'part': { const n = t.nodes[0]; return { mat: n.material || (n.aka?.includes('os') ? 'saxum' : 'caro'), mass: t.nodes.reduce((s, x) => s + (x.mass || 0.1), 0), alive: !t.p.body.dead, inside: `${t.p.name}'s body`, bond: t.nodes.reduce((s, x) => s + (x.bond || x.brk || 100), 0), burning: t.nodes.some(x => x.burning) }; }
+    case 'tree': return { mat: 'arbor', mass: 2000, alive: !t.tree.dead && ctx.world.treeAlive(t.tree), inside: 'the earth', bond: ctx.world.treeTiles(t.tree, 'radix').length * (M_('radix').bond || 1200), burning: !!t.burning };
+    case 'treepart': return { mat: t.part === 'truncus' ? 'arbor' : t.part, mass: t.tiles.length * tileMass('arbor'), alive: !t.tree.dead, inside: 'the tree', bond: t.tiles.length * (M_(t.part === 'truncus' ? 'arbor' : t.part).bond || 1000) };
+    case 'silva': return { mat: 'arbor', mass: 2000 * t.trees.length, alive: true, inside: 'the earth', bond: 0 };
+    case 'fire': case 'light': case 'air': case 'energy': return { immaterial: true };
+  }
+  return { mat: null, mass: 1, inside: null, bond: 0 };
+}
+/** The thing let go of what holds it and set moving at (vx, vy) m/s: the fx for each kind of thing. */
+function freeFx(ctx, t, vx, vy) {
+  const P = (v) => v * PXM;
+  switch (t.type) {
+    case 'tile': return t.tiles.map(({ x, y }) => ({ k: 'block', x, y, m: t.mat, vx: P(vx), vy: P(vy) }));
+    case 'piece': return [{ k: 'debris', group: t.group, vx: P(vx), vy: P(vy) }];
+    case 'stone': { const id = `st${Math.random().toString(36).slice(2, 8)}`, at = t.from === 'pouch' ? { x: center(ctx.caster).x, y: ctx.caster.y + 10 } : t.pos; return [...(t.from === 'pouch' ? [{ k: 'inv', item: 'lapis', n: -1 }] : []), { k: 'stone', id, x: at.x, y: at.y, vx: P(vx), vy: P(vy) }]; }
+    case 'door': return [{ k: 'door', id: t.door.id, set: { attached: false, hinges: 0, locked: false, open: true, vx: P(vx), vy: P(vy) } }];
+    case 'doorpart': return [{ k: 'door', id: t.door.id, set: t.part === 'cardo' ? { hinges: Math.max(0, t.door.hinges - 1) } : { locked: false } }];
+    case 'person': return [{ k: 'person', id: t.p.id, op: 'vel', vx: P(vx), vy: P(vy) }];
+    case 'part': return [{ k: 'person', id: t.p.id, op: 'detach', paths: t.nodes.map(n => n.path), cause: `${ctx.caster.name}'s word`, toward: { x: t.pos.x + vx * 20, y: t.pos.y - 10 } }];
+    case 'tree': return [{ k: 'tree', id: t.tree.id, op: 'fell', dir: Math.sign(vx) || 1, from: 'radix' }];
+    case 'treepart': return t.tiles.map(({ x, y }) => ({ k: 'shatter', x, y, m: MAT[ctx.world.get(x, y)], drops: 'lignum' }));
+    case 'silva': return t.trees.map(tree => ({ k: 'tree', id: tree.id, op: 'fell', dir: Math.sign(vx) || 1, from: 'radix' }));
+  }
+  return [];
+}
+/** The thing broken into the pieces it is made of. */
+function breakFx(ctx, t) {
+  switch (t.type) {
+    case 'tile': return t.tiles.map(({ x, y }) => ({ k: 'shatter', x, y, m: t.mat, drops: ctx.world.mats[t.mat]?.drops || t.mat }));
+    case 'piece': return [{ k: 'debris', group: t.group, remove: true }];
+    case 'stone': return t.from === 'pouch' ? [{ k: 'inv', item: 'lapis', n: -1 }] : [];
+    case 'door': return [{ k: 'door', id: t.door.id, set: { broken: true, attached: false } }];
+    case 'doorpart': return freeFx(ctx, t, 0, 0);
+    case 'person': return [{ k: 'person', id: t.p.id, op: 'break', paths: partsNamed(t.p.body, 'os').map(n => n.path), cause: `${ctx.caster.name}'s word` }];
+    case 'part': return [{ k: 'person', id: t.p.id, op: 'break', paths: t.nodes.map(n => n.path), cause: `${ctx.caster.name}'s word` }];
+    case 'tree': return [{ k: 'tree', id: t.tree.id, op: 'shatter' }];
+    case 'treepart': return freeFx(ctx, t, 0, 0);
+    case 'silva': return t.trees.map(tree => ({ k: 'tree', id: tree.id, op: 'shatter' }));
+  }
+  return [];
+}
+const breakJ = (ctx, t, v) => {
+  const mp = ctx.world.mats[v.mat] || {};
+  if (t.type === 'part') return t.nodes.reduce((s, n) => s + (n.brk || 50), 0);
+  if (t.type === 'stone') return 150;
+  const tileMass = (mp.density || 1000) * TILE_VOL;
+  return (mp.break || 300) * Math.max(0.05, v.mass / tileMass);
+};
+/** Any act on any thing, made true by the cheapest physical event. */
+export function physical(ctx, t, act, step, plan, o = {}) {
+  plan.ok = true;
+  const v = matterOf(ctx, t), say = (m) => plan.notes.push(m), mp = ctx.world.mats[v.mat] || {};
+  const name = t.desc || 'it';
+  if (v.immaterial) return immaterial(ctx, t, act, step, plan);
+  const fx = (list) => plan.fx.push(...list);
+  const away = Math.sign((t.pos?.x ?? 0) - center(ctx.caster).x) || 1;
+  const leave = () => { if (v.inside && v.bond > 0) step(`free ${name} from ${v.inside}`, v.bond, 'bond energy: what holds it there'); };
+  const thermal = (dT, what) => step(`${what} ${v.mass.toFixed(v.mass < 10 ? 1 : 0)} kg of ${v.mat || 'it'} by ${Math.abs(dT)} °C`, v.mass * (mp.c || 1500) * Math.abs(dT), 'm·c·ΔT');
+  switch (act) {
+    case 'open': {
+      // nothing in it opens: the magic makes an opening, by breaking through it
+      say(`${cap(name)} has no door or lid of its own: to open it, the magic cuts it open.`);
+      if (t.type === 'person') { const skin = partsNamed(t.p.body, 'cutis').find(n => regionOf(t.p.body, n)?.n === 'pectus'); if (skin) { step('cut open the skin of the breast', skin.brk, 'bond energy'); fx([{ k: 'person', id: t.p.id, op: 'break', paths: [skin.path], cause: `opened by ${ctx.caster.name}'s word` }]); } return; }
+      step(`split ${name}`, breakJ(ctx, t, v) / 2, 'fracture energy of one cut through it'); fx(breakFx(ctx, t)); return;
+    }
+    case 'close': {
+      if (t.type === 'person' || t.type === 'part') { const p = t.p, open = []; walk(p.body.root, x => { if (x.broken && !x.torn && (x.n === 'cutis' || x.n === 'caro')) open.push(x); }); if (open.length) { step(`close ${open.length} open wound${open.length > 1 ? 's' : ''}`, mendCost(p.body, open), 'Σ bond energies'); fx([{ k: 'person', id: p.id, op: 'mend', paths: open.map(x => x.path) }]); return; } }
+      say(`${cap(name)} has no opening: it is shut already.`); return;
+    }
+    case 'kill': if (!v.alive) { say(`${cap(name)} was never alive: it is as dead as it can be.`); return; } step(`break ${name} past living`, breakJ(ctx, t, v), 'fracture energy'); fx(breakFx(ctx, t)); return;
+    case 'heal': case 'repair': {
+      if (t.type === 'tree' && !v.alive) { say('A dead tree\'s living tissue is gone: to make it live, the magic must make a living tree again.'); createMatter(plan, step, 'a living tree', 800); return; }
+      say(`${cap(name)} is whole in itself: nothing needs mending.`); return;
+    }
+    case 'flow': {
+      if (mp.fluid) { step(`set ${name} flowing at 2 m/s`, 0.5 * v.mass * 4, '½mv²'); leave(); fx(freeFx(ctx, t, away * 2, 0)); return; }
+      if (mp.melt != null && !MELT_NONE.has(v.mat)) {
+        // a solid flows once it is molten: heat it to its melting point, then melt it
+        step(`heat ${v.mass.toFixed(v.mass < 10 ? 1 : 0)} kg of ${v.mat} to its melting point (${mp.melt} °C)`, v.mass * (mp.c || 800) * (mp.melt - 20), 'm·c·ΔT');
+        step(`melt it (${(mp.fusion / 1000).toFixed(0)} kJ/kg)`, v.mass * mp.fusion, 'm·L of fusion');
+        say(`Molten, ${name} flows.`); leave(); fx([...freeFx(ctx, t, away * 1.5, 0), ...(t.tiles || []).map(({ x, y }) => ({ k: 'glow', x, y }))]); return;
+      }
+      // what does not melt (wood, flesh, leaves) flows only when ground fine enough to pour
+      step(`grind ${name} fine enough to pour`, breakJ(ctx, t, v) * 3, 'fracture energy, many times over');
+      say(`${cap(name)} does not melt: ground to dust and pulp, it pours.`); fx(breakFx(ctx, t)); return;
+    }
+    case 'stanch': say(`${cap(name)} is not flowing: there is nothing to stop.`); return;
+    case 'burn': {
+      if (mp.ignite) { step(`heat 1 g of ${v.mat} to ignition (${mp.ignite} °C)`, 0.001 * (mp.c || 1500) * (mp.ignite - 20), 'm·c·ΔT; then it burns by itself'); fx(t.type === 'piece' ? [{ k: 'debris', group: t.group, burn: true }] : (t.tiles || []).map(({ x, y }) => ({ k: 'fire', x, y, t: 10 }))); return; }
+      say(`${cap(name)} does not catch fire: the magic makes it glow as fire does.`); thermal(680, 'heat'); fx((t.tiles || []).map(({ x, y }) => ({ k: 'glow', x, y }))); return;
+    }
+    case 'heat': thermal(80, 'heat'); fx((t.tiles || []).map(({ x, y }) => ({ k: 'glow', x, y }))); return;
+    case 'cool': thermal(30, 'cool'); return;
+    case 'freeze': thermal(40, 'chill'); if (mp.latent) step('freeze it', v.mass * mp.latent, 'm·L'); return;
+    case 'light': lightOn(ctx, plan, step, t.pos || ctx.cursor); return;
+    case 'darken': case 'extinguish': if (v.burning) { step(`quench ${name}`, 3000, 'heat drawn out of flame and fuel'); fx(t.type === 'person' ? [{ k: 'person', id: t.p.id, op: 'extinguish' }] : t.type === 'door' ? [{ k: 'door', id: t.door.id, set: { fire: 0 } }] : (t.tiles || []).map(({ x, y }) => ({ k: 'unfire', x, y }))); return; } say(`${cap(name)} gives no light and holds no fire: it is dark already.`); return;
+    case 'stop': say(`${cap(name)} is not moving: it is still already.`); return;
+    case 'break': case 'dig': case 'strike': step(`break ${name}`, breakJ(ctx, t, v), 'fracture energy'); fx(breakFx(ctx, t)); return;
+    case 'raise': leave(); step(`lift ${v.mass.toFixed(1)} kg 2 m`, v.mass * G * 2, 'mgh'); fx(freeFx(ctx, t, 0, -Math.sqrt(2 * G * 2))); return;
+    case 'fall': leave(); say(`Let go, ${name} falls by itself.`); fx(freeFx(ctx, t, 0, 0)); return;
+    case 'move': case 'push': case 'pull': case 'detach': case 'throw': {
+      leave(); const s = act === 'detach' ? 1 : 6, dir = act === 'pull' ? -away : away;
+      step(`fling ${v.mass.toFixed(1)} kg at ${s} m/s`, 0.5 * v.mass * s * s, '½mv²'); fx(freeFx(ctx, t, dir * s, -1)); return;
+    }
+    case 'join': say(`Joined to what? Name it ("ad ...").`); plan.ok = false; return;
+    case 'create': return createThing(ctx, { lemma: t.n || ctx.intent.patient?.lemma }, act, step, plan, t);
+  }
+  say(`Nothing physical answers to "${act}".`); plan.ok = false;
+}
+/** Fire, light, the air: no body of their own, but the words still say what happens to them. */
+function immaterial(ctx, t, act, step, plan) {
+  const at = ctx.intent.goal ? (resolve(ctx, ctx.intent.goal, act).pos || ctx.cursor) : ctx.cursor;
+  const OUT = ['extinguish', 'cool', 'freeze', 'stop', 'break', 'kill', 'close', 'darken', 'dig', 'strike', 'stanch'];
+  const MORE = ['create', 'burn', 'heat', 'open', 'heal', 'repair', 'light'];
+  if (t.type === 'energy') { plan.notes.push('Energy is not made or unmade by words: it comes from your body, and the magic only spends it.'); plan.ok = false; return; }
+  if (t.type === 'fire') {
+    if (OUT.includes(act)) return fireAct(ctx, t, 'extinguish', step, plan);
+    if (MORE.includes(act)) return fireAct(ctx, t, 'create', step, plan);
+    // fire carried elsewhere: kindle it there and put it out here
+    fireAct(ctx, { ...t }, 'extinguish', step, plan);
+    return fireAct({ ...ctx, cursor: at }, t, 'create', step, plan);
+  }
+  if (t.type === 'light') {
+    if (OUT.includes(act)) return lightAct(ctx, t, 'darken', step, plan);
+    return lightOn(ctx, plan, step, at);
+  }
+  if (t.type === 'air') {
+    if (act === 'burn' || act === 'light') { step('hold 1 m³ of air at 900 °C for a moment', 1.2 * 1005 * 880, 'm·c·ΔT of air'); plan.fx.push({ k: 'flash', x: at.x, y: at.y }); return; }
+    step(`${OUT.includes(act) ? 'still' : 'stir'} a cubic metre of air`, 0.5 * 1.2 * 100, '½mv²');
+    plan.notes.push(OUT.includes(act) ? 'The air goes still; it closes again behind whatever passed through it.' : 'A gust of wind blows.');
+  }
+}
+
+// ------------------------------------------------------------ bringing into being what is not there
+// When nothing in the world answers to the words, the magic makes the thing, by the cheaper of two ways:
+// shape it out of the matter it is made of, wherever that is nearest (cut out, then carried: fracture + ½mv² + mgh),
+// or call it out of nothing (E = mc²). Then the rest of the words happen to it.
+const KG = { person: 70, enemy: 70, dummy: 70, door: DOOR.mass, stone: 2, 'thing:arbor': 2000, 'material:linum': 0.8 };
+const SRC_TILE = { lignum: ['lignum', 'arbor'], saxum: ['saxum'], terra: ['terra', 'herba'], ferrum: ['ferrum'], aurum: ['aurum'], argentum: ['argentum'], aqua: ['aqua'], harena: ['harena'], gemma: ['gemma'], herba: ['herba'], linum: [] };
+/** What a noun would be made of, if it had to be made: [{ mat, kg }], its mass, and its sprite's colour. */
+function makeup(ctx, lemma) {
+  const comp = ctx.comp, ref = refOf(ctx, lemma) || '', e = ctx.lex.entries.get(lemma);
+  const spec = comp?.things?.[lemma] || comp?.things?.[{ person: 'homo', enemy: 'homo', dummy: 'homo', door: 'ianua', stone: 'lapis', 'thing:arbor': 'arbor' }[ref]];
+  const leaves = [];
+  const walkSpec = (s) => { if (s.parts?.length) s.parts.forEach(q => { for (let k = 0; k < (q.count || 1); k++) walkSpec(q); }); else if (s.mass) leaves.push({ mat: s.material || 'caro', kg: s.mass }); };
+  if (spec?.mass && (spec.material || !spec.parts)) leaves.push({ mat: spec.material || 'caro', kg: spec.mass });
+  else if (spec) walkSpec(spec);
+  if (ref.startsWith('tile:')) { const m = ref.slice(5), d = ctx.world.mats[m]?.density || 1000; leaves.push({ mat: m, kg: d * TILE_VOL }); }
+  if (ref.startsWith('part:')) { let kg = 0.2; walk({ children: [] }, () => {}); const find = (s) => { for (const q of s.parts || []) { if (q.n === ref.slice(5)) { kg = q.mass || kg; return true; } if (find(q)) return true; } }; if (comp?.things?.homo) find(comp.things.homo); leaves.push({ mat: 'caro', kg }); }
+  if (!leaves.length && KG[ref]) leaves.push({ mat: ref === 'thing:arbor' ? 'lignum' : 'caro', kg: KG[ref] });
+  if (!leaves.length && comp?.animalia?.[lemma]) leaves.push({ mat: 'caro', kg: comp.animalia[lemma] });
+  const known = leaves.length > 0;
+  if (!known) leaves.push({ mat: null, kg: 1 });
+  const kg = leaves.reduce((s, l) => s + l.kg, 0);
+  const main = leaves.slice().sort((a, b) => b.kg - a.kg)[0].mat;
+  return { leaves, kg, mat: main, known, color: ctx.world.mats[main]?.color || { caro: '#b06a55', linum: '#d8d0b8', lux: '#fff2b0' }[main] || '#8a7a6a', absent: e?.absent };
+}
+export function createThing(ctx, np, act, step, plan, existing = null) {
+  const lemma = np.lemma, mk = makeup(ctx, lemma);
+  if (mk.absent === 'abstract') { plan.ok = false; plan.notes.push(`"${lemma}" is not a body: there is no matter the magic could make it of.`); return; }
+  const at = ctx.intent.goal ? (resolve(ctx, ctx.intent.goal, act).pos || ctx.cursor) : ctx.cursor;
+  const c = center(ctx.caster), w = ctx.world;
+  if (!mk.known) plan.notes.push(`What "${lemma}" is made of, the magic does not know: it makes 1 kg of it.`);
+  if (!existing) plan.notes.push(`There is no ${lemma} here: to make the words true, the magic must first bring one into being.`);
+  for (const l of mk.leaves) {
+    const srcs = (SRC_TILE[l.mat] || []).map(m => M[m]).filter(m => m !== undefined);
+    const near = srcs.length ? w.nearestTile(Math.floor(c.x / TILE), Math.floor(c.y / TILE), 60, (m) => srcs.includes(m), 1)[0] : null;
+    const fromNothing = l.kg * C_LIGHT * C_LIGHT;
+    if (near) {
+      const mp = w.mats[MAT[w.get(near.x, near.y)]] || {}, tileKg = (mp.density || 1000) * TILE_VOL;
+      const d = Math.hypot((near.x + .5) * TILE - at.x, (near.y + .5) * TILE - at.y) / PXM;
+      const J = (mp.break || 300) * Math.min(1, l.kg / tileKg) + 0.5 * l.kg * 25 + l.kg * G * Math.max(1, d / 10);
+      if (J < fromNothing) {
+        // matter is not made from nothing here: what is taken leaves the place it was taken from
+        if (l.kg >= tileKg / 2) plan.fx.push({ k: 'tile', x: near.x, y: near.y, m: 'air' });
+        step(`shape ${kgs(l.kg)} of ${l.mat} out of the nearest ${MAT[w.get(near.x, near.y)]}, ${d.toFixed(0)} m off, and carry it`, J, 'fracture + ½mv² + mgh'); continue;
+      }
+    }
+    step(`call ${kgs(l.kg)} of ${l.mat === 'caro' ? `living flesh, to be ${lemma}` : l.mat || lemma} out of nothing`, fromNothing, `E = mc²${l.mat && !srcs.length ? `: there is no ${l.mat} in the world to shape it from` : ''}`);
+  }
+  const id = `mk${Math.random().toString(36).slice(2, 8)}`, len = Math.max(3, Math.min(24, Math.cbrt(mk.kg / 1000) * PXM));
+  plan.fx.push({ k: 'spawn', id, n: lemma, mat: mk.mat || 'res', mass: mk.kg, x: at.x, y: at.y - len, len, color: mk.color });
+  plan.targetPos = at;
+  if (act === 'create' || act === 'nothing') return;
+  // then the rest of the words happen to what was made
+  const made = { type: 'piece', group: id, piece: { name: lemma }, mat: mk.mat || 'res', mass: mk.kg, pos: at, desc: `the new ${lemma}`, n: lemma };
+  const sub = { ...plan, notes: [], fx: [] };
+  physical(ctx, made, act, step, sub);
+  plan.fx.push(...sub.fx); plan.notes.push(...sub.notes);
+}
+
+// ------------------------------------------------------------ making the doer able
+// "lapis videat": a stone has no eyes and no brain. To make the words true the magic must give it them, at what
+// it costs to make them; "caecus videat": a blind man's eyes are mended. What the doer does with what it was
+// given is its own: the magic does not reach into a will.
+const ORGANS = { see: ['oculus', 'oculus', 'cerebrum'], hear: ['auris', 'auris', 'cerebrum'], speak: ['lingua', 'arteria', 'pulmo', 'cerebrum'], breathe: ['pulmo', 'arteria'], live: ['cor', 'pulmo', 'cerebrum'], laugh: ['praecordia', 'pulmo'], sleep: ['cerebrum'], wake: ['cerebrum'] };
+const REALM_ORGANS = { sense: ORGANS.see, speech: ORGANS.speak, mind: ['cerebrum', 'cor'], body: ORGANS.live };
+export function enableDoer(ctx, doer, kind, realm, step, plan) {
+  const need = ORGANS[kind] || REALM_ORGANS[realm];
+  if (!need) return false;
+  const homo = ctx.comp?.things?.homo, massOf = (n) => { let kg = 0.1; const f = (s) => { for (const q of s.parts || []) { if (q.n === n) { kg = q.mass; return true; } if (f(q)) return true; } }; if (homo) f(homo); return kg; };
+  if (doer.type === 'person') {
+    const b = doer.p.body, gone = [], broke = [];
+    const have = {}; walk(b.root, x => { if (need.includes(x.n)) (have[x.n] ||= []).push(x); });
+    const counts = need.reduce((m, n) => (m[n] = (m[n] || 0) + 1, m), {});
+    for (const [n, k] of Object.entries(counts)) { const xs = have[n] || []; for (let i = 0; i < k; i++) { const x = xs[i]; if (!x || x.torn || x.detached) gone.push(n); else if (x.broken) broke.push(x); } }
+    if (!gone.length && !broke.length) { plan.notes.push(`${cap(doer.desc)} has all it needs for it: the words are already true as far as the body goes. Whether ${doer.p === ctx.caster ? 'you do' : 'they do'} is a matter of the will, which the magic does not reach.`); return true; }
+    if (broke.length) { step(`mend the ${broke.map(x => x.n).join(', ')}`, mendCost(b, broke), 'Σ bond energies'); plan.fx.push({ k: 'person', id: doer.p.id, op: 'mend', paths: broke.map(x => x.path) }); }
+    for (const n of gone) createMatter(plan, step, `a new ${n} for ${doer.desc}`, massOf(n));
+    plan.wardOf = doer.p;
+    return true;
+  }
+  plan.notes.push(`${cap(doer.desc)} has no ${[...new Set(need)].join(', ')}: to make the words true, the magic must make ${need.length > 1 ? 'them' : 'it'} for it.`);
+  for (const n of need) createMatter(plan, step, `${n === 'oculus' || n === 'auris' ? 'an' : 'a'} ${n} for ${doer.desc}`, massOf(n));
+  plan.fx.push({ k: 'grant', what: need, to: doer.desc });
+  return true;
+}
+
 // ------------------------------------------------------------ fire, light, stones, creation
 function fireAct(ctx, t, act, step, plan) {
   if (['extinguish', 'cool', 'freeze', 'stop', 'break', 'kill'].includes(act)) {
@@ -843,14 +1143,21 @@ function lightAct(ctx, t, act, step, plan) {
   plan.notes.push(`Light cannot be made to "${act}".`); plan.ok = false;
 }
 function stoneAct(ctx, t, act, step, plan, o) {
-  if (act === 'create') return createMatter(plan, step, 'a 2 kg stone', 2);
+  if (act === 'create') {
+    const f0 = plan.fx.length;
+    createThing(ctx, { lemma: 'lapis' }, 'create', step, plan, t);
+    plan.fx.splice(f0, Infinity, ...plan.fx.slice(f0).filter(f => f.k !== 'spawn'));
+    plan.fx.push({ k: 'stone', id: `st${Math.random().toString(36).slice(2, 8)}`, x: ctx.cursor.x, y: ctx.cursor.y - 8 });
+    return;
+  }
   if (act === 'light') return lightOn(ctx, plan, step, ctx.cursor);
   if (act === 'raise' || act === 'move') { step('lift a 2 kg stone 2 m', 2 * G * 2, 'mgh'); plan.notes.push('A stone hovers, and drops.'); return; }
   plan.notes.push('To use a stone against someone, throw it: "iace lapidem in hostem".'); plan.ok = false;
 }
 function energyAct(ctx, t, act, step, plan) { plan.notes.push('Energy cannot be conjured from words: it comes from your body.'); plan.ok = false; }
+const kgs = (kg) => kg < 1 ? `${+(kg * 1000).toPrecision(2)} g` : `${kg < 10 ? kg.toFixed(1) : kg.toFixed(0)} kg`;
 function createMatter(plan, step, what, mass) {
-  step(`call ${what} (${mass.toFixed(1)} kg) out of nothing`, mass * C_LIGHT * C_LIGHT, 'E = mc² — matter is the costliest thing there is');
+  step(`call ${what} (${kgs(mass)}) out of nothing`, mass * C_LIGHT * C_LIGHT, 'E = mc² — matter is the costliest thing there is');
 }
 
 function throwSpell(ctx, plan, step, speed) {

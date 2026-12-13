@@ -11,7 +11,6 @@ const center = (p) => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
 const distM = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / PXM_T;
 const tileC = ({ x, y }) => ({ x: (x + .5) * TILE, y: (y + .5) * TILE });
 export const doorCenter = (d) => d.attached ? { x: d.x * TILE + TILE / 2, y: d.y * TILE + TILE * 1.5 } : { x: d.px + TILE / 2, y: d.py + TILE * 1.5 };
-const REACH = 45;                                    // metres: farther than this the magic does not look
 const TREE_PARTS = ['radix', 'truncus', 'ramus', 'frons'];
 const WOOD_SUBS = ['cortex', 'alburnum', 'caro', 'os', 'medulla', 'vena', 'sanguis'];   // Plin. 16.38.181-182
 const EXACT = 10, PIECE = 8, SUB = 7, COMPONENT = 6, MATERIAL = 3;
@@ -39,8 +38,8 @@ function whyNone(ctx, np) {
     if (e?.absent === 'thing') return `"${np.lemma}"${g}: there is none in this world for the magic to find.`;
     return `"${np.lemma}" names nothing the magic can find.`;
   }
-  if (np.poss) return `There is no ${np.lemma} of that ${np.poss.lemma || np.poss.name} within reach.`;
-  return `There is no ${np.lemma} within reach.`;
+  if (np.poss) return `There is no ${np.lemma} of that ${np.poss.lemma || np.poss.name}.`;
+  return `There is no ${np.lemma} in this world.`;
 }
 
 export function rank(ctx, np, act, opts = {}) {
@@ -61,7 +60,7 @@ export function rank(ctx, np, act, opts = {}) {
     if (np.mods?.includes('alien') || np.mods?.includes('yours')) s += c.ownerP && c.ownerP !== ctx.caster ? 3 : -3;
     c.score = s;
     c.dist = distM(center(ctx.caster), c.pos);
-    if (c.dist > REACH && c.tier < EXACT + 1) continue;
+    // no thing is out of the magic's reach: what is far only costs more to reach (magic.js finish: range)
     out.push(c);
   }
   // descriptions that compare the candidates: the biggest, the smallest, the farthest, the nearest, the highest

@@ -1,5 +1,5 @@
 {
- "_comment": "Everything is built from smaller parts. Numbers are physical (SI): mass kg, energies J, c J/(kg K), temperatures C. 'bond' = energy to tear the part from its parent; 'break' = energy to fracture the part itself. tools/build_codex.mjs attaches to every thing the Pliny passage that best names it together with its parts.",
+ "_comment": "Everything is built from smaller parts. Numbers are physical (SI): mass kg, energies J, c J/(kg K), temperatures C. 'bond' = energy to tear the part from its parent; 'break' = energy to fracture the part itself. tools/build_codex.mjs attaches to every thing the Pliny passage that best names it together with its parts. 'melt' = melting point (C), 'fusion' = latent heat of melting (J/kg): what it costs to make a solid flow.",
  "materials": {
   "terra": {
    "hard": 1,
@@ -8,7 +8,9 @@
    "break": 300,
    "bond": 200,
    "color": "#7a5230",
-   "solid": true
+   "solid": true,
+   "melt": 1200,
+   "fusion": 400000.0
   },
   "herba": {
    "hard": 1,
@@ -29,7 +31,9 @@
    "bond": 10,
    "color": "#d8c27a",
    "solid": true,
-   "falls": true
+   "falls": true,
+   "melt": 1700,
+   "fusion": 140000.0
   },
   "saxum": {
    "hard": 6,
@@ -39,7 +43,9 @@
    "bond": 3000,
    "color": "#6d6d72",
    "solid": true,
-   "drops": "lapis"
+   "drops": "lapis",
+   "melt": 1200,
+   "fusion": 400000.0
   },
   "lignum": {
    "hard": 3,
@@ -81,7 +87,8 @@
    "color": "#3a6fc4",
    "solid": false,
    "fluid": true,
-   "latent": 334000
+   "latent": 334000,
+   "melt": 0
   },
   "ferrum": {
    "hard": 5,
@@ -90,7 +97,9 @@
    "break": 4000,
    "bond": 4000,
    "color": "#8a5a4a",
-   "solid": true
+   "solid": true,
+   "melt": 1538,
+   "fusion": 247000.0
   },
   "argentum": {
    "hard": 2.5,
@@ -99,7 +108,9 @@
    "break": 3600,
    "bond": 3600,
    "color": "#b8bcc8",
-   "solid": true
+   "solid": true,
+   "melt": 962,
+   "fusion": 105000.0
   },
   "aurum": {
    "hard": 2.5,
@@ -108,7 +119,9 @@
    "break": 3500,
    "bond": 3500,
    "color": "#e0b030",
-   "solid": true
+   "solid": true,
+   "melt": 1064,
+   "fusion": 64000.0
   },
   "gemma": {
    "hard": 10,
@@ -117,7 +130,9 @@
    "break": 8000,
    "bond": 6000,
    "color": "#40d0b0",
-   "solid": true
+   "solid": true,
+   "melt": 1700,
+   "fusion": 140000.0
   },
   "linum": {
    "hard": 0.5,
@@ -1216,5 +1231,80 @@
    "la": "peculiare cursus inpedimentum",
    "en": "the spleen hinders running (without it, one runs the better)"
   }
+ },
+ "animalia": {
+  "_comment": "What a creature weighs (kg, a grown one), for when the magic must make one that is not there.",
+  "elephantus": 4000,
+  "leo": 190,
+  "tigris": 200,
+  "pardus": 60,
+  "panthera": 60,
+  "ursus": 250,
+  "lupus": 40,
+  "canis": 25,
+  "uulpes": 6,
+  "equus": 450,
+  "asinus": 200,
+  "mulus": 350,
+  "camelus": 500,
+  "bos": 600,
+  "taurus": 800,
+  "uacca": 500,
+  "uitulus": 100,
+  "ouis": 50,
+  "aries": 70,
+  "capra": 40,
+  "hircus": 60,
+  "sus": 100,
+  "aper": 100,
+  "porcus": 80,
+  "ceruus": 150,
+  "lepus": 4,
+  "cuniculus": 2,
+  "feles": 4,
+  "mus": 0.03,
+  "simia": 10,
+  "rhinoceros": 2000,
+  "hippopotamus": 1500,
+  "crocodilus": 400,
+  "serpens": 5,
+  "anguis": 5,
+  "uipera": 0.5,
+  "draco": 40,
+  "lacerta": 0.05,
+  "rana": 0.05,
+  "testudo": 20,
+  "delphinus": 150,
+  "balaena": 50000,
+  "piscis": 1,
+  "thynnus": 200,
+  "ostrea": 0.1,
+  "polypus": 5,
+  "aquila": 5,
+  "uultur": 8,
+  "struthocamelus": 100,
+  "pauo": 5,
+  "gallina": 2,
+  "gallus": 2.5,
+  "anser": 4,
+  "anas": 1.2,
+  "columba": 0.3,
+  "passer": 0.03,
+  "coruus": 1.2,
+  "cornix": 0.5,
+  "ciconia": 3.5,
+  "grus": 5,
+  "auis": 0.5,
+  "apis": 0.0001,
+  "formica": 5e-06,
+  "musca": 2e-05,
+  "aranea": 0.001,
+  "uermis": 0.005,
+  "scorpio": 0.02,
+  "cicada": 0.002,
+  "locusta": 0.002,
+  "homo": 70,
+  "puer": 30,
+  "infans": 4
  }
 }
