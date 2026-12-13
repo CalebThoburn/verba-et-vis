@@ -262,6 +262,31 @@ function lev(a, b, cap) {
 }
 
 // ---------- sentence parsing ----------
+/** Does an adjective/participle analysis agree with a noun analysis? */
+function agrees(adj, n) {
+  if (n.pos === 'name' || n.pos === 'dem') return true;
+  if (n.case !== 'any' && adj.case !== n.case) return false;
+  if (adj.num !== n.num) return false;
+  if (n.pos === 'pron') return true;            // ego/me take any gender
+  return adj.gen === n.gen;
+}
+const pickAgree = (n) => ({ case: n.case === 'voc' || n.case === 'any' ? 'nom' : n.case, num: n.num === 'pl' ? 'pl' : 'sg', gen: n.gen || 'm' });
+/** Suggest the correct form of an analysed word: ` (say "ianuam")`. */
+function hint(lex, a, want) {
+  if (!a || !lex) return '';
+  const lemma = a.verb && a.pos === 'part' ? a.verb : a.lemma;
+  for (const [form, list] of lex.forms) {
+    for (const b of list) {
+      if ((b.verb && b.pos === 'part' ? b.verb : b.lemma) !== lemma || b.pos !== a.pos) continue;
+      if (a.pos === 'part' && b.partType !== a.partType) continue;
+      if (a.pos === 'verb' && (b.mood !== a.mood || b.morphVoice !== a.morphVoice || b.tense !== a.tense)) continue;
+      const w = { case: a.case, num: a.num, gen: a.gen, person: a.person, ...want };
+      if (a.pos === 'verb') { if (b.person === w.person && b.num === w.num) return ` (say "${form}")`; continue; }
+      if (b.case === w.case && b.num === (w.num || a.num) && (a.pos === 'noun' || a.pos === 'pron' || b.gen === w.gen)) return ` (say "${form}")`;
+    }
+  }
+  return '';
+}
 const INVERSE = { open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move' };
 
 /**
@@ -278,16 +303,18 @@ export function parseSpell(lex, text, knownNames = []) {
     return lex.analyze(t);
   });
   let fuzzy = 0;
-  for (const w of words) {
-    if (w.via === 'fuzzy') { fuzzy += w.distance; notes.push(`"${w.word}" is not a word; the magic heard "${w.heard}".`); }
+  const errors = [];   // every mistake here calls down lightning on the speaker
+  words.forEach((w, i) => {
+    if (w.via === 'fuzzy') { fuzzy += w.distance; errors.push({ i, word: w.word, kind: 'misspelled', msg: `"${w.word}" is misspelled. Did you mean "${w.heard}"?` }); }
     if (w.via === 'prefix') notes.push(`"${w.word}" heard as ${w.heard} (prefix ${w.analyses[0].prefix}- = "${w.analyses[0].prefixMeaning}").`);
-    if (w.via === 'unknown') notes.push(`"${w.word}" means nothing to the magic: Pliny never wrote it, or it is not among the words of power.`);
-  }
+    if (w.via === 'unknown') errors.push({ i, word: w.word, kind: 'unknown', msg: `"${w.word}" is not a word of power: Pliny never wrote it, or it is not in the lexicon.` });
+  });
   const has = (w, pos) => w.analyses.some(a => a.pos === pos);
-  const intent = { action: null, verb: null, patient: null, agent: null, goal: null, source: null, adverbs: [], neg: false, notes, words, fuzzy, mood: null, voice: null };
+  const intent = { action: null, verb: null, patient: null, agent: null, goal: null, source: null, adverbs: [], neg: false, notes, words, fuzzy, errors, refuse: null, mood: null, voice: null };
 
   // particles
   const used = new Set();
+  const role = new Set();      // word indices that found a place in the sentence
   words.forEach((w, i) => {
     if (has(w, 'neg')) { intent.neg = !intent.neg; used.add(i); }
     else if (has(w, 'adv') && w.analyses.length === 1) { intent.adverbs.push(w.analyses[0].role); used.add(i); }
@@ -306,6 +333,8 @@ export function parseSpell(lex, text, knownNames = []) {
   });
   if (vA) used.add(vIdx);
   if (copula) used.add(copula.i);
+  used.forEach(i => role.add(i));
+  const finiteVerbs = words.filter((w, i) => w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf')).length;
   if (copula && !vA) {
     // "fiat lux" goes through fio, but the plain "sit lux" means let there be light too.
   }
@@ -329,11 +358,15 @@ export function parseSpell(lex, text, knownNames = []) {
     const n = nominals[k];
     if (n.prep) {
       const nxt = nominals[k + 1];
+      role.add(n.i);
       if (nxt && nxt.nounA) {
-        const a = nxt.nounA.find(x => x.case === n.prep.governs || x.case === 'any' || x.pos === 'pron' || x.pos === 'dem') || nxt.nounA[0];
-        nps.push({ role: n.prep.role, a, i: nxt.i, w: nxt.w });
+        const ok = (x) => x.case === n.prep.governs || x.case === 'any' || x.pos === 'dem' || (x.case === 'abl' && ['in', 'sub', 'super'].includes(n.prep.lemma));
+        const a = nxt.nounA.find(ok);
+        if (!a) errors.push({ i: nxt.i, word: nxt.w.word, kind: 'form', msg: `"${words[n.i].word}" takes the ${n.prep.governs === 'acc' ? 'accusative' : 'ablative'}, but "${nxt.w.word}" is not ${n.prep.governs === 'acc' ? 'accusative' : 'ablative'}${hint(lex, nxt.nounA[0], { case: n.prep.governs })}.` });
+        nps.push({ role: n.prep.role, a: a || nxt.nounA[0], i: nxt.i, w: nxt.w });
+        role.add(nxt.i);
         k++;
-      }
+      } else errors.push({ i: n.i, word: words[n.i].word, kind: 'form', msg: `"${words[n.i].word}" needs a noun after it.` });
       continue;
     }
     if (n.nounA) nps.push({ role: null, cands: n.nounA, i: n.i, w: n.w, adjA: n.adjA });
@@ -387,13 +420,20 @@ export function parseSpell(lex, text, knownNames = []) {
 
   // adjectives: modifiers (totus, meus) or predicate states (clausa, mortuus)
   let predicate = null;
-  for (const n of [...adjs, ...cores.filter(c => c.adjA?.length)]) {
-    for (const a of (n.adjOnly || n.adjA)) {
-      const e = lex.entries.get(a.lemma);
-      if (e?.mod) { (subj || obj) && ((subj ? (subj.mods ||= []) : (obj.mods ||= [])).push(e.mod)); break; }
-      if (n.adjOnly && !predicate) { predicate = { a, e, prefix: a.prefix }; break; }
+  for (const n of adjs) {
+    const e = lex.entries.get(n.adjOnly[0].lemma);
+    if (e?.mod) {
+      // an attribute such as "totus" or "meus" must agree with a noun in case, number and gender
+      const host = [subj, obj, ...cores].filter(Boolean).find(c => c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
+      if (host) { (host.mods ||= []).push(e.mod); role.add(n.i); }
+      else errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
+      continue;
     }
+    if (!predicate) predicate = { a: n.adjOnly[0], all: n.adjOnly, e, prefix: n.adjOnly[0].prefix, i: n.i, w: n.w };
   }
+  if (subj) role.add(subj.i);
+  if (obj) role.add(obj.i);
+  free.filter(n => n.isGen).forEach(n => role.add(n.i));
 
   // decide action
   let action = null, patient = null, agent = null;
@@ -457,6 +497,41 @@ export function parseSpell(lex, text, knownNames = []) {
   if (subj?.mods && patient && subj && patient.lemma === subj.a.lemma) patient.mods = subj.mods;
   if (obj?.mods && patient && obj && patient.lemma === obj.a.lemma) patient.mods = obj.mods;
 
+  // ---------------- grammar: wrong forms call down lightning too ----------------
+  const usesPredicate = predicate && (!vA || vA.lemma === 'fio' || vA.lemma === 'creo');
+  if (usesPredicate) role.add(predicate.i);
+  const spelled = new Set(errors.map(e => e.i));
+  const formErr = (i, msg) => { if (!spelled.has(i)) { errors.push({ i, word: words[i].word, kind: 'form', msg }); spelled.add(i); } };
+  const subjNoms = subj ? subj.cands.filter(a => ['nom', 'voc', 'any'].includes(a.case) || a.pos === 'dem') : [];
+  if (subj && !subjNoms.length) {
+    if (vA && !passive && !intrans && obj) formErr(subj.i, `"${subj.w.word}" has no place here: is it meant to be genitive${hint(lex, subj.cands[0], { case: 'gen' })}?`);
+    else formErr(subj.i, `"${subj.w.word}" is the subject, so it must be nominative${hint(lex, subj.cands[0], { case: 'nom' })}.`);
+  }
+  if (vA && (passive || intrans || vA.lemma === 'fio') && obj && !subj && !obj.cands.some(a => a.pos === 'dem' || a.case === 'any' || a.case === 'nom')) {
+    formErr(obj.i, `With "${words[vIdx].word}" the thing acted on is the subject, so "${obj.w.word}" must be nominative${hint(lex, obj.a, { case: 'nom' })}.`);
+  }
+  if (vA && vA.lemma !== 'sum' && vA.lemma !== 'fio' && !passive && !intrans && !obj && subj && isImpAct && subj.cands.every(a => a.case !== 'acc' && a.pos !== 'dem' && a.case !== 'any')) {
+    formErr(subj.i, `A command acts on an accusative object, but "${subj.w.word}" is not accusative${hint(lex, subj.cands[0], { case: 'acc' })}.`);
+  }
+  // subject and verb agree in person and number
+  const finiteOf = (i, lemma) => words[i].analyses.filter(a => a.pos === 'verb' && a.lemma === lemma && (a.mood === 'ind' || a.mood === 'subj'));
+  const checkVerb = (i, a) => {
+    if (!subjNoms.length || a.mood === 'imp' || a.mood === 'inf') return;
+    const forms = finiteOf(i, a.lemma);
+    const ok = subjNoms.some(n => forms.some(f => (n.pos === 'pron' ? f.person === n.person : f.person === 3) && (n.case === 'any' || f.num === n.num)));
+    if (!ok) { const n = subjNoms[0]; formErr(i, `"${words[i].word}" does not agree with its subject "${subj.w.word}"${hint(lex, a, { person: n.pos === 'pron' ? n.person : 3, num: n.case === 'any' ? 'sg' : n.num })}.`); }
+  };
+  if (vA) checkVerb(vIdx, vA);
+  if (copula && !vA) checkVerb(copula.i, copula.a);
+  // a predicate adjective or participle agrees with its subject
+  if (usesPredicate && subjNoms.length && !predicate.all.some(aa => subjNoms.some(n => agrees(aa, { ...n, case: n.case === 'voc' ? 'nom' : n.case })))) {
+    formErr(predicate.i, `"${predicate.w.word}" does not agree with "${subj.w.word}"${hint(lex, predicate.a, pickAgree(subjNoms[0]))}.`);
+  }
+  if (finiteVerbs > 1) {
+    intent.refuse = 'The magic heeds one command at a time: say each clause as its own spell.';
+  } else {
+    words.forEach((w, i) => { if (!role.has(i) && w.analyses.length) formErr(i, `"${w.word}" has no place in this sentence.`); });
+  }
   if (intent.neg && action) {
     const inv = INVERSE[action];
     if (inv) { notes.push(`"non" inverts the act: ${action} → ${inv}.`); action = inv; }

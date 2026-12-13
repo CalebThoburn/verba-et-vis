@@ -15,6 +15,7 @@ const GAME_G = 1400;                         // px/s² for walking and jumping (
 const VSCALE = Math.sqrt(GAME_G / (G * PXM)); // converts real vertical speeds so heights come out right
 const PROJ_G = G * PXM;                      // projectiles fly under real gravity
 const VIS_MAX = 30000, VIS_REGEN = 250, SPAWN_WARD = 4000;
+const LIGHTNING_J = 2500;                     // per mistake: the ancient language punishes the careless
 const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------------ state
@@ -23,7 +24,8 @@ const ov = $('overlay'), og = ov.getContext('2d');
 let ZOOM = 2, VW = 0, VH = 0;
 let world, atlas, me, myId = 'me', room = { lenient: false, code: null };
 const persons = new Map();      // id -> person (me, remote players, dummy)
-const projs = [], blocks = [], items = [], lights = [], particles = [], bubbles = [];
+const projs = [], blocks = [], items = [], lights = [], particles = [], bubbles = [], bolts = [];
+let flash = 0;
 const keys = new Set();
 const mouse = { x: 0, y: 0, l: false, r: false, wx: 0, wy: 0 };
 let cam = { x: 0, y: 0 }, time = 0, uidN = 0, hostTick = 0, sendTick = 0;
@@ -121,6 +123,13 @@ function applyFx(list, from) {
       case 'fire': if (world.mats[world.matName(f.x, f.y)]?.ignite) world.fire[f.y * W + f.x] = f.t; break;
       case 'unfire': world.fire[f.y * W + f.x] = 0; break;
       case 'glow': world.heat[f.y * W + f.x] = 1; break;
+      case 'bolt': {
+        const p = persons.get(f.id); if (!p) break;
+        bolts.push({ x: p.x + 6, y: p.y + 4, until: time + 0.35, seed: Math.random() * 1e6 });
+        if (Math.hypot(p.x - me.x, p.y - me.y) < 900) flash = 1;
+        for (let i = 0; i < 25; i++) particles.push({ x: p.x + 6, y: p.y + 20, vx: (Math.random() - .5) * 260, vy: -Math.random() * 220, life: .5, c: Math.random() < .5 ? '#dff4ff' : '#7fc8ff', grav: 1 });
+        break;
+      }
       case 'flash': for (let i = 0; i < 30; i++) particles.push({ x: f.x, y: f.y, vx: (Math.random() - .5) * 300, vy: (Math.random() - .5) * 300, life: .6, c: '#ffb020' }); break;
       case 'door': {
         const d = world.doors.find(x => x.id === f.id); if (!d) break;
@@ -184,6 +193,8 @@ function cast(text) {
   if (!text.trim() || !me || me.body.dead) return;
   if (me.stunT > 0) { logNote('You cannot speak: you are stunned.'); return; }
   const intent = parseSpell(lex, text, names());
+  if (intent.errors.length) return smite(text, intent);
+  if (intent.refuse) { logNote(intent.refuse); return; }
   const ctx = { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy } };
   const plan = castSpell(ctx);
   me.castT = 0.7;
@@ -208,6 +219,29 @@ function cast(text) {
   net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
 }
 
+/** A misspoken word: lightning strikes the speaker. The spell itself never happens. */
+function smite(text, intent) {
+  const n = intent.errors.length, J = LIGHTNING_J * n;
+  const absorbed = Math.min(me.ward, J); me.ward -= absorbed;
+  const through = J - absorbed;
+  let broken = [];
+  if (through > 0) {
+    if (room.lenient) me.stunT = Math.max(me.stunT, 3);
+    else {
+      broken = impact(me.body, 'pectus', through, `struck by lightning for misspeaking "${text}"`).broken;
+      const tun = partsNamed(me.body, 'tunica')[0]; if (tun && !tun.burning) tun.burning = 6;
+      me.stunT = Math.max(me.stunT, 1.5);
+    }
+  }
+  me.castT = 0;
+  const fx = [{ k: 'bolt', id: myId }]; applyFx(fx, myId); broadcastFx(fx);
+  const report = { smite: true, who: me.name, text, errors: intent.errors.map(e => e.msg), J, absorbed, through, broken, lenient: room.lenient };
+  addEntry(report, true);
+  bubble(myId, text);
+  net.send({ t: 'say', id: myId, text, report });
+  if (me.body.dead) die(me, me.body.cause, myId);
+}
+
 function buildReport(text, intent, plan, outcome, who) {
   const words = intent.words.map(w => {
     const a = w.analyses[0];
@@ -225,6 +259,19 @@ function buildReport(text, intent, plan, outcome, who) {
 }
 function addEntry(r, mine) {
   const el = document.createElement('div');
+  if (r.smite) {
+    const e2 = (x) => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    el.className = 'entry death';
+    el.innerHTML = `<div class="who">${e2(r.who)} speaks${mine ? '' : ' (you hear it)'}</div><div class="spell">“${e2(r.text)}”</div>`
+      + `<div style="color:#bfe4ff"><b>⚡ Lightning!</b> The ancient language does not forgive a careless tongue.</div>`
+      + r.errors.map(m => `<div class="note">${e2(m)}</div>`).join('')
+      + `<table><tr><td>lightning (${fmtJ(LIGHTNING_J)} × ${r.errors.length} mistake${r.errors.length > 1 ? 's' : ''})</td><td class="j">${fmtJ(r.J)}</td></tr>`
+      + `<tr><td class="how">absorbed by ward</td><td class="j how">${fmtJ(r.absorbed)}</td></tr>`
+      + `<tr class="total"><td>${r.lenient ? 'struck through (stunned)' : 'struck through'}</td><td class="j">${fmtJ(r.through)}</td></tr></table>`
+      + (r.broken.length ? `<div class="note" style="color:#f88">Burned and broken: ${e2(r.broken.join(', '))}. The tunic is alight.</div>` : '');
+    const log = $('log'); log.prepend(el); while (log.children.length > 30) log.lastChild.remove();
+    return;
+  }
   el.className = 'entry' + (r.outcome === 'death' ? ' death' : r.outcome === 'faint' ? ' bad' : '');
   const esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
   let h = `<div class="who">${esc(r.who)} speaks${mine ? '' : ' (you hear it)'}</div><div class="spell">“${esc(r.text)}”</div>`;
@@ -254,8 +301,9 @@ function bubble(id, text) { bubbles.push({ id, text, until: time + 4 }); }
 // live preview of how the words are heard (not the cost: in the books you only learn that by paying it)
 $('incant').addEventListener('input', () => {
   const v = $('incant').value;
-  if (!v.trim()) { $('preview').textContent = ''; return; }
+  if (!v.trim() || !room.lenient) { $('preview').textContent = ''; return; }   // in a true duel you learn your mistakes from the lightning
   const it = parseSpell(lex, v, names());
+  if (it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">⚡ ${it.errors.map(e => e.msg.replace(/[<>&]/g, '')).join(' · ')}</span>`; return; }
   $('preview').innerHTML = it.words.map(w => `<span style="color:${w.via === 'exact' ? '#e8c060' : w.via === 'unknown' ? '#f87' : w.via === 'fuzzy' ? '#fc7' : '#9cf'}">${w.via === 'exact' ? w.word : w.via === 'unknown' ? w.word + '?' : w.heard}</span>`).join(' ') + (it.action ? ` → <b>${it.action}</b>${it.patient ? ' · ' + (it.patient.self ? 'yourself' : it.patient.name || it.patient.lemma) + (it.patient.poss ? ' of ' + (it.patient.poss.self ? 'you' : it.patient.poss.lemma) : '') : ''}` : '');
 });
 $('incant').addEventListener('keydown', (e) => {
@@ -616,6 +664,15 @@ function render() {
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const x = x0 + i, y = y0 + j; if (world.in(x, y) && world.fire[y * W + x] > 0) drawFire(g, x * TILE, y * TILE, t); }
   for (const d of world.doors) if (d.fire > 0 && !d.broken) for (let k = 0; k < 3; k++) drawFire(g, (d.attached ? d.x * TILE : d.px), (d.attached ? d.y * TILE : d.py) + k * TILE, t + k);
   for (const q of particles) { g.fillStyle = q.c; g.fillRect(q.x, q.y, 2, 2); }
+  for (let bi = bolts.length - 1; bi >= 0; bi--) {
+    const b = bolts[bi]; if (time > b.until) { bolts.splice(bi, 1); continue; }
+    const r = rng(Math.floor(b.seed + time * 30)), top = cy - 10;
+    for (const [wid, col] of [[5, 'rgba(120,190,255,.45)'], [2, '#f4fbff']]) {
+      g.strokeStyle = col; g.lineWidth = wid; g.beginPath(); g.moveTo(b.x + (r() - .5) * 60, top);
+      const segs = 14; for (let k = 1; k <= segs; k++) { const yy = top + (b.y - top) * k / segs; g.lineTo(k === segs ? b.x : b.x + (r() - .5) * 26 * (1 - k / segs) + (r() - .5) * 8, yy); }
+      g.stroke();
+    }
+  }
   // wards shimmer when struck or when the caster is casting
   for (const p of persons.values()) if (!p.body.dead && p.ward > 0 && p.castT > 0) { g.strokeStyle = `rgba(150,220,255,${0.3 + 0.2 * Math.sin(t * 10)})`; g.strokeRect(p.x - 4, p.y - 4, p.w + 8, p.h + 8); }
   g.restore();
@@ -628,6 +685,7 @@ function render() {
   g.imageSmoothingEnabled = true;
   g.drawImage(lightCanvas, x0 * TILE - cx - TILE / 2, y0 * TILE - cy - TILE / 2, cols * TILE, rows * TILE);
   g.imageSmoothingEnabled = false;
+  if (flash > 0) { g.fillStyle = `rgba(230,245,255,${flash * 0.7})`; g.fillRect(0, 0, VW, VH); flash = Math.max(0, flash - 0.08); }
   // names, bars and speech: drawn crisp on a full-resolution overlay
   const S = ZOOM * devicePixelRatio, sx = (wx) => (wx - cx) * S, sy = (wy) => (wy - cy) * S;
   og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, ov.width, ov.height);
@@ -752,4 +810,4 @@ function loop(now) {
 }
 
 // debugging handle (console): __vv.cast('fiat lux'), __vv.me, __vv.world
-window.__vv = { get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, get zoom() { return ZOOM; }, lex };
+window.__vv = { get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, bolts, get time() { return time; }, get zoom() { return ZOOM; }, lex };

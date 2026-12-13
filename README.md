@@ -5,10 +5,11 @@ A peer-to-peer 2D PvP sandbox (Terraria-style tiles and pixel sprites) whose onl
 * Whatever you say in Latin comes true.
 * It costs **exactly the energy of the physical event your words describe**, taken from your body (at ~25% efficiency) and multiplied by distance.
 * If that is more than you have, the spell takes everything you have, and you die.
+* **Speak correctly or be struck by lightning.** A misspelled word, a word Pliny never wrote, or a wrong grammatical form calls down a 2.5 kJ bolt per mistake. It hits your ward first, then your chest, and sets your tunic alight. The spell does not happen.
 
 | You say | The magic does | It costs |
 |---|---|---|
-| `ianua erepta est` (*the door has been torn away*) | shears 2 iron hinges and the iron bolt, flings 31 kg of door | **≈ 23 kJ** |
+| `ianua erepta est` / `exrapta est ianua` (*the door has been torn away*) | shears 2 iron hinges and the iron bolt, flings 31 kg of door | **≈ 23 kJ** |
 | `ianua clausa non est` (*the door is not shut*) | slides the bolt 3 cm and swings the door | **≈ 25 J** |
 | `hostis mortuus sit` (*let the enemy be dead*) | stops the heart: 60 J, after first overcoming their ward | 60 J + ward, ×4, × distance |
 | `saxum levetur` (*let the rock be lifted*) | frees 562 kg of stone and lifts it 1.8 m | ≈ 70 kJ, more than you have, so you die |
@@ -34,7 +35,19 @@ What Pliny does **not** provide, so it is authored by hand: grammar (declension 
 * It generates full paradigms: 5 declensions, i-stems, 1st/2nd/3rd-declension adjectives, 4 conjugations plus *-io* verbs, deponents, *sum* and *fio*, with indicative, subjunctive (jussive), imperative, infinitive and participles, active and passive.
 * It reads imperatives (`aperi ianuam`), jussive and passive forms (`ianua aperiatur`), state predicates with negation (`ianua clausa non est` → *close* inverted → *open*), genitive possessors (`cor hostis`, `cardines ianuae`), prepositional goals (`iace lapidem in hostem`), adverbs of intensity (`valde`, `leniter`, `celeriter`), player names in any case, and *hoc/illud* = whatever you are looking at.
 * Verbal prefixes are parsed even in non-classical compounds: `exrapta` = *ex-* (away) + *rapta* → detach.
-* Mispronounced words (`iuanua`) are heard as the nearest real form, at a 15% energy surcharge per letter of error. A word the magic doesn't know makes the spell fizzle (it never kills you).
+* **Mistakes call down lightning** (`intent.errors`). The bolt shows each mistake and its correction (*say "ianuam"*):
+  * misspellings: `iuanua` → *ianua*
+  * unknown words
+  * an object of a command that isn't accusative: `frange ianua`
+  * a subject of a passive or intransitive verb that isn't nominative: `ianuam aperiatur`, `me sanetur`
+  * subject–verb disagreement: `ianua aperiantur`, `ianua clausa non sunt`
+  * a predicate that doesn't agree with its subject: `ianua clausus est`, `hostis mortua sit`
+  * an attribute that agrees with nothing: `tota ianuam`
+  * the wrong case after a preposition: `in hostis`
+  * a preposition with no noun
+  * words with no place in the sentence: `frange cor hostem`
+
+  Valid Latin the magic can't act on is refused without lightning, e.g. two commands joined by *et*. In a lenient (training) room the bolt only stuns you, and the spell bar warns of mistakes before you speak. In a real duel there is no warning.
 
 ## The magic engine
 
