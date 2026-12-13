@@ -1,73 +1,864 @@
 {
-  "_comment": "Everything is built from smaller parts. Numbers are physical (SI): mass kg, energies J, c J/(kg K), temperatures C. 'bond' = energy to tear the part from its parent; 'break' = energy to fracture the part itself. tools/build_codex.mjs attaches to every thing the Pliny passage that best names it together with its parts.",
-  "materials": {
-    "terra":    {"density":1500, "c":800,  "break":300,  "bond":200,  "color":"#7a5230", "solid":true},
-    "herba":    {"density":1500, "c":800,  "break":320,  "bond":220,  "color":"#4f8a2b", "solid":true, "ignite":250, "drops":"terra"},
-    "harena":   {"density":1600, "c":830,  "break":30,   "bond":10,   "color":"#d8c27a", "solid":true, "falls":true},
-    "saxum":    {"density":2600, "c":790,  "break":2500, "bond":3000, "color":"#6d6d72", "solid":true, "drops":"lapis"},
-    "lignum":   {"density":600,  "c":1700, "break":1800, "bond":1500, "color":"#9a6a3a", "solid":true, "ignite":300},
-    "arbor":    {"density":700,  "c":1700, "break":2200, "bond":2000, "color":"#6b4422", "solid":false, "ignite":300, "drops":"lignum"},
-    "frons":    {"density":80,   "c":2000, "break":50,   "bond":30,   "color":"#3d7a2a", "solid":false, "ignite":250},
-    "aqua":     {"density":1000, "c":4186, "break":0,    "bond":0,    "color":"#3a6fc4", "solid":false, "fluid":true, "latent":334000},
-    "ferrum":   {"density":3800, "c":450,  "break":4000, "bond":4000, "color":"#8a5a4a", "solid":true},
-    "argentum": {"density":4200, "c":235,  "break":3600, "bond":3600, "color":"#b8bcc8", "solid":true},
-    "aurum":    {"density":5200, "c":129,  "break":3500, "bond":3500, "color":"#e0b030", "solid":true},
-    "gemma":    {"density":3500, "c":500,  "break":8000, "bond":6000, "color":"#40d0b0", "solid":true},
-    "linum":    {"density":1500, "c":1300, "ignite":255},
-    "caro":     {"density":1060, "c":3500},
-    "lux":      {"density":0, "c":0}
+ "_comment": "Everything is built from smaller parts. Numbers are physical (SI): mass kg, energies J, c J/(kg K), temperatures C. 'bond' = energy to tear the part from its parent; 'break' = energy to fracture the part itself. tools/build_codex.mjs attaches to every thing the Pliny passage that best names it together with its parts.",
+ "materials": {
+  "terra": {
+   "hard": 1,
+   "density": 1500,
+   "c": 800,
+   "break": 300,
+   "bond": 200,
+   "color": "#7a5230",
+   "solid": true
   },
-  "things": {
-    "homo": {
-      "lemma":"homo", "mass":70,
-      "parts": [
-        {"n":"caput", "mass":5, "bond":3000, "parts":[
-          {"n":"cutis", "mass":0.3, "break":200},
-          {"n":"os", "mass":0.8, "break":400},
-          {"n":"cerebrum", "mass":1.4, "break":80, "vital":"death"}
-        ]},
-        {"n":"pectus", "mass":25, "bond":8000, "parts":[
-          {"n":"cutis", "mass":1.0, "break":200},
-          {"n":"caro", "mass":12, "break":500},
-          {"n":"os", "mass":2, "break":400},
-          {"n":"pulmo", "mass":1.2, "break":150, "vital":"breath"},
-          {"n":"cor", "mass":0.3, "break":60, "vital":"death"},
-          {"n":"sanguis", "mass":5, "break":0, "vital":"blood"}
-        ]},
-        {"n":"venter", "mass":15, "bond":6000, "parts":[
-          {"n":"cutis", "mass":0.6, "break":200},
-          {"n":"caro", "mass":10, "break":500},
-          {"n":"iecur", "mass":1.5, "break":200, "vital":"bleed"}
-        ]},
-        {"n":"bracchium", "mass":4, "bond":1500, "parts":[
-          {"n":"cutis", "mass":0.3, "break":200},
-          {"n":"caro", "mass":2.5, "break":400},
-          {"n":"os", "mass":0.6, "break":300, "vital":"arm"},
-          {"n":"nervus", "mass":0.1, "break":120, "vital":"arm"}
-        ]},
-        {"n":"crus", "mass":12, "bond":3000, "parts":[
-          {"n":"cutis", "mass":0.6, "break":200},
-          {"n":"caro", "mass":8, "break":600},
-          {"n":"os", "mass":1.5, "break":450, "vital":"leg"},
-          {"n":"nervus", "mass":0.2, "break":150, "vital":"leg"}
-        ]},
-        {"n":"tunica", "mass":0.8, "bond":100, "material":"linum", "kindling":0.001}
-      ]
-    },
-    "ianua": {
-      "lemma":"ianua", "alt":["fores","porta"], "mass":31.3,
-      "parts": [
-        {"n":"lignum", "mass":30, "break":1800, "material":"lignum", "kindling":0.001},
-        {"n":"cardo", "count":2, "mass":0.5, "bond":1500, "material":"ferrum"},
-        {"n":"claustrum", "mass":0.3, "bond":2000, "material":"ferrum", "slide":0.03, "friction":6}
-      ]
-    },
-    "lapis": {"lemma":"lapis", "mass":2, "material":"saxum", "break":150},
-    "ignis": {"lemma":"ignis", "parts":[{"n":"flamma"},{"n":"lignum"},{"n":"lux"}]},
-    "arbor": {"lemma":"arbor", "parts":[{"n":"robur"},{"n":"lignum"},{"n":"folium"},{"n":"frons"}]},
-    "saxum": {"lemma":"saxum", "parts":[{"n":"lapis"},{"n":"terra"}]},
-    "terra": {"lemma":"terra", "parts":[{"n":"harena"},{"n":"saxum"},{"n":"aqua"},{"n":"herba"}]},
-    "gemma": {"lemma":"gemma", "parts":[{"n":"adamas"},{"n":"lux"}]},
-    "tunica": {"lemma":"tunica", "parts":[{"n":"linum"},{"n":"vestis"}]}
+  "herba": {
+   "hard": 1,
+   "density": 1500,
+   "c": 800,
+   "break": 320,
+   "bond": 220,
+   "color": "#4f8a2b",
+   "solid": true,
+   "ignite": 250,
+   "drops": "terra"
+  },
+  "harena": {
+   "hard": 1,
+   "density": 1600,
+   "c": 830,
+   "break": 30,
+   "bond": 10,
+   "color": "#d8c27a",
+   "solid": true,
+   "falls": true
+  },
+  "saxum": {
+   "hard": 6,
+   "density": 2600,
+   "c": 790,
+   "break": 2500,
+   "bond": 3000,
+   "color": "#6d6d72",
+   "solid": true,
+   "drops": "lapis"
+  },
+  "lignum": {
+   "hard": 3,
+   "density": 600,
+   "c": 1700,
+   "break": 1800,
+   "bond": 1500,
+   "color": "#9a6a3a",
+   "solid": true,
+   "ignite": 300
+  },
+  "arbor": {
+   "hard": 3,
+   "density": 700,
+   "c": 1700,
+   "break": 2200,
+   "bond": 2000,
+   "color": "#6b4422",
+   "solid": false,
+   "ignite": 300,
+   "drops": "lignum"
+  },
+  "frons": {
+   "hard": 0.2,
+   "density": 80,
+   "c": 2000,
+   "break": 50,
+   "bond": 30,
+   "color": "#3d7a2a",
+   "solid": false,
+   "ignite": 250
+  },
+  "aqua": {
+   "hard": 0,
+   "density": 1000,
+   "c": 4186,
+   "break": 0,
+   "bond": 0,
+   "color": "#3a6fc4",
+   "solid": false,
+   "fluid": true,
+   "latent": 334000
+  },
+  "ferrum": {
+   "hard": 5,
+   "density": 3800,
+   "c": 450,
+   "break": 4000,
+   "bond": 4000,
+   "color": "#8a5a4a",
+   "solid": true
+  },
+  "argentum": {
+   "hard": 2.5,
+   "density": 4200,
+   "c": 235,
+   "break": 3600,
+   "bond": 3600,
+   "color": "#b8bcc8",
+   "solid": true
+  },
+  "aurum": {
+   "hard": 2.5,
+   "density": 5200,
+   "c": 129,
+   "break": 3500,
+   "bond": 3500,
+   "color": "#e0b030",
+   "solid": true
+  },
+  "gemma": {
+   "hard": 10,
+   "density": 3500,
+   "c": 500,
+   "break": 8000,
+   "bond": 6000,
+   "color": "#40d0b0",
+   "solid": true
+  },
+  "linum": {
+   "hard": 0.5,
+   "density": 1500,
+   "c": 1300,
+   "ignite": 255
+  },
+  "caro": {
+   "hard": 0.5,
+   "density": 1060,
+   "c": 3500
+  },
+  "lux": {
+   "hard": 0,
+   "density": 0,
+   "c": 0
+  },
+  "radix": {
+   "hard": 3,
+   "density": 700,
+   "c": 1700,
+   "break": 1500,
+   "bond": 1200,
+   "color": "#5a3b20",
+   "solid": true,
+   "ignite": 300,
+   "drops": "lignum"
+  },
+  "ramus": {
+   "hard": 3,
+   "density": 600,
+   "c": 1700,
+   "break": 600,
+   "bond": 400,
+   "color": "#6b4422",
+   "solid": false,
+   "ignite": 300,
+   "drops": "lignum"
   }
+ },
+ "things": {
+  "homo": {
+   "lemma": "homo",
+   "mass": 70,
+   "cite": "11.37.121",
+   "parts": [
+    {
+     "n": "caput",
+     "mass": 5,
+     "bond": 3000,
+     "parts": [
+      {
+       "n": "capillus",
+       "mass": 0.1,
+       "break": 5,
+       "d": 0,
+       "ignite": 230,
+       "kindling": 0.0005,
+       "material": "linum"
+      },
+      {
+       "n": "cutis",
+       "mass": 0.3,
+       "break": 200,
+       "d": 0
+      },
+      {
+       "n": "calvaria",
+       "mass": 0.8,
+       "break": 400,
+       "d": 1,
+       "aka": [
+        "os"
+       ],
+       "note": "Plin. 11.37.132: broken skull bones are not fatal"
+      },
+      {
+       "n": "membrana",
+       "mass": 0.05,
+       "break": 30,
+       "d": 2,
+       "vital": "death",
+       "note": "Plin. 11.37.133: rupture of either membrane of the brain is fatal"
+      },
+      {
+       "n": "cerebrum",
+       "mass": 1.4,
+       "break": 80,
+       "d": 3,
+       "vital": "death",
+       "note": "Plin. 11.37.135: the seat of the senses, the citadel of the mind"
+      },
+      {
+       "n": "oculus",
+       "mass": 0.008,
+       "break": 20,
+       "d": 0,
+       "count": 2,
+       "side": true,
+       "vital": "blind"
+      },
+      {
+       "n": "auris",
+       "mass": 0.01,
+       "break": 15,
+       "d": 0,
+       "count": 2,
+       "side": true,
+       "vital": "deaf"
+      },
+      {
+       "n": "lingua",
+       "mass": 0.07,
+       "break": 40,
+       "d": 0,
+       "side": true,
+       "vital": "mute"
+      },
+      {
+       "n": "dens",
+       "mass": 0.05,
+       "break": 60,
+       "d": 0,
+       "side": true
+      }
+     ]
+    },
+    {
+     "n": "collum",
+     "mass": 1.5,
+     "bond": 2500,
+     "parts": [
+      {
+       "n": "cutis",
+       "mass": 0.2,
+       "break": 150,
+       "d": 0
+      },
+      {
+       "n": "iugulum",
+       "mass": 0.1,
+       "break": 120,
+       "d": 1,
+       "vital": "breathout",
+       "note": "Plin. 11.45.250: pierced, the breath flows out"
+      },
+      {
+       "n": "arteria",
+       "mass": 0.05,
+       "break": 60,
+       "d": 2,
+       "vital": "suffocate",
+       "note": "Plin. 11.37.175-176: the windpipe carries breath and voice to lung and heart"
+      },
+      {
+       "n": "gula",
+       "mass": 0.05,
+       "break": 50,
+       "d": 2,
+       "bleed": 0.02
+      },
+      {
+       "n": "vena",
+       "mass": 0.1,
+       "break": 50,
+       "d": 2,
+       "bleed": 0.25,
+       "note": "Plin. 11.37.219: the veins are rivers of blood"
+      },
+      {
+       "n": "cervix",
+       "mass": 0.5,
+       "break": 350,
+       "d": 3,
+       "aka": [
+        "os",
+        "spina"
+       ],
+       "vital": "paralysis",
+       "note": "Plin. 11.37.177: the neck of many jointed round bones"
+      }
+     ]
+    },
+    {
+     "n": "pectus",
+     "mass": 25,
+     "bond": 8000,
+     "parts": [
+      {
+       "n": "cutis",
+       "mass": 1.0,
+       "break": 200,
+       "d": 0
+      },
+      {
+       "n": "caro",
+       "mass": 12,
+       "break": 500,
+       "d": 1
+      },
+      {
+       "n": "costa",
+       "mass": 2,
+       "break": 400,
+       "d": 2,
+       "aka": [
+        "os"
+       ],
+       "note": "Plin. 11.37.207: the breast, that is, bones, girds the vitals"
+      },
+      {
+       "n": "pulmo",
+       "mass": 1.2,
+       "break": 150,
+       "d": 3,
+       "vital": "breath"
+      },
+      {
+       "n": "praecordia",
+       "mass": 0.2,
+       "break": 40,
+       "d": 3,
+       "vital": "laugh",
+       "note": "Plin. 11.37.198: pierced through the praecordia, gladiators died laughing"
+      },
+      {
+       "n": "vena",
+       "mass": 0.3,
+       "break": 50,
+       "d": 3,
+       "bleed": 0.3
+      },
+      {
+       "n": "spina",
+       "mass": 1.0,
+       "break": 400,
+       "d": 3,
+       "aka": [
+        "os"
+       ],
+       "vital": "lame"
+      },
+      {
+       "n": "cor",
+       "mass": 0.3,
+       "break": 60,
+       "d": 4,
+       "vital": "death",
+       "note": "Plin. 11.37.182: the heart alone, if wounded, brings death at once"
+      },
+      {
+       "n": "sanguis",
+       "mass": 5,
+       "break": 0,
+       "d": 9,
+       "fluid": true
+      }
+     ]
+    },
+    {
+     "n": "venter",
+     "mass": 15,
+     "bond": 6000,
+     "parts": [
+      {
+       "n": "cutis",
+       "mass": 0.6,
+       "break": 200,
+       "d": 0
+      },
+      {
+       "n": "caro",
+       "mass": 10,
+       "break": 500,
+       "d": 1
+      },
+      {
+       "n": "stomachus",
+       "mass": 0.5,
+       "break": 100,
+       "d": 2,
+       "bleed": 0.03
+      },
+      {
+       "n": "iecur",
+       "mass": 1.5,
+       "break": 200,
+       "d": 2,
+       "bleed": 0.12,
+       "note": "Plin. 11.37.192: takes blood from the heart and pours it into the veins"
+      },
+      {
+       "n": "fel",
+       "mass": 0.05,
+       "break": 30,
+       "d": 2
+      },
+      {
+       "n": "lien",
+       "mass": 0.15,
+       "break": 50,
+       "d": 2,
+       "vital": "swift",
+       "note": "Plin. 11.37.205: a hindrance to running; animals live with it cut out"
+      },
+      {
+       "n": "ren",
+       "mass": 0.15,
+       "break": 80,
+       "d": 2,
+       "count": 2,
+       "bleed": 0.05
+      },
+      {
+       "n": "intestinum",
+       "mass": 2,
+       "break": 150,
+       "d": 2,
+       "bleed": 0.04
+      },
+      {
+       "n": "vesica",
+       "mass": 0.1,
+       "break": 40,
+       "d": 2
+      }
+     ]
+    },
+    {
+     "n": "bracchium",
+     "mass": 4,
+     "bond": 1500,
+     "count": 2,
+     "parts": [
+      {
+       "n": "cutis",
+       "mass": 0.3,
+       "break": 200,
+       "d": 0
+      },
+      {
+       "n": "caro",
+       "mass": 2.5,
+       "break": 400,
+       "d": 1
+      },
+      {
+       "n": "vena",
+       "mass": 0.05,
+       "break": 40,
+       "d": 1,
+       "bleed": 0.08
+      },
+      {
+       "n": "umerus",
+       "mass": 0.6,
+       "break": 300,
+       "d": 2,
+       "aka": [
+        "os"
+       ],
+       "vital": "arm"
+      },
+      {
+       "n": "nervus",
+       "mass": 0.1,
+       "break": 120,
+       "d": 2,
+       "vital": "arm"
+      },
+      {
+       "n": "manus",
+       "mass": 0.4,
+       "break": 250,
+       "bond": 600,
+       "d": 0,
+       "side": true,
+       "vital": "hand",
+       "note": "Plin. 11.43.243: hands fleshy within, without of sinew and skin",
+       "parts": [
+        {
+         "n": "digitus",
+         "mass": 0.05,
+         "break": 50,
+         "d": 0,
+         "side": true,
+         "vital": "hand"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "n": "crus",
+     "mass": 12,
+     "bond": 3000,
+     "count": 2,
+     "parts": [
+      {
+       "n": "cutis",
+       "mass": 0.6,
+       "break": 200,
+       "d": 0
+      },
+      {
+       "n": "caro",
+       "mass": 8,
+       "break": 600,
+       "d": 1
+      },
+      {
+       "n": "vena",
+       "mass": 0.1,
+       "break": 50,
+       "d": 1,
+       "bleed": 0.1
+      },
+      {
+       "n": "femur",
+       "mass": 1.5,
+       "break": 450,
+       "d": 2,
+       "aka": [
+        "os"
+       ],
+       "vital": "leg"
+      },
+      {
+       "n": "genu",
+       "mass": 0.3,
+       "break": 150,
+       "d": 2,
+       "vital": "breathout",
+       "note": "Plin. 11.45.250: pierce the hollow of the knee and the breath flows out as from a cut throat"
+      },
+      {
+       "n": "nervus",
+       "mass": 0.2,
+       "break": 150,
+       "d": 2,
+       "vital": "leg"
+      },
+      {
+       "n": "pes",
+       "mass": 0.9,
+       "break": 300,
+       "d": 0,
+       "side": true,
+       "vital": "leg"
+      }
+     ]
+    },
+    {
+     "n": "tunica",
+     "mass": 0.8,
+     "bond": 100,
+     "material": "linum",
+     "kindling": 0.001
+    }
+   ]
+  },
+  "ianua": {
+   "lemma": "ianua",
+   "alt": [
+    "fores",
+    "porta"
+   ],
+   "mass": 31.3,
+   "parts": [
+    {
+     "n": "lignum",
+     "mass": 30,
+     "break": 1800,
+     "material": "lignum",
+     "kindling": 0.001
+    },
+    {
+     "n": "cardo",
+     "count": 2,
+     "mass": 0.5,
+     "bond": 1500,
+     "material": "ferrum"
+    },
+    {
+     "n": "claustrum",
+     "mass": 0.3,
+     "bond": 2000,
+     "material": "ferrum",
+     "slide": 0.03,
+     "friction": 6
+    }
+   ]
+  },
+  "lapis": {
+   "lemma": "lapis",
+   "mass": 2,
+   "material": "saxum",
+   "break": 150
+  },
+  "ignis": {
+   "lemma": "ignis",
+   "parts": [
+    {
+     "n": "flamma"
+    },
+    {
+     "n": "lignum"
+    },
+    {
+     "n": "lux"
+    }
+   ]
+  },
+  "arbor": {
+   "lemma": "arbor",
+   "cite": "16.38.181",
+   "note": "Plin. 16.38.181: trees, like other living things, have skin, blood, flesh, sinews, veins, bones and marrow",
+   "parts": [
+    {
+     "n": "radix",
+     "tiles": "radix",
+     "parts": [
+      {
+       "n": "cortex",
+       "f": 0.08,
+       "note": "Plin. 16.38.182: for skin, bark"
+      },
+      {
+       "n": "alburnum",
+       "f": 0.2,
+       "aka": [
+        "adeps"
+       ],
+       "note": "Plin. 16.38.182: next the fat, called alburnum, the softest and worst of the wood"
+      },
+      {
+       "n": "caro",
+       "f": 0.3,
+       "note": "Plin. 16.38.182: under it the flesh"
+      },
+      {
+       "n": "os",
+       "f": 0.3,
+       "structural": true,
+       "note": "Plin. 16.38.182: under the flesh the bones, the best of the timber"
+      },
+      {
+       "n": "medulla",
+       "f": 0.04,
+       "structural": true,
+       "note": "Plin. 16.38.181-183: the pith"
+      },
+      {
+       "n": "vena",
+       "f": 0.04
+      },
+      {
+       "n": "sanguis",
+       "f": 0.04,
+       "aka": [
+        "umor",
+        "sucus"
+       ],
+       "note": "Plin. 16.38.181: the moisture of trees should be understood as their blood"
+      }
+     ]
+    },
+    {
+     "n": "truncus",
+     "tiles": "arbor",
+     "aka": [
+      "caudex"
+     ],
+     "parts": [
+      {
+       "n": "cortex",
+       "f": 0.08,
+       "note": "Plin. 16.38.182: for skin, bark"
+      },
+      {
+       "n": "alburnum",
+       "f": 0.2,
+       "aka": [
+        "adeps"
+       ],
+       "note": "Plin. 16.38.182: next the fat, called alburnum, the softest and worst of the wood"
+      },
+      {
+       "n": "caro",
+       "f": 0.3,
+       "note": "Plin. 16.38.182: under it the flesh"
+      },
+      {
+       "n": "os",
+       "f": 0.3,
+       "structural": true,
+       "note": "Plin. 16.38.182: under the flesh the bones, the best of the timber"
+      },
+      {
+       "n": "medulla",
+       "f": 0.04,
+       "structural": true,
+       "note": "Plin. 16.38.181-183: the pith"
+      },
+      {
+       "n": "vena",
+       "f": 0.04
+      },
+      {
+       "n": "sanguis",
+       "f": 0.04,
+       "aka": [
+        "umor",
+        "sucus"
+       ],
+       "note": "Plin. 16.38.181: the moisture of trees should be understood as their blood"
+      }
+     ]
+    },
+    {
+     "n": "ramus",
+     "tiles": "ramus",
+     "parts": [
+      {
+       "n": "cortex",
+       "f": 0.08,
+       "note": "Plin. 16.38.182: for skin, bark"
+      },
+      {
+       "n": "alburnum",
+       "f": 0.2,
+       "aka": [
+        "adeps"
+       ],
+       "note": "Plin. 16.38.182: next the fat, called alburnum, the softest and worst of the wood"
+      },
+      {
+       "n": "caro",
+       "f": 0.3,
+       "note": "Plin. 16.38.182: under it the flesh"
+      },
+      {
+       "n": "os",
+       "f": 0.3,
+       "structural": true,
+       "note": "Plin. 16.38.182: under the flesh the bones, the best of the timber"
+      },
+      {
+       "n": "medulla",
+       "f": 0.04,
+       "structural": true,
+       "note": "Plin. 16.38.181-183: the pith"
+      },
+      {
+       "n": "vena",
+       "f": 0.04
+      },
+      {
+       "n": "sanguis",
+       "f": 0.04,
+       "aka": [
+        "umor",
+        "sucus"
+       ],
+       "note": "Plin. 16.38.181: the moisture of trees should be understood as their blood"
+      }
+     ]
+    },
+    {
+     "n": "frons",
+     "tiles": "frons",
+     "aka": [
+      "folium"
+     ],
+     "parts": [
+      {
+       "n": "folium"
+      }
+     ]
+    }
+   ]
+  },
+  "saxum": {
+   "lemma": "saxum",
+   "parts": [
+    {
+     "n": "lapis"
+    },
+    {
+     "n": "terra"
+    }
+   ]
+  },
+  "terra": {
+   "lemma": "terra",
+   "parts": [
+    {
+     "n": "harena"
+    },
+    {
+     "n": "saxum"
+    },
+    {
+     "n": "aqua"
+    },
+    {
+     "n": "herba"
+    }
+   ]
+  },
+  "gemma": {
+   "lemma": "gemma",
+   "parts": [
+    {
+     "n": "adamas"
+    },
+    {
+     "n": "lux"
+    }
+   ]
+  },
+  "tunica": {
+   "lemma": "tunica",
+   "parts": [
+    {
+     "n": "linum"
+    },
+    {
+     "n": "vestis"
+    }
+   ]
+  },
+  "silva": {
+   "lemma": "silva",
+   "group": "arbor",
+   "proximity": 10,
+   "parts": [
+    {
+     "n": "arbor"
+    }
+   ]
+  }
+ }
 }

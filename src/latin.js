@@ -19,6 +19,7 @@ const ENDINGS = {
   '3n': { sg: [null, 'is', 'i', null, 'e', null], pl: ['a', 'um', 'ibus', 'a', 'ibus', 'a'] },
   '3ni': { sg: [null, 'is', 'i', null, 'i', null], pl: ['ia', 'ium', 'ibus', 'ia', 'ibus', 'ia'] },
   4: { sg: ['us', 'us', 'ui', 'um', 'u', 'us'], pl: ['us', 'uum', 'ibus', 'us', 'ibus', 'us'] },
+  '4n': { sg: ['u', 'us', 'u', 'u', 'u', 'u'], pl: ['ua', 'uum', 'ibus', 'ua', 'ibus', 'ua'] },
   5: { sg: ['es', 'ei', 'ei', 'em', 'e', 'es'], pl: ['es', 'erum', 'ebus', 'es', 'ebus', 'es'] },
 };
 
@@ -33,13 +34,14 @@ function nounForms(e) {
   let table, stem, nom = e.nom || e.l;
   if (e.d === 1) { table = ENDINGS[1]; stem = e.l.replace(/a$/, ''); }
   else if (e.d === 2) {
-    if (e.g === 'n') { table = ENDINGS['2n']; stem = e.l.replace(/um$/, ''); }
+    if (e.g === 'n') { table = ENDINGS['2n']; stem = e.st || e.l.replace(/um$/, ''); }
     else if (/us$/.test(e.l)) { table = ENDINGS['2m']; stem = e.l.replace(/us$/, ''); }
     else { table = { sg: [null, ...ENDINGS['2m'].sg.slice(1, 5), null], pl: ENDINGS['2m'].pl }; stem = e.st || e.l; }
   } else if (e.d === 3) {
     stem = e.st || e.gen.replace(/is$/, '');
     table = e.g === 'n' ? ENDINGS[e.i ? '3ni' : '3n'] : ENDINGS[e.i ? '3i' : '3'];
   } else if (e.d === 4) { table = ENDINGS[4]; stem = e.l.replace(/us$/, ''); }
+  else if (e.d === '4n') { table = ENDINGS['4n']; stem = e.l.replace(/u$/, ''); }
   else if (e.d === 5) { table = ENDINGS[5]; stem = e.l.replace(/es$/, ''); }
   for (const n of ['sg', 'pl']) {
     if (e.plOnly && n === 'sg') continue;
@@ -294,7 +296,15 @@ const INVERSE = { open: 'close', close: 'open', burn: 'extinguish', extinguish: 
  * { action, patient:{lemma,num,poss,mods,self}, agent, goal, source, adverbs:[], neg, notes:[], words:[], fuzzy }
  */
 export function parseSpell(lex, text, knownNames = []) {
-  const tokens = text.replace(/[.,;:!?"'()]/g, ' ').split(/\s+/).filter(Boolean);
+  // commas matter: they set off the one you address ("lapis, frange ianuam")
+  const raw = text.match(/[^\s,.;:!?"'()]+|,/g) || [];
+  const tokens = [], vocMarked = new Set();
+  raw.forEach((t, k) => {
+    if (t === ',') return;
+    const i = tokens.length;
+    if (raw[k + 1] === ',' || raw[k - 1] === ',' || norm(raw[k - 1] || '') === 'o') vocMarked.add(i);
+    tokens.push(t);
+  });
   const notes = [];
   const words = tokens.map(t => {
     const nt = norm(t);
@@ -363,7 +373,7 @@ export function parseSpell(lex, text, knownNames = []) {
         const ok = (x) => x.case === n.prep.governs || x.case === 'any' || x.pos === 'dem' || (x.case === 'abl' && ['in', 'sub', 'super'].includes(n.prep.lemma));
         const a = nxt.nounA.find(ok);
         if (!a) errors.push({ i: nxt.i, word: nxt.w.word, kind: 'form', msg: `"${words[n.i].word}" takes the ${n.prep.governs === 'acc' ? 'accusative' : 'ablative'}, but "${nxt.w.word}" is not ${n.prep.governs === 'acc' ? 'accusative' : 'ablative'}${hint(lex, nxt.nounA[0], { case: n.prep.governs })}.` });
-        nps.push({ role: n.prep.role, a: a || nxt.nounA[0], i: nxt.i, w: nxt.w });
+        nps.push({ role: n.prep.role, prep: n.prep.lemma, a: a || nxt.nounA[0], i: nxt.i, w: nxt.w });
         role.add(nxt.i);
         k++;
       } else errors.push({ i: n.i, word: words[n.i].word, kind: 'form', msg: `"${words[n.i].word}" needs a noun after it.` });
@@ -384,56 +394,81 @@ export function parseSpell(lex, text, knownNames = []) {
   // choose case readings
   const free = nps.filter(n => !n.role && n.cands);
   const adjs = nps.filter(n => n.adjOnly);
-  const componentWords = new Set(['cardo', 'claustrum', 'cor', 'cerebrum', 'os', 'sanguis', 'caro', 'cutis', 'nervus', 'pulmo', 'iecur', 'caput', 'pectus', 'venter', 'bracchium', 'crus', 'vestis', 'tunica']);
-  // genitive possessors: noun with gen reading next to a component noun
-  for (const n of free) {
-    const g = n.cands.find(a => a.case === 'gen' || (a.pos === 'pron' && a.case === 'gen') || (a.pos === 'name') || (a.pos === 'dem' && /ius$/.test(a.form)));
-    if (!g) continue;
-    const head = free.find(m => m !== n && m.cands.some(a => componentWords.has(a.lemma)));
-    if (head && !head.poss) { head.poss = g; n.isGen = true; }
-  }
+  const componentWords = new Set(['cardo', 'claustrum', 'lignum', 'ferrum', 'cor', 'cerebrum', 'os', 'sanguis', 'caro', 'cutis', 'nervus', 'pulmo', 'iecur', 'caput', 'pectus', 'venter', 'bracchium', 'crus', 'vestis', 'tunica', 'linum', 'lapis', 'folium', 'frons']);
+  // genitive possessors: a genitive belongs to the noun just before it ("membrana cerebri hostis"),
+  // or failing that to a part-noun elsewhere ("hostis cor")
+  const isPart = (m) => m.cands.some(a => /^part:/.test(lex.entries.get(a.lemma)?.ref || ''));
+  const ordered = [...free].sort((x, y) => x.i - y.i);
+  ordered.forEach((n, k) => {
+    const g = n.cands.find(a => a.case === 'gen' || a.pos === 'name' || (a.pos === 'dem' && /ius$/.test(a.form)));
+    if (!g || (n.cands.some(a => a.case === 'acc' || a.case === 'abl') && !n.cands.some(a => a.case === 'gen'))) return;
+    const prev = ordered[k - 1];
+    let head = prev && prev.i === n.i - 1 && !prev.possN ? prev : null;
+    if (!head) head = ordered.find(m => m !== n && !m.isGen && !m.possN && isPart(m));
+    if (!head || (n.cands.some(a => a.case === 'nom') && !isPart(head) && head.i > n.i)) return;
+    head.possN = n; n.isGen = true; n.gA = g;
+  });
   const cores = free.filter(n => !n.isGen);
   const pick = (n, cases) => n.cands.find(a => cases.includes(a.case) || a.case === 'any');
-  let subj = null, obj = null;
+  // roles are set on the noun-group objects themselves, so adjectives attached to them travel along
+  let subj = null, obj = null, means = null;
+  const take = (n, a) => { n.a = a; return n; };
   for (const n of cores) {
-    const acc = pick(n, ['acc']), nom = pick(n, ['nom', 'voc']);
-    if (isImpAct && !intrans && acc && !obj) { obj = { ...n, a: acc }; continue; }
-    if (nom && !subj && !(acc && subj === null && cores.length > 1 && !nom)) { subj = { ...n, a: nom }; continue; }
-    if (acc && !obj) { obj = { ...n, a: acc }; continue; }
-    if (!subj) subj = { ...n, a: n.cands[0] };
+    const acc = pick(n, ['acc']), nom = pick(n, ['nom', 'voc']), abl = n.cands.find(a => a.case === 'abl');
+    const marked = vocMarked.has(n.i);
+    if (isImpAct && !intrans && acc && !obj && !marked) { obj = take(n, acc); continue; }
+    // in a command, a bare noun that could be ablative is the means ("frange ianuam lapide"),
+    // unless commas mark it as the one addressed ("lapis, frange ianuam")
+    if (isImpAct && nom && abl && !marked && !means) { means = take(n, abl); continue; }
+    if (nom && !subj) { subj = take(n, nom); continue; }
+    if (acc && !obj) { obj = take(n, acc); continue; }
+    if (abl && !means) { means = take(n, abl); continue; }
+    if (!subj) subj = take(n, n.cands[0]);
   }
   // a nominative subject that is really an accusative object of an active transitive verb
-  if (vA && !passive && !intrans && subj && !obj && cores.length === 1) {
+  if (vA && !passive && !intrans && subj && !obj && cores.length === 1 && !vocMarked.has(subj.i)) {
     const acc = pick(subj, ['acc']);
-    if (acc && (isImpAct || vA.person !== 3)) { obj = { ...subj, a: acc }; subj = null; }
+    if (acc && (isImpAct || vA.person !== 3)) { obj = take(subj, acc); subj = null; }
   }
 
-  const np = (n) => n && ({
-    lemma: n.a.lemma, num: n.a.num, pos: n.a.pos, self: n.a.lemma === 'ego', you: n.a.lemma === 'tu', name: n.a.pos === 'name' ? n.a.lemma : null,
-    poss: n.poss ? { lemma: n.poss.lemma, self: n.poss.lemma === 'ego', name: n.poss.pos === 'name' ? n.poss.lemma : null, pos: n.poss.pos } : null,
-    mods: [],
-  });
-  const goalNP = nps.find(n => n.role === 'goal');
-  const srcNP = nps.find(n => n.role === 'source');
-  if (goalNP) intent.goal = { lemma: goalNP.a.lemma, self: goalNP.a.lemma === 'ego', name: goalNP.a.pos === 'name' ? goalNP.a.lemma : null, pos: goalNP.a.pos };
-  if (srcNP) intent.source = { lemma: srcNP.a.lemma, self: srcNP.a.lemma === 'ego' };
-
-  // adjectives: modifiers (totus, meus) or predicate states (clausa, mortuus)
+  // adjectives: modifiers (totus, meus), descriptions that pick out a thing (ianuam clausam),
+  // or the predicate of a copula (ianua clausa est)
   let predicate = null;
+  const copular = (!vA && copula) || (vA && (vA.lemma === 'fio' || vA.lemma === 'creo'));
+  const hosts = () => [subj, obj, means, ...cores, ...free.filter(n => n.isGen)].filter((x, k, arr) => x && arr.indexOf(x) === k);
+  const hostFor = (n) => hosts().find(c => c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
   for (const n of adjs) {
     const e = lex.entries.get(n.adjOnly[0].lemma);
     if (e?.mod) {
-      // an attribute such as "totus" or "meus" must agree with a noun in case, number and gender
-      const host = [subj, obj, ...cores].filter(Boolean).find(c => c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
+      const host = hostFor(n);
       if (host) { (host.mods ||= []).push(e.mod); role.add(n.i); }
       else errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
       continue;
     }
-    if (!predicate) predicate = { a: n.adjOnly[0], all: n.adjOnly, e, prefix: n.adjOnly[0].prefix, i: n.i, w: n.w };
+    if (copular && !predicate) { predicate = { a: n.adjOnly[0], all: n.adjOnly, e, prefix: n.adjOnly[0].prefix, i: n.i, w: n.w }; continue; }
+    // an attribute: the door that is shut, the man who is burning
+    const state = e?.state || lex.entries.get(n.adjOnly[0].verb)?.act;
+    const host = hostFor(n);
+    if (host && state) { (host.desc ||= []).push(state); role.add(n.i); }
+    else if (!copular) errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
   }
   if (subj) role.add(subj.i);
   if (obj) role.add(obj.i);
+  if (means) role.add(means.i);
   free.filter(n => n.isGen).forEach(n => role.add(n.i));
+
+  const possOf = (m) => m ? { lemma: m.gA.lemma, num: m.gA.num, self: m.gA.lemma === 'ego', name: m.gA.pos === 'name' ? m.gA.lemma : null, pos: m.gA.pos, mods: [...(m.mods || [])], desc: [...(m.desc || [])], poss: possOf(m.possN) } : null;
+  const np = (n) => n && ({
+    lemma: n.a.lemma, num: n.a.num, pos: n.a.pos, self: n.a.lemma === 'ego', you: n.a.lemma === 'tu', name: n.a.pos === 'name' ? n.a.lemma : null,
+    poss: possOf(n.possN),
+    mods: [...(n.mods || [])], desc: [...(n.desc || [])],
+  });
+  const goalNP = nps.find(n => n.role === 'goal');
+  const srcNP = nps.find(n => n.role === 'source');
+  const ppNP = (x) => ({ lemma: x.a.lemma, self: x.a.lemma === 'ego', name: x.a.pos === 'name' ? x.a.lemma : null, pos: x.a.pos, num: x.a.num, mods: [], desc: [] });
+  if (goalNP) intent.goal = ppNP(goalNP);
+  if (srcNP) intent.source = ppNP(srcNP);
+  intent.means = np(means);
 
   // decide action
   let action = null, patient = null, agent = null;
@@ -459,6 +494,8 @@ export function parseSpell(lex, text, knownNames = []) {
       action = predicate ? (predicate.e?.state || actOf(predicate.a.verb)) : 'create';
     } else if (passive || intrans || (vEntry?.dep && !obj)) {
       patient = np(subj || obj);
+      // "ianua a lapide aperiatur": with a passive verb, a/ab + ablative names the doer
+      if (passive && srcNP && ['a', 'ab'].includes(srcNP.prep)) { agent = ppNP(srcNP); intent.source = null; }
     } else {
       patient = np(obj || (isImpAct ? null : null));
       agent = np(subj);
@@ -509,6 +546,9 @@ export function parseSpell(lex, text, knownNames = []) {
   }
   if (vA && (passive || intrans || vA.lemma === 'fio') && obj && !subj && !obj.cands.some(a => a.pos === 'dem' || a.case === 'any' || a.case === 'nom')) {
     formErr(obj.i, `With "${words[vIdx].word}" the thing acted on is the subject, so "${obj.w.word}" must be nominative${hint(lex, obj.a, { case: 'nom' })}.`);
+  }
+  if (vA && isImpAct && !intrans && !obj && !subj && means && vA.lemma !== 'fio' && !['throw', 'strike'].includes(lex.entries.get(vA.lemma)?.act)) {
+    formErr(means.i, `"${words[vIdx].word}" has nothing to act on: "${means.w.word}" reads as the means ("by the ${means.a.lemma}")${hint(lex, means.a, { case: 'acc' }) ? '; for the object' + hint(lex, means.a, { case: 'acc' }).replace(' (', ' ').replace(')', '') : ''}.`);
   }
   if (vA && vA.lemma !== 'sum' && vA.lemma !== 'fio' && !passive && !intrans && !obj && subj && isImpAct && subj.cands.every(a => a.case !== 'acc' && a.pos !== 'dem' && a.case !== 'any')) {
     formErr(subj.i, `A command acts on an accusative object, but "${subj.w.word}" is not accusative${hint(lex, subj.cands[0], { case: 'acc' })}.`);

@@ -27,6 +27,12 @@ export function makeTileAtlas(materials) {
         if (name === 'frons') { if (r() < 0.18) k = 0; else k = 0.75 + r() * 0.45; }
         if (name === 'aqua') { k = 0.85 + 0.1 * Math.sin((x + y * 2 + v * 4) / 3); }
         if (name === 'harena') k = 0.92 + r() * 0.14;
+        if (name === 'radix') { // roots threading through soil
+          const onRoot = Math.abs(((x + y * (v % 2 ? 1 : -1) + v * 3) % 8) - 4) < 1.5 || Math.abs(y - 8 - Math.sin(x / 3 + v) * 3) < 1.2;
+          if (!onRoot) { g.fillStyle = rgb(hex(materials.terra.color), 0.9 + r() * 0.2); g.fillRect(ox + x, oy + y, 1, 1); continue; }
+          k = 0.85 + r() * 0.25;
+        }
+        if (name === 'ramus') { const yy = 8 + Math.round(Math.sin(x / 4 + v) * 2); if (Math.abs(y - yy) > 2) k = 0; else k = y === yy - 2 ? 1.15 : 0.95; }
         if (name === 'terra' && r() < 0.06) k = 0.7;
         if (k === 0) continue;
         let c = base;
@@ -49,67 +55,126 @@ export function makeTileAtlas(materials) {
 }
 
 // ---------------- figures ----------------
+// A person is drawn as jointed segments, one per body region in compositions.src.json.
+// The living pose and the fallen body use the same parts: nothing is ever swapped for a "dead" sprite.
 const SKIN = ['#e8b58a', '#c68a5e', '#8d5a3b', '#f1c9a5'];
-export function drawPerson(g, p, t) {
-  const x = Math.round(p.x), y = Math.round(p.y), f = p.face || 1;
-  const px = (dx, dy, w, h, c) => { g.fillStyle = c; g.fillRect(f > 0 ? x + dx : x + p.w - dx - w, y + dy, w, h); };
-  const skin = SKIN[p.skin || 0], tunic = p.color || '#a33', dark = shade(tunic, 0.7);
-  const st = p.status || {};
-  if (p.body?.dead) {
-    // lying down
-    g.fillStyle = tunic; g.fillRect(x - 14, y + p.h - 8, 26, 6);
-    g.fillStyle = skin; g.fillRect(x + 12, y + p.h - 9, 7, 7);
-    g.fillStyle = '#6b1010'; g.fillRect(x - 10, y + p.h - 2, 30, 2);
-    return;
-  }
-  const walking = Math.abs(p.vx) > 10 && p.onGround;
-  const ph = walking ? Math.sin(t * 14) : 0;
-  const lift = !p.onGround ? 2 : 0;
-  // legs
-  const legC = st.legs < 2 ? '#a0522d' : skin;
-  px(3, 30, 3, 12 - (ph > 0 ? 2 : 0) - lift, legC);
-  px(7, 30, 3, 12 - (ph < 0 ? 2 : 0), legC);
-  px(2, 41 - (ph > 0 ? 2 : 0) - lift, 5, 3, '#5a3a1a'); // sandals
-  px(6, 41 - (ph < 0 ? 2 : 0), 5, 3, '#5a3a1a');
-  // tunic
-  const tun = p.body && p.body.root.children.find(c => c.n === 'tunica');
-  if (!tun || !tun.broken) {
-    px(1, 13, 11, 18, tunic); px(1, 29, 11, 2, dark); px(1, 21, 11, 2, '#6b4a1a');
-  } else { px(2, 13, 9, 17, skin); px(2, 24, 9, 6, '#ddd'); }
-  // arms
+export const SEG = { caput: 12, torso: 17, arm: 11, leg: 14 };
+// region path (in the body tree) drawn by each segment
+export const SEG_REGION = { caput: 'homo/caput', torso: 'homo/pectus', arm1: 'homo/bracchium', arm2: 'homo/bracchium2', leg1: 'homo/crus', leg2: 'homo/crus2' };
+export const SEG_KIND = { caput: 'caput', torso: 'torso', arm1: 'arm', arm2: 'arm', leg1: 'leg', leg2: 'leg' };
+// which point pair each segment spans, in the 7-point rig
+export const RIG_POINTS = ['top', 'neck', 'pelvis', 'hand1', 'hand2', 'foot1', 'foot2'];
+export const RIG_SEGS = { caput: ['top', 'neck'], torso: ['neck', 'pelvis'], arm1: ['neck', 'hand1'], arm2: ['neck', 'hand2'], leg1: ['pelvis', 'foot1'], leg2: ['pelvis', 'foot2'] };
+
+/** World-space joint positions of a living person this frame. */
+export function poseOf(p, t) {
+  const f = p.face || 1, X = (x) => p.x + (f > 0 ? x : p.w - x), Y = (y) => p.y + y;
+  const walking = Math.abs(p.vx) > 10 && p.onGround, sw = walking ? Math.sin(t * 14) : 0;
+  const air = !p.onGround;
+  const at = (ox, oy, len, ang) => ({ x: X(ox + Math.sin(ang) * len), y: Y(oy + Math.cos(ang) * len) });
+  const lA = air ? 0.35 : 0.4 * sw, lB = air ? -0.2 : -0.4 * sw;
   const casting = p.castT > 0;
-  if (casting) { px(10, 6, 3, 9, skin); px(10, 4, 3, 3, '#ffe9a8'); }
-  else px(10, 14, 3, 11 + (walking ? Math.round(ph) : 0), st.arms < 2 ? '#a0522d' : skin);
-  px(-1, 14, 3, 11 - (walking ? Math.round(ph) : 0), skin);
-  // head
-  px(2, 2, 9, 10, skin);
-  px(2, 0, 9, 4, p.hair || '#2a1a10'); px(1, 1, 2, 7, p.hair || '#2a1a10');
-  px(8, 5, 2, 2, '#1a1a1a');                    // eye
-  if (p.body && p.body.root.children.find(c => c.n === 'caput')?.children.some(c => c.broken)) px(4, 3, 3, 2, '#9b1b1b');
+  return {
+    top: { x: X(6), y: Y(1) }, neck: { x: X(6), y: Y(13) }, pelvis: { x: X(6), y: Y(30) },
+    hand1: casting ? at(6, 14, SEG.arm, 2.5) : at(6, 14, SEG.arm, 0.1 - 0.35 * sw),   // front arm
+    hand2: at(6, 14, SEG.arm, -0.1 + 0.35 * sw),
+    foot1: at(6, 30, SEG.leg, lA), foot2: at(6, 30, SEG.leg, lB),
+  };
+}
+
+/** What a body looks like, read from its parts. */
+export function lookOf(p) {
+  const b = p.body, R = (path) => b?.root.children.find(c => c.path === path);
+  const any = (path, f) => { const r = R(path); let hit = false; if (r) (function w(x) { if (f(x)) hit = true; x.children.forEach(w); })(r); return hit; };
+  const tun = R('homo/tunica');
+  const det = Object.fromEntries(Object.entries(SEG_REGION).map(([k, path]) => [k, !!R(path)?.detached]));
+  det.caput = det.caput || !!R('homo/collum')?.detached;
+  return {
+    skin: SKIN[p.skin || 0], hair: p.hair || '#2a1a10', color: p.color || '#a33',
+    tunic: !!tun && !tun.broken, burning: !!tun && tun.burning > 0,
+    bald: any('homo/caput', x => x.n === 'capillus' && x.broken), hairBurning: any('homo/caput', x => x.n === 'capillus' && x.burning > 0),
+    eyes: any('homo/caput', x => x.n === 'oculus' && x.broken) ? 'hurt' : 'ok',
+    wound: { caput: any('homo/caput', x => x.broken && !x.side && x.n !== 'capillus') || any('homo/collum', x => x.broken), pectus: any('homo/pectus', x => x.broken && (x.n === 'cutis' || x.n === 'caro')), venter: any('homo/venter', x => x.broken) },
+    bone: { arm1: any('homo/bracchium', x => x.vital === 'arm' && x.broken), arm2: any('homo/bracchium2', x => x.vital === 'arm' && x.broken), leg1: any('homo/crus', x => x.vital === 'leg' && x.broken), leg2: any('homo/crus2', x => x.vital === 'leg' && x.broken) },
+    detached: det, dead: !!b?.dead, laughing: !!b?.laughing, face: p.face || 1, casting: p.castT > 0,
+  };
+}
+
+/** Draw one segment from a to b; the part is drawn in a frame where +y runs along the segment. */
+export function drawSeg(g, a, b, kind, look, key, extra = {}) {
+  const ang = Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2;
+  g.save(); g.translate(a.x, a.y); g.rotate(ang);
+  if ((look?.face || 1) < 0) g.scale(-1, 1);
+  const px = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const L = look || {};
+  switch (kind) {
+    case 'caput':
+      px(-4.5, 2, 9, 10, L.skin);
+      if (!L.bald) { px(-4.5, 0, 9, 4, L.hair); px(-5.5, 1, 2, 7, L.hair); } else px(-4.5, 1, 9, 2, L.skin);
+      if (L.eyes === 'hurt') px(1.5, 5, 2, 2, '#9b1b1b');
+      else if (L.dead) px(1.5, 6, 2, 1, '#1a1a1a'); else px(1.5, 5, 2, 2, '#1a1a1a');
+      if (L.laughing) px(0.5, 9, 4, 1, '#3a1010');
+      if (L.wound?.caput) px(-2.5, 3, 3, 2, '#9b1b1b');
+      break;
+    case 'torso':
+      if (L.tunic) { px(-5.5, 0, 11, 18, L.color); px(-5.5, 16, 11, 2, shade(L.color, 0.7)); px(-5.5, 8, 11, 2, '#6b4a1a'); }
+      else { px(-4.5, 0, 9, 17, L.skin); px(-4.5, 11, 9, 6, '#ddd'); }
+      if (L.wound?.pectus) px(-2, 3, 4, 3, '#8a1010');
+      if (L.wound?.venter) px(-1, 11, 3, 2, '#8a1010');
+      break;
+    case 'arm':
+      px(-1.5, 0, 3, 11, L.skin);
+      if (L.tunic) px(-1.5, 0, 3, 3, L.color);
+      if (L.bone?.[key]) px(-1.5, 5, 3, 2, '#a0522d');
+      if (L.casting && key === 'arm1') px(-1.5, 9, 3, 3, '#ffe9a8');
+      break;
+    case 'leg':
+      px(-1.5, 0, 3, 11, L.bone?.[key] ? '#b0623d' : L.skin);
+      px(-2, 11, 4, 3, '#5a3a1a'); px(2, 12, 1, 2, '#4a2a10');
+      break;
+    case 'doorSlice': { // one third of the door's planks
+      g.translate(-8, -16 * extra.k); g.beginPath(); g.rect(2, 16 * extra.k, 12, 16); g.clip();
+      drawDoorBody(g, { hinges: 0, locked: false });
+      break;
+    }
+    case 'hinge': px(-2.5, 0, 5, 4, '#3a3a40'); px(-2.5, 0, 5, 1, '#55555c'); break;
+    case 'bolt': px(-1.5, 0, 3, 8, '#777'); px(-1.5, 0, 1, 8, '#999'); break;
+    case 'stone': px(-3, 0, 6, 6, '#5c5c62'); px(-3, 0, 3, 2, '#8a8a92'); break;
+    case 'tileFrag': g.drawImage(extra.atlas.atlas || extra.atlas, extra.v * TILE + extra.qx * 8, extra.m * TILE + extra.qy * 8, 8, 8, -4, 0, 8, 8); break;
+  }
+  g.restore();
+}
+
+export function drawPerson(g, p, t) {
+  if (p.body?.dead) return;              // the fallen body is a separate heap of the same parts
+  const P = poseOf(p, t), L = lookOf(p);
+  const order = ['arm2', 'leg2', 'leg1', 'torso', 'caput', 'arm1'];
+  for (const k of order) {
+    if (L.detached[k]) continue;
+    const [a, b] = RIG_SEGS[k];
+    drawSeg(g, P[a], P[b], SEG_KIND[k], L, k);
+  }
 }
 export function shade(h, k) { return rgb(hex(h), k); }
 
-export function drawDoor(g, d, t) {
+/** The door, drawn from its parts: planks (lignum), iron hinges (cardines), the bolt (claustrum). */
+export function drawDoorBody(g, d) {
   const plank = '#8a5a2b', dark = '#5e3a18', iron = '#3a3a40';
-  if (d.broken) return;
+  g.fillStyle = plank; g.fillRect(2, 0, 12, 48);
+  g.fillStyle = dark; g.fillRect(7, 0, 1, 48); g.fillRect(2, 10, 12, 2); g.fillRect(2, 36, 12, 2);
+  g.fillStyle = iron;
+  for (let i = 0; i < (d.hinges || 0); i++) g.fillRect(11, 4 + i * 34, 5, 4);
+  g.fillRect(2, 24, 4, 2);
+  if (d.locked) { g.fillStyle = '#777'; g.fillRect(-3, 21, 8, 3); }
+}
+export function drawDoor(g, d, t) {
+  if (d.broken) return;                  // its planks, hinges and bolt now lie about as wreckage
   if (d.attached) {
     const x = d.x * TILE, y = d.y * TILE;
-    if (d.open) {
-      g.fillStyle = dark; g.fillRect(x + 12, y, 4, TILE * 3);
-      g.fillStyle = plank; g.fillRect(x + 13, y, 2, TILE * 3);
-      return;
-    }
-    g.fillStyle = plank; g.fillRect(x + 2, y, 12, TILE * 3);
-    g.fillStyle = dark; g.fillRect(x + 7, y, 1, TILE * 3); g.fillRect(x + 2, y + 10, 12, 2); g.fillRect(x + 2, y + 36, 12, 2);
-    g.fillStyle = iron;
-    for (let i = 0; i < d.hinges; i++) g.fillRect(x + 11, y + 4 + i * 34, 5, 4);
-    g.fillRect(x + 2, y + 24, 4, 2);                     // handle
-    if (d.locked) { g.fillStyle = '#777'; g.fillRect(x - 3, y + 21, 8, 3); }
+    if (d.open) { g.fillStyle = '#5e3a18'; g.fillRect(x + 12, y, 4, TILE * 3); g.fillStyle = '#8a5a2b'; g.fillRect(x + 13, y, 2, TILE * 3); return; }
+    g.save(); g.translate(x, y); drawDoorBody(g, d); g.restore();
   } else {
-    g.save(); g.translate(d.px + 8, d.py + 24); g.rotate(d.rot || 0);
-    g.fillStyle = plank; g.fillRect(-6, -24, 12, 48);
-    g.fillStyle = dark; g.fillRect(-1, -24, 1, 48); g.fillRect(-6, -14, 12, 2); g.fillRect(-6, 12, 12, 2);
-    g.restore();
+    g.save(); g.translate(d.px + 8, d.py + 24); g.rotate(d.rot || 0); g.translate(-8, -24); drawDoorBody(g, d); g.restore();
   }
 }
 
@@ -123,7 +188,6 @@ export function drawFire(g, x, y, t, s = 1) {
     g.fillStyle = '#fff3a0'; g.fillRect(fx + 1, y + TILE - h * 0.5, 1, h * 0.4);
   }
 }
-
 export function drawStone(g, x, y) {
   g.fillStyle = '#5c5c62'; g.fillRect(x - 3, y - 3, 6, 6);
   g.fillStyle = '#8a8a92'; g.fillRect(x - 3, y - 3, 3, 2);

@@ -2,7 +2,8 @@ import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
 import { Lexicon, parseSpell, norm } from './latin.js';
 import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
 import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk } from './body.js';
-import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone } from './sprites.js';
+import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION } from './sprites.js';
+import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
@@ -24,7 +25,9 @@ const ov = $('overlay'), og = ov.getContext('2d');
 let ZOOM = 2, VW = 0, VH = 0;
 let world, atlas, me, myId = 'me', room = { lenient: false, code: null };
 const persons = new Map();      // id -> person (me, remote players, dummy)
-const projs = [], blocks = [], items = [], lights = [], particles = [], bubbles = [], bolts = [];
+const projs = [], blocks = [], lights = [], particles = [], bubbles = [], bolts = [];
+const carriers = [], timeline = [];   // things being carried by a spell, and what they do when they arrive
+let wreck = null;                     // everything broken: loose parts of what was there (debris.js)
 let flash = 0;
 const keys = new Set();
 const mouse = { x: 0, y: 0, l: false, r: false, wx: 0, wy: 0 };
@@ -35,7 +38,7 @@ const uid = () => `${myId}:${++uidN}`;
 
 const net = new Net({
   onMessage: (m, from) => onNet(m, from),
-  onPeerJoin: (peer) => { if (net.isHost) net.sendTo(peer, { t: 'welcome', seed: world.seed, edits: [...world.edits], doors: world.doors, lenient: room.lenient, persons: [...persons.values()].map(snap) }); },
+  onPeerJoin: (peer) => { if (net.isHost) net.sendTo(peer, { t: 'welcome', seed: world.seed, edits: [...world.edits], doors: world.doors, deadTrees: world.trees.filter(t => t.dead).map(t => t.id), lenient: room.lenient, persons: [...persons.values()].map(snap) }); },
   onPeerLeave: (peer) => { if (net.isHost) { persons.delete(peer); net.send({ t: 'leave', id: peer }); } else if (peer === 'host') logNote('The host has left. You are alone.'); },
   onStatus: (s) => { $('lobby-status').textContent = s; $('room').textContent = s; },
 });
@@ -49,6 +52,7 @@ function newPerson(id, name, color, x, y, extra = {}) {
 function start(seed, mode) {
   world = new World(seed, comp.materials);
   atlas = makeTileAtlas(comp.materials);
+  wreck = new Wreckage(atlas);
   const name = ($('name').value.trim() || 'Peregrinus').replace(/\s+/g, '');
   const sp = world.spawns[mode === 'guest' ? 1 : 0];
   me = newPerson(myId, name, $('color').value, sp.x, sp.y);
@@ -85,7 +89,11 @@ function absorb(s) {
   if (!p) { p = newPerson(s.id, s.name, s.color, s.x, s.y, { remote: true, isDummy: s.isDummy }); persons.set(s.id, p); logNote(`${s.name} has entered the world.`); }
   Object.assign(p, { name: s.name, color: s.color, tx: s.x, ty: s.y, vx: s.vx, vy: s.vy, face: s.face, vis: s.vis, ward: s.ward, castT: s.castT, kills: s.kills, deaths: s.deaths, onGround: s.onGround });
   if (p.x === undefined || Math.hypot(p.x - s.x, p.y - s.y) > 120) { p.x = s.x; p.y = s.y; }
-  deserialize(p.body, s.body);
+  const pose = poseOf(p, time), look = lookOf(p);
+  const { newlyDetached, died } = deserialize(p.body, s.body);
+  // what the owner says broke off, we see fall off
+  newlyDetached.forEach(n => limbFalls(p, n, pose, look));
+  if (died) corpseFalls(p, pose);
 }
 function onNet(m, from) {
   if (net.isHost && from !== 'host') net.relay(m, from);
@@ -95,6 +103,7 @@ function onNet(m, from) {
       start(m.seed, 'guest');
       for (const [i, mat] of m.edits) { world.t[i] = mat; world.updateSky(i % W); }
       m.doors.forEach(d => { const o = world.doors.find(x => x.id === d.id); if (o) Object.assign(o, d); });
+      (m.deadTrees || []).forEach(id => { const t = world.trees.find(x => x.id === id); if (t) t.dead = true; });
       m.persons.forEach(absorb);
       net.send({ t: 'state', p: snap(me) });
       break;
@@ -102,7 +111,7 @@ function onNet(m, from) {
     case 'fx': applyFx(m.list, m.from); break;
     case 'say': bubble(m.id, m.text); if (m.report) addEntry(m.report, false); break;
     case 'leave': persons.delete(m.id); break;
-    case 'pick': { const i = items.findIndex(x => x.id === m.id); if (i >= 0) items.splice(i, 1); break; }
+    case 'pick': wreck.removeGroup(m.id); break;
     case 'projhit': { const i = projs.findIndex(x => x.id === m.id); if (i >= 0) projs.splice(i, 1); break; }
     case 'death': {
       const killer = persons.get(m.by); if (killer) killer.kills = (killer.kills || 0) + (m.by !== m.id ? 1 : 0);
@@ -134,9 +143,10 @@ function applyFx(list, from) {
       case 'door': {
         const d = world.doors.find(x => x.id === f.id); if (!d) break;
         if (f.set.attached === false && d.attached) { d.px = d.x * TILE; d.py = d.y * TILE; }
+        const wasBroken = d.broken;
         Object.assign(d, f.set);
         if (f.set.vy !== undefined) d.vy = f.set.vy * VSCALE;
-        if (f.set.broken) splinters(d);
+        if (f.set.broken && !wasBroken) { wreck.fromDoor(d, !!f.set.burnt); delete d.burnt; }
         break;
       }
       case 'block': {
@@ -144,7 +154,23 @@ function applyFx(list, from) {
         blocks.push({ x: f.x * TILE, y: f.y * TILE, vx: f.vx, vy: f.vy * VSCALE, m: f.m });
         break;
       }
-      case 'item': items.push({ id: f.id || `${from}:${Math.random()}`, x: f.x, y: f.y, vy: -80, m: f.m, n: f.n || 1 }); break;
+      case 'shatter': {
+        // a tile breaks into four quarters of itself; they can be picked up as what it drops
+        const m = M[f.m]; if (m === undefined) break;
+        world.set(f.x, f.y, M.air);
+        wreck.fromTile(f.x, f.y, m, f.m, (f.x * 7 + f.y * 13) % atlas.VARIANTS, f.id || `sh:${f.x},${f.y}`, { m: f.drops || f.m, n: 1 }, (comp.materials[f.m]?.density || 1000) * TILE_M ** 3);
+        if (f.kick) wreck.kick(f.id || `sh:${f.x},${f.y}`, f.kick.x, f.kick.y, 80);
+        break;
+      }
+      case 'stone': wreck.stone(f.id, f.x, f.y, f.vx || 0, f.vy || 0); break;
+      case 'debris': {
+        if (f.remove) { wreck.removeGroup(f.group); break; }
+        if (f.burn) { const ps = wreck.list.filter(q => q.group === f.group); ps.forEach(q => { const c = wreck.center(q); for (let k = 0; k < 8; k++) particles.push({ x: c.x, y: c.y, vx: (Math.random() - .5) * 40, vy: -40 - Math.random() * 60, life: .8, c: '#ff8a20' }); }); wreck.removeGroup(f.group); break; }
+        wreck.kick(f.group, f.vx || 0, (f.vy || 0) * VSCALE);
+        break;
+      }
+      case 'tree': treeFx(f); break;
+      case 'carry': carryFx(f, from); break;
       case 'proj': projs.push({ id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, mass: f.mass, kind: f.kind, mat: f.mat, owner: f.owner, life: 6 }); break;
       case 'light': lights.push({ x: f.x, y: f.y, P: f.P, until: time + f.dur, attach: f.attach }); break;
       case 'unlight': { let bi = -1, bd = 1e9; lights.forEach((l, i) => { const d = Math.hypot(l.x - f.x, l.y - f.y); if (d < bd) { bd = d; bi = i; } }); if (bi >= 0) lights.splice(bi, 1); break; }
@@ -169,12 +195,19 @@ function personFx(p, f, from) {
     case 'heal': healBody(p.body); break;
     case 'vel': p.vx = f.vx; p.vy = f.vy * VSCALE; p.onGround = false; if (f.stop) { p.vx = 0; p.vy = 0; } p.knock = 0.5; break;
     case 'stun': p.stunT = f.t; break;
+    case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
+    case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; if (p.body.blood < 2.5) { p.body.dead = true; p.body.cause = 'bled white'; } break;
+    case 'glide': p.glide = { from: { x: p.x, y: p.y }, to: { x: f.to.x - p.w / 2, y: f.to.y - p.h / 2 }, t0: time, dur: f.dur }; p.vx = 0; p.vy = 0; break;
   }
+  if (f.op === 'detach' && !was) { const pose = poseOf(p, time), look = lookOf(p); f.paths.forEach(path => { const n = byPath(p.body, path); if (n) limbFalls(p, n, pose, look); }); }
   p.lastHitBy = from;
   if (!was && p.body.dead) die(p, p.body.cause || 'slain', from);
 }
 function die(p, cause, by) {
+  const pose = poseOf(p, time);
   p.body.dead = true; p.body.cause = cause; p.deadT = 6; p.deaths++;
+  corpseFalls(p, pose);
+  if (p.body.laughing) bubble(p.id, 'ha… ha ha…');
   if (by && by !== p.id) { const k = persons.get(by); if (k && !k.remote) k.kills++; }
   net.send({ t: 'death', id: p.id, name: p.name, by: by || p.id, cause });
   logNote(`☠ ${p.name} died: ${cause}.`, 'death');
@@ -185,31 +218,111 @@ function respawn(p) {
   Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: VIS_MAX, ward: p.isDummy ? 1000 : SPAWN_WARD, body: buildBody(comp.things), deadT: 0, stunT: 0, fallY: sp.y });
   if (p === me) $('death').hidden = true;
 }
-function splinters(d) { for (let i = 0; i < 24; i++) particles.push({ x: (d.attached ? d.x * TILE : d.px) + 8, y: (d.attached ? d.y * TILE : d.py) + Math.random() * 48, vx: (Math.random() - .5) * 260, vy: -Math.random() * 260, life: 1, c: '#8a5a2b', grav: 1 }); }
+// ------------------------------------------------------------------ breaking into parts
+// Nothing becomes a new sprite: a body falls as the same head, torso and limbs; a tree as its own sections.
+const REGION_SEG = Object.fromEntries(Object.entries(SEG_REGION).map(([k, v]) => [v, k]));
+function limbFalls(p, node, pose, look) {
+  const key = REGION_SEG[node.path] || (node.path === 'homo/collum' ? 'caput' : null);
+  if (!key) return;                                  // an eye or a hand is too small to draw apart
+  const id = `limb:${p.id}:${p.deaths}:${key}`;
+  if (wreck.get(id)) return;
+  const away = Math.random() < 0.5 ? -1 : 1;
+  wreck.fromPerson(id, p, pose, look, [key], { x: p.vx + away * 90, y: p.vy - 160 });
+  for (let k = 0; k < 14; k++) particles.push({ x: pose.neck.x, y: pose.neck.y, vx: (Math.random() - .5) * 120, vy: -Math.random() * 120, life: .8, c: '#8a1010', grav: 1 });
+}
+function corpseFalls(p, pose) {
+  const id = `corpse:${p.id}:${p.deaths}`;
+  if (wreck.get(id)) return;
+  const look = lookOf(p);
+  const keys = Object.keys(SEG_REGION).filter(k => !look.detached[k]);
+  if (!keys.length) return;
+  wreck.fromPerson(id, p, pose, look, keys, { x: p.vx, y: p.vy }, { corpse: true });
+}
+function treeFx(f) {
+  const t = world.trees.find(x => x.id === f.id); if (!t) return;
+  const tiles = (parts) => parts.flatMap(pt => world.treeTiles(t, pt).map(q => ({ ...q, pt })));
+  const drop = (pt) => pt === 'frons' ? 'frons' : 'lignum';
+  if (f.op === 'wither') {
+    // the leaves fall; the dead trunk stands (Plin. 16.39.192)
+    t.dead = true;
+    for (const q of tiles(['frons'])) { world.set(q.x, q.y, M.air); wreck.fromTile(q.x, q.y, M.frons, 'frons', (q.x * 7 + q.y * 13) % atlas.VARIANTS, `${t.id}:${q.x},${q.y}`, { m: 'frons', n: 1 }, 2); }
+    return;
+  }
+  const parts = f.op === 'shatter' ? ['truncus', 'ramus', 'frons'] : f.from === 'radix' ? ['radix', 'truncus', 'ramus', 'frons'] : ['truncus', 'ramus', 'frons'];
+  const list = tiles(parts);
+  const footY = Math.max(...list.filter(q => q.pt !== 'frons').map(q => q.y), t.base);
+  for (const q of list) {
+    const m = world.get(q.x, q.y), name = MAT[m], group = `${t.id}:${q.x},${q.y}`;
+    world.set(q.x, q.y, M.air);
+    wreck.fromTile(q.x, q.y, m, name, (q.x * 7 + q.y * 13) % atlas.VARIANTS, group, { m: drop(q.pt), n: 1 }, (comp.materials[name]?.density || 600) * TILE_M ** 3 * (name === 'frons' ? 0.1 : 1));
+    if (f.op === 'shatter') wreck.kick(group, (Math.random() - .5) * 160, -Math.random() * 200, 60);
+    else { const h = (footY - q.y) * TILE; wreck.kick(group, f.dir * h * 1.6, -h * 0.25, 10); }   // it topples: the higher, the faster
+  }
+  t.dead = true;
+}
+function carryFx(f, from) {
+  const src = f.src || {}, id = f.id || `carry:${time}`;
+  const then = (f.then || []).map(x => x.k === 'shatterCarried' ? { ...x, group: src.kind === 'debris' ? src.group : id } : x);
+  switch (src.kind) {
+    case 'tile': { const m = world.get(src.x, src.y); world.set(src.x, src.y, M.air); wreck.fromTile(src.x, src.y, m, MAT[m], (src.x * 7 + src.y * 13) % atlas.VARIANTS, id, { m: comp.materials[MAT[m]]?.drops || MAT[m], n: 1 }, (comp.materials[MAT[m]]?.density || 1000) * TILE_M ** 3); wreck.carryGroup(id, f.from, f.to, time, f.dur); break; }
+    case 'stone': wreck.stone(id, f.from.x, f.from.y); wreck.carryGroup(id, f.from, f.to, time, f.dur); break;
+    case 'debris': wreck.carryGroup(src.group, f.from, f.to, time, f.dur); break;
+    case 'door': { const d = world.doors.find(x => x.id === src.id); if (!d) break; if (d.attached) { d.px = d.x * TILE; d.py = d.y * TILE; } Object.assign(d, { attached: false, hinges: 0, locked: false, open: true, vx: 0, vy: 0 }); carriers.push({ door: d, from: { x: d.px, y: d.py }, to: { x: f.to.x - 7, y: f.to.y - 23 }, t0: time, dur: f.dur }); break; }
+    case 'person': { const p = persons.get(src.id); if (p && authoritative(p)) personFx(p, { op: 'glide', to: f.to, dur: f.dur }, from); break; }
+    case 'tree': {
+      const t = world.trees.find(x => x.id === src.id); if (!t) break;
+      const groups = [];
+      for (const q of src.tiles) { const m = world.get(q.x, q.y); if (m === M.air) continue; const g2 = `${t.id}:${q.x},${q.y}`; world.set(q.x, q.y, M.air); wreck.fromTile(q.x, q.y, m, MAT[m], (q.x * 7 + q.y * 13) % atlas.VARIANTS, g2, { m: MAT[m] === 'frons' ? 'frons' : 'lignum', n: 1 }, 50); groups.push(g2); }
+      t.dead = true;
+      wreck.carryGroup(groups, f.from, f.to, time, f.dur);
+      break;
+    }
+  }
+  if (then.length) timeline.push({ at: time + f.dur, list: then, from });
+}
+function runTimeline() {
+  for (let i = timeline.length - 1; i >= 0; i--) {
+    const e = timeline[i]; if (time < e.at) continue;
+    timeline.splice(i, 1);
+    for (const f of e.list) if (f.k === 'shatterCarried') wreck.kick(f.group, 0, -60, 220);
+    applyFx(e.list.filter(f => f.k !== 'shatterCarried'), e.from);
+  }
+  for (let i = carriers.length - 1; i >= 0; i--) {
+    const c = carriers[i], u = Math.min(1, (time - c.t0) / c.dur);
+    c.door.px = c.from.x + (c.to.x - c.from.x) * u; c.door.py = c.from.y + (c.to.y - c.from.y) * u - Math.sin(u * Math.PI) * 10; c.door.vx = 0; c.door.vy = 0;
+    if (u >= 1) carriers.splice(i, 1);
+  }
+}
 
 // ------------------------------------------------------------------ casting
 const names = () => [...persons.values()].map(p => p.name);
 function cast(text) {
   if (!text.trim() || !me || me.body.dead) return;
   if (me.stunT > 0) { logNote('You cannot speak: you are stunned.'); return; }
+  const st0 = bodyStatus(me.body);
+  if (st0.mute) { logNote('You have no voice: the words of power need a tongue and a windpipe (Plin. 11.37.175-176).'); bubble(myId, '…'); return; }
   const intent = parseSpell(lex, text, names());
   if (intent.errors.length) return smite(text, intent);
   if (intent.refuse) { logNote(intent.refuse); return; }
-  const ctx = { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy } };
+  const ctx = { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp };
   const plan = castSpell(ctx);
   me.castT = 0.7;
   const total = plan.total || 0;
   let outcome;
   if (total <= me.vis) {
     me.vis -= total;
-    plan.fx.forEach(f => { if ((f.k === 'proj' || f.k === 'item') && !f.id) f.id = uid(); });
+    const ids = (list) => list.forEach(f => { if (['proj', 'shatter', 'carry', 'stone'].includes(f.k) && !f.id) f.id = uid(); if (f.then) ids(f.then); });
+    ids(plan.fx);
     applyFx(plan.fx, myId); broadcastFx(plan.fx);
     outcome = plan.steps.length ? 'done' : 'nothing';
   } else {
     // the spell takes everything you have, and fails
     const delivered = me.vis * ETA / ((plan.range || 1) * (plan.fuzz || 1));
     me.vis = 0;
-    if (plan.wardOf && plan.wardOf !== me) { const fx = [{ k: 'person', id: plan.wardOf.id, op: 'ward', set: Math.max(0, plan.wardOf.ward - delivered) }]; applyFx(fx, myId); broadcastFx(fx); }
+    // what was delivered wears down the wards it met, in turn
+    let left = delivered; const fx = [];
+    for (const w of plan.wardList || []) { const take = Math.min(left, w.ward); left -= take; fx.push({ k: 'person', id: w.id, op: 'ward', set: w.ward - take }); }
+    if (fx.length) { applyFx(fx, myId); broadcastFx(fx); }
     if (room.lenient) { me.stunT = 5; outcome = 'faint'; }
     else { outcome = 'death'; die(me, `spent beyond strength on "${text}" (${fmtJ(total)} needed)`, myId); }
   }
@@ -250,10 +363,12 @@ function buildReport(text, intent, plan, outcome, who) {
   });
   const lemma = intent.patient?.lemma;
   const cite = lemma && codex.lemmas[lemma]?.passages[0];
-  const compKey = lemma && (comp.things[lemma] ? lemma : (lex.entries.get(lemma)?.ref === 'door' ? 'ianua' : ['enemy', 'person', 'dummy'].includes(lex.entries.get(lemma)?.ref) || intent.patient?.self ? 'homo' : null));
+  const ref = lemma && lex.entries.get(lemma)?.ref;
+  const sub = lemma && Object.keys(codex.compositions).find(k => k.endsWith('/' + lemma) && (plan.target?.type === 'treepart' ? k.startsWith('arbor') : !k.startsWith('arbor')));
+  const compKey = lemma && (comp.things[lemma] ? lemma : sub || (ref === 'door' ? 'ianua' : ref === 'thing:arbor' ? 'arbor' : ['enemy', 'person', 'dummy'].includes(ref) || intent.patient?.self ? 'homo' : plan.target?.type === 'part' ? 'homo' : plan.target?.type === 'treepart' ? 'arbor' : null));
   return {
     who, text, words, action: intent.action, target: plan.targetDesc, notes: plan.notes.filter(Boolean),
-    steps: plan.steps.map(s => ({ what: s.what, J: s.J, how: s.how })), base: plan.base || 0, ward: plan.ward || 0, wardName: plan.wardOf?.name || '', range: plan.range || 1, dist: plan.dist || 0, fuzz: plan.fuzz || 1, total: plan.total || 0,
+    steps: plan.steps.map(s => ({ what: s.what, J: s.J, how: s.how })), base: plan.base || 0, ward: plan.ward || 0, wardName: (plan.wardList || []).map(p => p.name).join(' and ') || plan.wardOf?.name || '', range: plan.range || 1, dist: plan.dist || 0, fuzz: plan.fuzz || 1, total: plan.total || 0,
     outcome, visLeft: me.vis, cite: cite ? { lemma, ...cite } : null, comp: compKey && codex.compositions[compKey] ? { key: compKey, ...codex.compositions[compKey] } : null,
   };
 }
@@ -369,11 +484,13 @@ function updateMe(dt) {
   if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
   p.status = bodyStatus(p.body);
   const st = p.status;
+  if (bodyClock(p, dt)) return;
+  if (glide(p)) return;
   // energy
   p.vis = Math.min(VIS_MAX, p.vis + VIS_REGEN * (st.breath ? 1 : 0.3) * dt);
   p.castT = Math.max(0, p.castT - dt); p.stunT = Math.max(0, p.stunT - dt); p.knock = Math.max(0, (p.knock || 0) - dt);
   // movement
-  const speed = 150 * (st.legs === 2 ? 1 : st.legs === 1 ? 0.55 : 0.25) * (p.vis < VIS_MAX * 0.1 ? 0.6 : 1);
+  const speed = 150 * (st.legs === 2 ? 1 : st.legs === 1 ? 0.55 : st.paralysed ? 0 : 0.25) * (p.vis < VIS_MAX * 0.1 ? 0.6 : 1) * (st.swift ? 1.25 : 1);   // Plin. 11.37.205: the spleen hinders running
   let ax = 0;
   if (p.stunT <= 0) { if (keys.has('a') || keys.has('arrowleft')) ax -= 1; if (keys.has('d') || keys.has('arrowright')) ax += 1; }
   if (p.knock > 0 && !p.onGround) { /* flying from a spell: keep momentum */ }
@@ -402,7 +519,7 @@ function updateMe(dt) {
   if (p.y > H * TILE) die(p, 'fell into the abyss');
   livingHazards(p, dt);
   // digging by hand: the same joules a spell would cost, from your own vis
-  if (mouse.l && p.stunT <= 0 && st.arms > 0) {
+  if (mouse.l && p.stunT <= 0 && st.hands > 0) {
     const tx = Math.floor(mouse.wx / TILE), ty = Math.floor(mouse.wy / TILE);
     const near = Math.hypot((tx + .5) * TILE - (p.x + 6), (ty + .5) * TILE - (p.y + 22)) < 5 * TILE;
     const mat = world.get(tx, ty);
@@ -413,9 +530,8 @@ function updateMe(dt) {
       const step = Math.min(rate * dt, need - dig.done);
       if (p.vis > step / ETA) { p.vis -= step / ETA; dig.done += step; }
       if (dig.done >= need - 0.01) {
-        const fx = [{ k: 'tile', x: tx, y: ty, m: 'air' }];
-        const drop = comp.materials[MAT[mat]].drops || MAT[mat];
-        me.inv[drop] = (me.inv[drop] || 0) + 1; buildHotbar();
+        // the tile breaks into its own pieces; walk over them to pick them up
+        const fx = [{ k: 'shatter', id: uid(), x: tx, y: ty, m: MAT[mat], drops: comp.materials[MAT[mat]].drops || MAT[mat] }];
         applyFx(fx, myId); broadcastFx(fx); dig = null;
       }
     } else dig = null;
@@ -443,8 +559,26 @@ function livingHazards(p, dt) {
   if (p.body.blood < 2.5 && !p.body.dead) die(p, 'bled to death', p.lastHitBy);
   if (p.body.dead && !p.deadT) die(p, p.body.cause || 'slain', p.lastHitBy);
 }
+/** Wounds that kill in their own time: a cut throat, a pierced knee (Plin. 11.45.250). */
+function bodyClock(p, dt) {
+  const tm = p.body.timer;
+  if (!tm || p.body.dead) return false;
+  tm.t -= dt;
+  if (Math.random() < dt * 3) bubble(p.id, '…');
+  if (tm.t <= 0) { p.body.dead = true; p.body.cause = tm.cause; die(p, tm.cause, p.lastHitBy); return true; }
+  return false;
+}
+function glide(p) {
+  const gl = p.glide; if (!gl) return false;
+  const u = Math.min(1, (time - gl.t0) / gl.dur);
+  p.x = gl.from.x + (gl.to.x - gl.from.x) * u; p.y = gl.from.y + (gl.to.y - gl.from.y) * u - Math.sin(u * Math.PI) * 12;
+  p.vx = 0; p.vy = 0; p.fallY = p.y;
+  if (u >= 1) p.glide = null;
+  return true;
+}
 function updateDummy(p, dt) {
   if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
+  if (bodyClock(p, dt) || glide(p)) return;
   p.castT = 0; p.vx *= p.onGround ? 0.8 : 1;
   if (p.onGround) p.fallY = p.y;
   const { landed } = moveBody(p, dt);
@@ -501,7 +635,7 @@ function updateThings(dt) {
       projs.splice(i, 1); continue;
     }
     if (world.solid(tx, ty) || pr.life <= 0 || !world.in(tx, ty)) {
-      if (pr.owner === myId && pr.kind === 'lapis' && world.in(tx, ty)) { const fx = [{ k: 'item', id: uid(), x: pr.x - pr.vx * dt, y: pr.y - pr.vy * dt, m: 'lapis', n: 1 }]; applyFx(fx, myId); broadcastFx(fx); }
+      if (pr.owner === myId && pr.kind === 'lapis' && world.in(tx, ty)) { const fx = [{ k: 'stone', id: uid(), x: pr.x - pr.vx * dt, y: pr.y - pr.vy * dt, vx: -pr.vx * 0.2, vy: -Math.abs(pr.vy) * 0.2 }]; applyFx(fx, myId); broadcastFx(fx); }
       if (pr.owner === myId && pr.kind === 'block') { const bx = Math.floor((pr.x - pr.vx * dt) / TILE), by = Math.floor((pr.y - pr.vy * dt) / TILE); const fx = [{ k: 'tile', x: bx, y: by, m: pr.mat }]; applyFx(fx, myId); broadcastFx(fx); }
       for (let k = 0; k < 6; k++) particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - .5) * 100, vy: -Math.random() * 100, life: .4, c: '#888', grav: 1 });
       projs.splice(i, 1);
@@ -538,13 +672,18 @@ function updateThings(dt) {
       d.rot = body.onGround ? Math.PI / 2 * Math.sign(d.vx || 1) : (d.rot || 0) + d.vx * dt * 0.05;
     }
   }
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    const b = { x: it.x - 4, y: it.y - 4, w: 8, h: 8, vx: 0, vy: it.vy, noStep: true };
-    moveBody(b, dt); it.x = b.x + 4; it.y = b.y + 4; it.vy = b.vy;
-    if (!me.body.dead && Math.abs(it.x - (me.x + 6)) < 18 && Math.abs(it.y - (me.y + 22)) < 28) {
-      me.inv[it.m] = (me.inv[it.m] || 0) + it.n; buildHotbar();
-      items.splice(i, 1); net.send({ t: 'pick', id: it.id });
+  runTimeline();
+  wreck.update(dt, (x, y) => world.solid(Math.floor(x / TILE), Math.floor(y / TILE)), time);
+  // walking over loose pieces picks them up (a whole tile's quarters at once)
+  if (!me.body.dead && (me.status?.hands ?? 2) > 0) {
+    for (const pc of wreck.list) {
+      if (!pc.pickup || pc.carry) continue;
+      const c = wreck.center(pc);
+      if (Math.abs(c.x - (me.x + 6)) < 14 && Math.abs(c.y - (me.y + 24)) < 26) {
+        me.inv[pc.pickup.m] = (me.inv[pc.pickup.m] || 0) + pc.pickup.n; buildHotbar();
+        wreck.removeGroup(pc.group); net.send({ t: 'pick', id: pc.group });
+        break;
+      }
     }
   }
   for (let i = lights.length - 1; i >= 0; i--) { const l = lights[i]; if (time > l.until) lights.splice(i, 1); else if (l.attach) { const p = persons.get(l.attach); if (p) { l.x = p.x + 6; l.y = p.y + 10; } } }
@@ -581,7 +720,7 @@ function hostSim(dt) {
       fx.push({ k: 'tile', x, y, m: 'air' }, { k: 'tile', x, y: y + 1, m: 'harena' });
     }
   }
-  for (const d of world.doors) if (d.fire > 0 && d.fire <= step && !d.broken) { d.fire = 0; fx.push({ k: 'door', id: d.id, set: { broken: true, attached: false, fire: 0 } }); splinters(d); d.broken = true; }
+  for (const d of world.doors) if (d.fire > 0 && d.fire <= step && !d.broken) { const f = { k: 'door', id: d.id, set: { broken: true, burnt: true, attached: false, fire: 0 } }; applyFx([f], myId); fx.push(f); }
   // person fx produced by the sim go through the normal path
   const personFxs = fx.filter(f => f.k === 'person');
   applyFx(personFxs, myId);
@@ -657,7 +796,7 @@ function render() {
   if (dig) { const need = comp.materials[world.matName(dig.x, dig.y)]?.break || 1; g.strokeStyle = '#000a'; g.lineWidth = 1; const k = dig.done / need; g.beginPath(); for (let s = 0; s < k * 6; s++) { g.moveTo(dig.x * TILE + 8, dig.y * TILE + 8); g.lineTo(dig.x * TILE + 8 + Math.cos(s * 2.1) * 8, dig.y * TILE + 8 + Math.sin(s * 2.1) * 8); } g.stroke(); }
   for (const d of world.doors) drawDoor(g, d, t);
   for (const b of blocks) g.drawImage(atlas.atlas, 0, M[b.m] * TILE, TILE, TILE, Math.round(b.x), Math.round(b.y), TILE, TILE);
-  for (const it of items) { if (it.m === 'lapis') drawStone(g, it.x, it.y); else g.drawImage(atlas.atlas, 0, M[it.m] * TILE, TILE, TILE, it.x - 4, it.y - 4, 8, 8); }
+  wreck.draw(g);
   for (const p of persons.values()) drawPerson(g, p, t);
   for (const pr of projs) { if (pr.kind === 'lapis') drawStone(g, pr.x, pr.y); else g.drawImage(atlas.atlas, 0, (M[pr.mat] || 4) * TILE, TILE, TILE, pr.x - 8, pr.y - 8, TILE, TILE); }
   // fire
@@ -685,6 +824,9 @@ function render() {
   g.imageSmoothingEnabled = true;
   g.drawImage(lightCanvas, x0 * TILE - cx - TILE / 2, y0 * TILE - cy - TILE / 2, cols * TILE, rows * TILE);
   g.imageSmoothingEnabled = false;
+  // blindness (Plin. 11.37: the eyes); one eye lost narrows the world, both put it out
+  const blind = me.status?.blind || 0;
+  if (blind && !me.body.dead) { g.fillStyle = blind >= 2 ? 'rgba(0,0,0,.96)' : 'rgba(0,0,0,.45)'; g.fillRect(0, 0, VW, VH); }
   if (flash > 0) { g.fillStyle = `rgba(230,245,255,${flash * 0.7})`; g.fillRect(0, 0, VW, VH); flash = Math.max(0, flash - 0.08); }
   // names, bars and speech: drawn crisp on a full-resolution overlay
   const S = ZOOM * devicePixelRatio, sx = (wx) => (wx - cx) * S, sy = (wy) => (wy - cy) * S;
@@ -810,4 +952,4 @@ function loop(now) {
 }
 
 // debugging handle (console): __vv.cast('fiat lux'), __vv.me, __vv.world
-window.__vv = { get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, bolts, get time() { return time; }, get zoom() { return ZOOM; }, lex };
+window.__vv = { get wreck() { return wreck; }, get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, bolts, get time() { return time; }, get zoom() { return ZOOM; }, lex };

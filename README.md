@@ -62,6 +62,49 @@ Each step is itemised in the spell report with its formula (½mv², mgh, m·c·�
 
 **Wards** (`me tuere`, `protege me valde`) are stored energy. A spell aimed at someone must first deliver energy equal to their ward. Thrown stones and falls only wear the ward down by their kinetic energy. Digging by hand costs the same joules from your vis as the equivalent spell.
 
+## What the words find
+
+Every noun is matched against everything in the world. The best fit wins: what the noun names exactly, then a loose piece of it, then something that has it as a part, then something made of it. Descriptors ("ianuam **clausam**"), "meus"/"tuus" and a genitive owner narrow the field. **Ties go to whatever is closest to the caster.** So `frange caput` breaks *your own* head. Say `frange caput hostis`. Genitives chain: `frange membranam cerebri Durzae`.
+
+## Agents and means
+
+- `lapis, aperi ianuam` (vocative, the agent) and `aperi ianuam lapide` (ablative, the means) both make the stone do it.
+- The cost is what it takes to free the thing, carry it there (½mv² + mgh), and do the act *through* it.
+- A blow is only as efficient as the hardness allows. A softer thing passes on less of the blow and breaks, or a person takes the blow back.
+- Wards of both the agent and the patient must be overcome. A blocked straight path fails.
+- Only fire can burn by touch, and only water can quench. Anything else used to heal or heat is refused.
+
+## Groupings: forests, trees, bodies (Pliny)
+
+- **silva**: trees standing within 10 tiles of each other, chained together.
+- **arbor**: roots, trunk, branches and foliage, each a set of tiles. Every part has the tissues of NH 16.38.181–182: bark "for skin", alburnum "the fat", flesh, bones ("the best of the timber"), pith, veins, and sap "its blood".
+  - `neca arborem` cuts a ring into the pith. NH 16.39.192 says the sap then runs out and the tree dies standing. This costs about 170 J.
+  - `arbor cadat` severs the trunk.
+  - `eripe corticem arboris` strips the bark.
+  - `frange radices arboris` brings the tree down.
+- **homo**: built from NH 11.37ff. Each part does when broken what Pliny says it does:
+  - `cor`: instant death (11.37.182).
+  - `membrana cerebri`: fatal (11.37.133). The skull bones are not fatal (11.37.132).
+  - `praecordia`: death by laughter (11.37.198).
+  - `iugulum` or `genu`: "the breath flows out" (11.45.250). You die after a few seconds.
+  - `arteria`: suffocation, and no voice.
+  - `lingua`: you cannot cast.
+  - `oculus`: blindness.
+  - `cervix`: paralysis.
+  - `lien`: you run faster (11.37.205).
+  - `manus`: you cannot dig.
+  - `vena`: bleeding.
+
+  A spell reaches straight to the part. A thing used as the means must break through skin, flesh and bone first.
+
+## Nothing becomes a new sprite
+
+When something breaks, it falls apart into the pieces it was already drawn from:
+- The dead fall as a ragdoll of the same head, torso and limbs, and a severed limb falls on its own.
+- Doors break into planks, hinges and a bolt.
+- Tiles break into their four quarters. Walk over them to pick them up.
+- Trees fall as their own sections.
+
 ## Peer to peer
 
 [`src/net.js`](src/net.js): WebRTC data channels via [PeerJS](https://peerjs.com). The host's browser is the hub. Guests connect directly to it and it relays their messages. The public PeerJS broker only introduces peers, and there is no game server. The world is generated from a shared seed, so only edits travel. Each player's client is authoritative for its own body, and the host simulates fire, sand and the practice effigy. There is no anti-cheat: play with friends.

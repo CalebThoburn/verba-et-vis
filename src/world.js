@@ -4,7 +4,7 @@ export const TILE = 16;          // pixels per tile
 export const TILE_M = 0.6;       // metres per tile (a person is three tiles tall)
 export const W = 420, H = 170;
 
-export const MAT = ['air', 'terra', 'herba', 'harena', 'saxum', 'lignum', 'arbor', 'frons', 'aqua', 'ferrum', 'argentum', 'aurum', 'gemma'];
+export const MAT = ['air', 'terra', 'herba', 'harena', 'saxum', 'lignum', 'arbor', 'frons', 'aqua', 'ferrum', 'argentum', 'aurum', 'gemma', 'radix', 'ramus'];
 export const M = Object.fromEntries(MAT.map((n, i) => [n, i]));
 
 export function rng(seed) {
@@ -31,6 +31,7 @@ export class World {
     this.fire = new Float32Array(W * H); // seconds of burning left
     this.heat = new Float32Array(W * H); // degrees above ambient (cosmetic glow)
     this.doors = [];
+    this.trees = [];                     // each tree: its roots, trunk, branches and foliage, as tile lists
     this.spawns = [];
     this.sky = new Int16Array(W);
     this.edits = new Map();              // host: idx -> material (for late joiners)
@@ -110,17 +111,32 @@ export class World {
         surf[x] = Math.min(surf[x], base);
       }
     }
-    // trees (non-solid trunks you walk past, like Terraria)
-    for (let x = 4; x < W - 4; x++) {
+    // trees, each one a structure: roots below, trunk, branches, foliage (Plin. 16.30-31)
+    for (let x = 5; x < W - 5; x++) {
       if (plots.some(p => Math.abs(x - p) < 14)) continue;
       const s = surf[x];
       if (this.t[s * W + x] !== M.herba || r() > 0.11) continue;
+      const tree = { id: 't' + this.trees.length, x, base: s, parts: { radix: [], truncus: [], ramus: [], frons: [] }, barkless: false };
+      const put = (xx, yy, m, part, onlyInto) => {
+        if (!this.in(xx, yy)) return;
+        const cur = this.t[yy * W + xx];
+        if (onlyInto && !onlyInto.includes(cur)) return;
+        this.t[yy * W + xx] = m; tree.parts[part].push({ x: xx, y: yy });
+      };
       const h = 5 + Math.floor(r() * 5);
-      for (let y = s - 1; y >= s - h; y--) this.t[y * W + x] = M.arbor;
-      for (let dy = -2; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) {
-        const yy = s - h + dy, xx = x + dx;
-        if (Math.abs(dx) + Math.abs(dy) < 4 && this.in(xx, yy) && this.t[yy * W + xx] === M.air) this.t[yy * W + xx] = M.frons;
+      for (let y = s - 1; y >= s - h; y--) put(x, y, M.arbor, 'truncus');
+      // roots spread down and out through the soil
+      put(x, s + 1, M.radix, 'radix', [M.terra]); put(x, s + 2, M.radix, 'radix', [M.terra]);
+      for (const dir of [-1, 1]) { let rx = x, ry = s + 1; for (let k = 0; k < 2 + Math.floor(r() * 3); k++) { rx += dir; ry += r() < 0.6 ? 1 : 0; put(rx, ry, M.radix, 'radix', [M.terra]); } }
+      // branches from the upper trunk
+      for (let k = 0; k < 2; k++) {
+        const by = s - h + 1 + Math.floor(r() * Math.max(1, h - 3)), dir = k ? 1 : -1, len = 1 + Math.floor(r() * 2);
+        for (let j = 1; j <= len; j++) put(x + dir * j, by - (j > 1 ? 1 : 0), M.ramus, 'ramus', [M.air]);
       }
+      for (let dy = -2; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) < 4) put(x + dx, s - h + dy, M.frons, 'frons', [M.air]);
+      }
+      this.trees.push(tree);
       x += 4;
     }
     // huts with locked doors
@@ -141,6 +157,23 @@ export class World {
     this.doors.push({ id: 'd' + i, x: dx, y: gy - 3, open: false, locked: true, hinges: 2, attached: true, broken: false, fire: 0, vx: 0, vy: 0, px: dx * TILE, py: (gy - 3) * TILE, rot: 0 });
     this.t[(gy - 1) * W + px] = M.gemma;                // treasure inside
     if (i !== 1) this.spawns.push({ x: (dx + 3) * TILE, y: (gy - 3) * TILE });
+  }
+  /** A tree's tiles of one part that still exist. */
+  treeTiles(tree, part) {
+    const want = { radix: M.radix, truncus: M.arbor, ramus: M.ramus, frons: M.frons }[part];
+    return tree.parts[part].filter(({ x, y }) => this.t[y * W + x] === want);
+  }
+  treeAlive(tree) { return this.treeTiles(tree, 'truncus').length > 0; }
+  /** Forests: trees whose trunks stand within `prox` tiles of one another, chained. */
+  silvae(prox = 10) {
+    const live = this.trees.filter(t => this.treeAlive(t)), seen = new Set(), out = [];
+    for (const t of live) {
+      if (seen.has(t)) continue;
+      const group = [t]; seen.add(t);
+      for (let k = 0; k < group.length; k++) for (const u of live) if (!seen.has(u) && Math.abs(u.x - group[k].x) <= prox) { seen.add(u); group.push(u); }
+      if (group.length >= 2) out.push(group);
+    }
+    return out;
   }
   surfaceAt(x) { return this.sky[Math.max(0, Math.min(W - 1, x))]; }
   /** Nearest tile (by squared distance) satisfying pred, within r tiles of (cx,cy). */

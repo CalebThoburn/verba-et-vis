@@ -1,0 +1,197 @@
+// Which thing in the world a noun phrase means.
+// Every thing the words could name is a candidate. Candidates are ranked by how well they fit the
+// words: what the noun names exactly, then what has it as a part, then what is made of it, plus
+// descriptors ("ianuam clausam") and possession ("meum", a genitive). Ties go to whatever is CLOSEST
+// TO THE CASTER. So a bare "caput" means your own head; the enemy's head needs "caput hostis".
+import { TILE, W, M, MAT } from './world.js';
+import { partsNamed, regionOf } from './body.js';
+
+export const PXM_T = TILE / 0.6;
+const center = (p) => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
+const distM = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / PXM_T;
+const tileC = ({ x, y }) => ({ x: (x + .5) * TILE, y: (y + .5) * TILE });
+export const doorCenter = (d) => d.attached ? { x: d.x * TILE + TILE / 2, y: d.y * TILE + TILE * 1.5 } : { x: d.px + TILE / 2, y: d.py + TILE * 1.5 };
+const REACH = 45;                                    // metres: farther than this the magic does not look
+const TREE_PARTS = ['radix', 'truncus', 'ramus', 'frons'];
+const WOOD_SUBS = ['cortex', 'alburnum', 'caro', 'os', 'medulla', 'vena', 'sanguis'];   // Plin. 16.38.181-182
+const EXACT = 10, PIECE = 8, SUB = 7, COMPONENT = 6, MATERIAL = 3;
+
+export function refOf(ctx, lemma) { return ctx.lex.entries.get(lemma)?.ref || null; }
+export function personPos(ctx, p) {
+  if (p.body.dead && ctx.debris) { const c = ctx.debris.list.find(x => x.corpse && x.owner === p.id); if (c) return ctx.debris.center(c); }
+  return center(p);
+}
+const label = (ctx, p) => p === ctx.caster ? 'your' : `${p.name}'s`;
+const treeCenter = (world, t) => { const tr = world.treeTiles(t, 'truncus'); return tileC(tr[Math.floor(tr.length / 2)] || { x: t.x, y: t.base - 1 }); };
+
+/** The candidate the words mean, or { type: 'none', why }. */
+export function resolve(ctx, np, act, opts = {}) {
+  if (!np) return { type: 'none', why: act === 'create' ? 'Let *what* be? Name it.' : 'The spell names nothing to act on.' };
+  const best = rank(ctx, np, act, opts);
+  return best[0] || { type: 'none', why: whyNone(ctx, np) };
+}
+function whyNone(ctx, np) {
+  if (!np.pos || np.pos === 'dem') return 'There is nothing there.';
+  const ref = refOf(ctx, np.lemma);
+  if (!ref) return `"${np.lemma}" names nothing the magic can find.`;
+  if (np.poss) return `There is no ${np.lemma} of that ${np.poss.lemma || np.poss.name} within reach.`;
+  return `There is no ${np.lemma} within reach.`;
+}
+
+export function rank(ctx, np, act, opts = {}) {
+  const C = candidates(ctx, np, act);
+  // possession: a genitive owner restricts the field to its own parts
+  let owner = null;
+  if (np.poss) {
+    owner = resolve(ctx, np.poss, act, opts);
+    if (owner.type === 'none') return [];
+  }
+  const out = [];
+  for (const c of C) {
+    if (owner && !ownedBy(c, owner)) continue;
+    if (opts.exclude && opts.exclude(c)) continue;
+    let s = c.tier;
+    for (const st of np.desc || []) { const m = stateMatch(c, st); if (m === true) s += 2; if (m === false) s -= 2; }
+    if (np.mods?.includes('mine')) s += c.ownerP === ctx.caster ? 3 : -3;
+    if (np.mods?.includes('alien') || np.mods?.includes('yours')) s += c.ownerP && c.ownerP !== ctx.caster ? 3 : -3;
+    c.score = s;
+    c.dist = distM(center(ctx.caster), c.pos);
+    if (c.dist > REACH && c.tier < EXACT + 1) continue;
+    out.push(c);
+  }
+  out.sort((a, b) => b.score - a.score || a.dist - b.dist);
+  return out;
+}
+
+function ownedBy(c, o) {
+  if (o.type === 'person') return c.ownerP === o.p;
+  if (o.type === 'part') return c.ownerP === o.p && (!c.nodes || c.nodes.every(n => o.nodes.some(on => n.path.startsWith(on.path + '/') || regionOf(o.p.body, on) === regionOf(o.p.body, n))));
+  if (o.type === 'door') return c.door === o.door;
+  if (o.type === 'tree') return c.tree === o.tree;
+  if (o.type === 'treepart') return c.tree === o.tree && (!c.part || c.part === o.part);
+  if (o.type === 'silva') return o.trees.includes(c.tree);
+  return false;
+}
+function stateMatch(c, st) {
+  if (c.type === 'door') {
+    if (st === 'close') return !c.door.open; if (st === 'open') return c.door.open;
+    if (st === 'burn') return c.door.fire > 0; if (st === 'detach') return !c.door.attached;
+  }
+  if (c.type === 'person') { if (st === 'kill') return c.p.body.dead; if (st === 'burn') return partsNamed(c.p.body, 'tunica').some(n => n.burning); }
+  if (c.type === 'tree') { if (st === 'kill') return !!c.tree.dead; if (st === 'burn') return c.burning; }
+  return null;
+}
+
+// ------------------------------------------------------------ every thing the noun could name
+function candidates(ctx, np, act) {
+  const { world, caster } = ctx;
+  const all = [];
+  const add = (c) => all.push(c);
+  const persons = ctx.persons;
+  const asPerson = (p, tier) => ({ type: 'person', p, ownerP: p, tier: tier + (p.body.dead ? -1 : 0), desc: p === caster ? 'yourself' : p.name + (p.body.dead ? ' (dead)' : ''), pos: personPos(ctx, p) });
+
+  if (np.self || np.lemma === 'ego') return [asPerson(caster, EXACT)];
+  if (np.you) { persons.filter(p => p !== caster).forEach(p => add(asPerson(p, EXACT))); return all; }
+  if (np.name) { const p = persons.find(q => q.name.toLowerCase() === np.name.toLowerCase()); return p ? [asPerson(p, EXACT)] : []; }
+  if (np.pos === 'dem') return underCursor(ctx);
+
+  const ref = refOf(ctx, np.lemma);
+  if (!ref) return [];
+  const lemma = np.lemma;
+
+  // people
+  if (ref === 'person') persons.forEach(p => add(asPerson(p, EXACT)));
+  if (ref === 'enemy') persons.filter(p => p !== caster).forEach(p => add(asPerson(p, EXACT)));
+  if (ref === 'dummy') persons.filter(p => p.isDummy).forEach(p => add(asPerson(p, EXACT)));
+
+  // doors and their parts, standing or in pieces
+  if (ref === 'door') world.doors.filter(d => !d.broken).forEach(d => add({ type: 'door', door: d, tier: EXACT, desc: 'the door', pos: doorCenter(d) }));
+  if (ref === 'part:cardo' || ref === 'part:claustrum') {
+    const part = ref.slice(5);
+    world.doors.filter(d => !d.broken && (part === 'claustrum' || d.hinges > 0)).forEach(d => add({ type: 'doorpart', door: d, part, num: np.num, tier: EXACT, desc: `the ${part === 'cardo' ? 'hinge' + (np.num === 'pl' ? 's' : '') : 'bolt'} of the door`, pos: doorCenter(d) }));
+  }
+
+  // anatomy: every body that has an unbroken part of that name (Plin. 11.37ff)
+  if (ref.startsWith('part:') || ref.startsWith('material:linum')) {
+    const part = ref === 'material:linum' || ref === 'part:vestis' ? 'tunica' : ref.slice(5);
+    for (const p of persons) {
+      let nodes = partsNamed(p.body, part).filter(n => !regionOf(p.body, n)?.detached);
+      if (!nodes.length) continue;
+      if (np.num !== 'pl') nodes = [nodes[0]];
+      add({ type: 'part', p, ownerP: p, nodes, tier: EXACT + (p.body.dead ? -1 : 0), desc: `${label(ctx, p)} ${lemma}${np.num === 'pl' && nodes.length > 1 ? ` (${nodes.length})` : ''}`, pos: personPos(ctx, p) });
+    }
+    // trees have the same anatomy (Plin. 16.38.181): parts of trees, and the tissues inside them
+    const tp = TREE_PARTS.includes(part) ? part : null, sub = WOOD_SUBS.includes(part) ? part : null;
+    for (const t of world.trees) {
+      if (tp) {
+        const tiles = world.treeTiles(t, tp);
+        if (tiles.length) add({ type: 'treepart', tree: t, part: tp, tiles, tier: EXACT, desc: `the ${lemma} of a tree`, pos: tileC(tiles[0]) });
+      } else if (sub && world.treeAlive(t)) {
+        const tiles = world.treeTiles(t, 'truncus');
+        add({ type: 'treepart', tree: t, part: 'truncus', sub, tiles, tier: SUB, desc: `the ${lemma} of a tree`, pos: tileC(tiles[0]) });
+      }
+    }
+  }
+
+  // whole things built of groups
+  if (ref === 'thing:arbor') world.trees.filter(t => world.treeAlive(t)).forEach(t => add({ type: 'tree', tree: t, tier: EXACT, burning: world.trees && TREE_PARTS.some(pt => world.treeTiles(t, pt).some(({ x, y }) => world.fire[y * W + x] > 0)), desc: t.dead ? 'a dead tree' : 'a tree', pos: treeCenter(world, t) }));
+  if (ref === 'group:silva') world.silvae().forEach(g => add({ type: 'silva', trees: g, tier: EXACT, desc: `a wood of ${g.length} trees`, pos: treeCenter(world, g[Math.floor(g.length / 2)]) }));
+
+  // tiles of a material, and what is made of it
+  if (ref.startsWith('tile:')) {
+    const mat = ref.slice(5), want = mat === 'terra' ? [M.terra, M.herba] : [M[mat]];
+    const c = center(caster), tx = Math.floor(c.x / TILE), ty = Math.floor(c.y / TILE);
+    const tiles = world.nearestTile(tx, ty, 40, (m) => want.includes(m), np.num === 'pl' ? 6 : 1);
+    if (tiles.length) add({ type: 'tile', mat, tiles, tier: EXACT, desc: `${tiles.length > 1 ? tiles.length + ' tiles of ' : ''}${lemma}`, pos: tileC(tiles[0]) });
+    if (mat === 'lignum') world.trees.filter(t => world.treeAlive(t)).forEach(t => { const tl = world.treeTiles(t, 'truncus'); add({ type: 'treepart', tree: t, part: 'truncus', tiles: tl, tier: MATERIAL, desc: 'the wood of a tree trunk', pos: tileC(tl[0]) }); });
+  }
+
+  // stones: one in your pouch, one lying loose, or one cracked from rock
+  if (ref === 'stone') {
+    if ((caster.inv?.lapis || 0) > 0) add({ type: 'stone', from: 'pouch', tier: EXACT, desc: 'the stone in your pouch', pos: { x: center(caster).x, y: caster.y + 10 } });
+    const c = center(caster), rock = world.nearestTile(Math.floor(c.x / TILE), Math.floor(c.y / TILE), 12, m => m === M.saxum, 1)[0];
+    if (rock) add({ type: 'stone', from: 'rock', rock, tier: MATERIAL, desc: 'a stone cracked from the rock', pos: tileC(rock) });
+  }
+
+  // wreckage: loose pieces are still the things they were
+  if (ctx.debris) {
+    const want = ref.startsWith('part:') ? ref.slice(5) : ref.startsWith('tile:') ? ref.slice(5) : ref === 'stone' ? 'lapis' : ref === 'door' ? null : lemma;
+    const seen = new Set();
+    for (const pc of ctx.debris.list) {
+      if (seen.has(pc.group) || pc.corpse) continue;
+      const names = [pc.name, ...pc.segs.flatMap(s => s.names || [])];
+      if (!want || !names.includes(want)) continue;
+      seen.add(pc.group);
+      const exact = names[0] === want || pc.name === want;
+      add({ type: 'piece', group: pc.group, piece: pc, mat: pc.mat, mass: ctx.debris.list.filter(q => q.group === pc.group).reduce((s, q) => s + q.mass, 0), ownerP: pc.owner ? persons.find(p => p.id === pc.owner) : null,
+        tier: exact ? PIECE : COMPONENT, desc: `a loose ${pc.name === 'lignum' ? 'plank' : pc.name}${pc.owner ? ` (${label(ctx, persons.find(p => p.id === pc.owner) || { name: '?' })})` : ''}`, pos: ctx.debris.center(pc) });
+    }
+  }
+
+  if (ref === 'fire') add(fireCand(ctx, np));
+  if (ref === 'light') add({ type: 'light', tier: EXACT, desc: 'light', pos: ctx.cursor });
+  if (ref === 'energy') add({ type: 'energy', tier: EXACT, desc: 'your strength', pos: center(caster) });
+  return all;
+}
+
+function fireCand(ctx, np) {
+  const { world } = ctx, c = center(ctx.caster);
+  const tiles = world.nearestTile(Math.floor(c.x / TILE), Math.floor(c.y / TILE), 30, (m, x, y) => world.fire[y * W + x] > 0, np.num === 'pl' ? 30 : 12);
+  const people = ctx.persons.filter(p => !p.body.dead && partsNamed(p.body, 'tunica').some(n => n.burning > 0));
+  const doors = world.doors.filter(d => d.fire > 0);
+  const pos = tiles.length ? tileC(tiles[0]) : people[0] ? center(people[0]) : doors[0] ? doorCenter(doors[0]) : ctx.cursor;
+  return { type: 'fire', tiles, people, doors, tier: EXACT, desc: 'the fire', pos };
+}
+
+/** "hoc", "illud": whatever is under the cursor. */
+function underCursor(ctx) {
+  const { world, cursor } = ctx;
+  for (const d of world.doors) if (!d.broken && distM(doorCenter(d), cursor) < 1.5) return [{ type: 'door', door: d, tier: EXACT, desc: 'the door', pos: doorCenter(d) }];
+  for (const p of ctx.persons) if (distM(personPos(ctx, p), cursor) < 1.2) return [{ type: 'person', p, ownerP: p, tier: EXACT, desc: p === ctx.caster ? 'yourself' : p.name, pos: personPos(ctx, p) }];
+  if (ctx.debris) for (const pc of ctx.debris.list) if (!pc.corpse && distM(ctx.debris.center(pc), cursor) < 0.6) return [{ type: 'piece', group: pc.group, piece: pc, mat: pc.mat, mass: pc.mass, tier: EXACT, desc: `the loose ${pc.name}`, pos: ctx.debris.center(pc) }];
+  const tx = Math.floor(cursor.x / TILE), ty = Math.floor(cursor.y / TILE), m = world.get(tx, ty);
+  const tree = world.trees.find(t => TREE_PARTS.some(pt => t.parts[pt].some(q => q.x === tx && q.y === ty)));
+  if (tree && m !== M.air) return [{ type: 'tree', tree, tier: EXACT, desc: 'that tree', pos: treeCenter(world, tree) }];
+  if (m !== M.air) return [{ type: 'tile', mat: MAT[m], tiles: [{ x: tx, y: ty }], tier: EXACT, desc: MAT[m], pos: tileC({ x: tx, y: ty }) }];
+  return [];
+}

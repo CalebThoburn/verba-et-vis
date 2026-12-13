@@ -63,26 +63,35 @@ for (const e of lemmas) {
   };
 }
 
-// compositions: the passage where a thing and the most of its parts are named together
-for (const [name, thing] of Object.entries(comp.things)) {
-  const partNames = [...new Set((thing.parts || []).map(p => p.n))];
-  const sets = Object.fromEntries([thing.lemma, ...partNames].map(l => [l, new Set(lex.formsOf(l).filter(f => f.length >= 3 || f === l))]));
-  for (const alt of thing.alt || []) lex.formsOf(alt).forEach(f => sets[thing.lemma].add(f));
+// compositions: for every thing and every sub-group, the passage where it and the most of its parts are named together
+const formsFor = (l) => { const f = new Set(lex.formsOf(l).filter(x => x.length >= 3 || x === l)); return f; };
+function cite(key, lemma, alts, partNames) {
+  const sets = { [lemma]: formsFor(lemma) };
+  for (const a of alts || []) formsFor(a).forEach(f => sets[lemma].add(f));
+  for (const p of partNames) if (!sets[p]) sets[p] = formsFor(p);
   let best = null;
   for (const p of passages) {
     if (p.book === 1) continue;
     const found = Object.entries(sets).filter(([, s]) => p.toks.some(t => s.has(t))).map(([l]) => l);
-    if (!found.includes(thing.lemma) && found.length < 3) continue;
-    const score = found.length * 10 + (found.includes(thing.lemma) ? 15 : 0) - p.text.length / 400;
+    if (!found.includes(lemma) && found.length < 3) continue;
+    const score = found.length * 10 + (found.includes(lemma) ? 15 : 0) - p.text.length / 400;
     if (!best || score > best.score) best = { score, p, found };
   }
-  if (best) {
-    const all = new Set(); best.found.forEach(l => sets[l].forEach(f => all.add(f)));
-    out.compositions[name] = { ref: best.p.ref, named: best.found, of: partNames.length + 1, text: excerpt(best.p.text, all, 520) };
-  }
-  for (const part of thing.parts || []) if (!out.lemmas[part.n] && !comp.materials[part.n]) console.warn(`  ! part "${part.n}" of ${name} is not an attested lemma`);
+  if (!best) return;
+  const all = new Set(); best.found.forEach(l => sets[l].forEach(f => all.add(f)));
+  out.compositions[key] = { ref: best.p.ref, named: best.found, of: partNames.length + 1, text: excerpt(best.p.text, all, 520) };
 }
+function walkThing(key, node, lemma) {
+  const kids = node.parts || [];
+  const partNames = [...new Set(kids.map(p => p.n))];
+  if (partNames.length) cite(key, lemma, [...(node.alt || []), ...(node.aka || [])], partNames);
+  for (const k of kids) {
+    if (!out.lemmas[k.n] && !comp.materials[k.n]) console.warn(`  ! part "${k.n}" of ${key} is not an attested lemma`);
+    if ((k.parts || []).length && !out.compositions[`${k.n}`]) walkThing(`${key}/${k.n}`, k, k.n);
+  }
+}
+for (const [name, thing] of Object.entries(comp.things)) walkThing(name, thing, thing.lemma);
 
 fs.writeFileSync(path.join(root, 'data/codex.json'), JSON.stringify(out));
 console.log(Object.keys(out.lemmas).length, 'lemmas attested;', 'dropped (never in Pliny):', out.dropped.join(', ') || 'none');
-for (const [k, v] of Object.entries(out.compositions)) console.log(`  ${k}: ${v.ref} names ${v.named.join(', ')} (${v.named.length}/${v.of})`);
+for (const [k, v] of Object.entries(out.compositions)) console.log(`  ${k.padEnd(18)} ${v.ref.padEnd(11)} names ${v.named.join(', ')} (${v.named.length}/${v.of})`);
