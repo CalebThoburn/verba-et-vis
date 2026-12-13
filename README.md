@@ -136,12 +136,14 @@ A torn-out organ's tissue is whole, so joining it back undoes the death. Healing
 
 Lightning is now 900 J per mistake, since there is no ward to absorb it.
 
+Verbs are named by their present infinitive throughout the game: *fluere*, *velle*, *mori*.
+
 ### Any verb can be watched
 
 A ward can wait for any verb:
 - **Verbs the world simulates** (open, shut, break, tear away, burn, move, strike, fall, lift, kill) are watched as states and events of the thing itself.
 - **Kinds of verb the world knows about a person** are watched through that person's state. The kind is read from the verb's first English sense, so it covers the whole vocabulary:
-  - dying (*moriatur*, *pereat*), living, breathing, bleeding;
+  - dying (*moriatur*, *pereat*), living, breathing, bleeding, and flowing (a body's blood flows while it bleeds: `si sanguis meus fluat, saner`);
   - going (*currat*, *eat*, *veniat*, *fugiat*: the person is on the move);
   - being senseless;
   - speaking (*loquatur*, *dicat*, *clamet*: the person speaks any spell).

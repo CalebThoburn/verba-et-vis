@@ -36,7 +36,7 @@ export function castSpell(ctx) {
   if (!intent.action) {
     plan.ok = false; plan.base = 0;
     const v = intent.verb && lex.entries.get(intent.verb);
-    if (v && v.wide) say(`The magic knows "${intent.verb}" (${v.gloss}), from Pliny's own words, but not yet what it does in the world: nothing happens.`);
+    if (v && v.wide) say(`The magic knows "${lex.cite(intent.verb)}" (${v.gloss}), from Pliny's own words, but not yet what it does in the world: nothing happens.`);
     return finish(plan, ctx);
   }
   if (intent.action === 'nothing') { plan.base = 0; say('Nothing happens.'); return finish(plan, ctx); }
@@ -472,7 +472,7 @@ function personAct(ctx, t, act, step, plan, o) {
       const opts = vit.map(n => I ? { node: n, ...layeredCost(p.body, n) } : { node: n, J: n.brk, path: [n] }).sort((a, b) => a.J - b.J);
       if (!opts.length) { plan.notes.push('Nothing in that body is left to break.'); plan.ok = false; return; }
       const c = opts[0];
-      for (const n of c.path) step(`${n === c.node ? 'destroy' : 'break through'} the ${n.n}${n === c.node ? ` (the cheapest way for "${ctx.intent.verb}" to be true)` : ''}`, n.brk, n.note ? n.note.split(':')[0] : 'bond energy of the tissue');
+      for (const n of c.path) step(`${n === c.node ? 'destroy' : 'break through'} the ${n.n}${n === c.node ? ` (the cheapest way for "${ctx.lex.cite(ctx.intent.verb)}" to be true)` : ''}`, n.brk, n.note ? n.note.split(':')[0] : 'bond energy of the tissue');
       fx('break', { paths: c.path.map(n => n.path), cause: `killed ${by}` });
       return;
     }

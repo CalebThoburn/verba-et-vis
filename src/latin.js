@@ -410,6 +410,20 @@ export class Lexicon {
     }
     this.allForms = [...this.forms.keys()];
   }
+  /** How a word is named: a verb by its present infinitive (fluere, velle, mori), anything else by its lemma. */
+  cite(l) {
+    const e = this.entries.get(l);
+    if (!e || e.kind !== 'verb') return l;
+    if (this._cite?.has(l)) return this._cite.get(l);
+    let inf = e.pp?.[1] || null;
+    if (!inf || e.c === 'sum' || e.c === 'fio') {
+      const fs = [...(this.lemmaForms.get(l) || [])].flatMap(f => this.forms.get(f).filter(a => a.lemma === l && a.mood === 'inf' && a.tense === 'pres'));
+      inf = (fs.find(a => a.morphVoice === 'act') || fs[0])?.form || l;
+    }
+    if (/^v/.test(l) && /^u[aeiou]/.test(inf)) inf = 'v' + inf.slice(1);      // the dictionary's v, not the parser's u: velle
+    (this._cite ||= new Map()).set(l, inf);
+    return inf;
+  }
   _add(a) {
     const k = a.form;
     if (!this.forms.has(k)) { this.forms.set(k, []); this._seen = this._seen || new Map(); this._seen.set(k, new Set()); }

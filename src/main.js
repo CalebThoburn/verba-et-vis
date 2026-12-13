@@ -417,7 +417,7 @@ function describeCond(A, b) {
   if (kind && !st) return `${you ? 'you' : b.desc} ${b.neg ? 'no longer ' : ''}${you ? ({ dies: 'die', 'is alive': 'are alive', breathes: 'breathe', bleeds: 'bleed', 'is on the move': 'are on the move', speaks: 'speak', 'is senseless': 'are senseless' })[kind] : kind}`;
   if (st) return `${b.desc} ${b.neg ? 'is not' : 'is'} ${st}`;
   const g = (lex.entries.get(A.verb)?.gloss || '').split(/[;,]/)[0];
-  return `${b.agent && b.cand ? b.agent.desc + ' does' : ''} "${A.verb}"${g ? ` (${g})` : ''} ${b.cand ? 'to ' + b.cand.desc : 'by ' + b.desc}${b.neg ? ' (not)' : ''}`.trim();
+  return `${b.agent && b.cand ? b.agent.desc + ' does' : ''} "${lex.cite(A.verb)}"${g ? ` (${g})` : ''} ${b.cand ? 'to ' + b.cand.desc : 'by ' + b.desc}${b.neg ? ' (not)' : ''}`.trim();
 }
 /** Cast the main clause of a ward. Its dropped subject is the very thing the si-clause watches. */
 function fireThen(B, bound, text, why, wardId = null) {
@@ -477,7 +477,7 @@ function buildReport(text, intent, plan, outcome, who) {
   const deed = { verbs: [...new Set([intent.verb, intent.frame, ...(intent.words || []).flatMap(w => w.analyses.filter(a => a.pos === 'verb').slice(0, 1).map(a => a.lemma))].filter(Boolean))], act: intent.baseAction || null, keys: thingKeys(plan.target || (intent.patient && !intent.conditional ? resolve(baseCtx(intent), intent.patient, intent.action) : null)) };
   const words = intent.words.map(w => {
     const a = w.analyses[0];
-    let tag = a ? (a.pos === 'verb' ? `${a.lemma} · ${a.mood}${a.morphVoice === 'pas' ? ' pass.' : ''}` : a.pos === 'part' ? `${a.verb} · ${a.partType} part.` : `${a.lemma}${a.case ? ' · ' + (w.analyses.map(x => x.case).filter((v, i, s) => v && s.indexOf(v) === i).join('/')) : ''}`) : '?';
+    let tag = a ? (a.pos === 'verb' ? `${lex.cite(a.lemma)} · ${a.mood}${a.morphVoice === 'pas' ? ' pass.' : ''}` : a.pos === 'part' ? `${lex.cite(a.verb)} · ${a.partType} part.` : `${a.lemma}${a.case ? ' · ' + (w.analyses.map(x => x.case).filter((v, i, s) => v && s.indexOf(v) === i).join('/')) : ''}`) : '?';
     return { word: w.word, via: w.via, heard: w.heard, tag };
   });
   const lemma = intent.patient?.lemma;
@@ -1020,7 +1020,7 @@ const esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;'
 function codexHome() {
   const groups = { Nouns: lexSrc.nouns, 'Adjectives (states)': lexSrc.adjectives, Verbs: lexSrc.verbs.filter(v => v.c !== 'sum' && v.c !== 'fio') };
   let h = `<p class="small">The words of power are the lemmas below, and each one is attested in Pliny's text (${codex.source}). Pliny's text supplies the definitions and the composition of things; grammar is generated, so every form of a word works. Click a word, or search any word to find it in all 37 books.</p>`;
-  for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(e.gloss)}">${e.l}</span>`).join('');
+  for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(e.gloss)}">${esc(lex.cite(e.l))}</span>`).join('');
   if (codex.dropped.length) h += `<p class="small">Cut from the magic because Pliny never uses them: ${codex.dropped.join(', ')}.</p>`;
   h += '<h3>How things are built</h3>';
   for (const [k, th] of Object.entries(comp.things)) {
@@ -1028,7 +1028,7 @@ function codexHome() {
     h += `<div><b>${k}</b><div class="tree">${tree({ n: k, parts: th.parts }, '')}</div>${c ? `<blockquote><span class="ref">Plin. NH ${c.ref}</span>, naming ${c.named.join(', ')}: ${esc(c.text)}</blockquote>` : ''}</div>`;
   }
   $('codex-body').innerHTML = h;
-  $('codex-body').querySelectorAll('.lemma').forEach(el => el.onclick = () => { $('codex-q').value = el.dataset.l; codexSearch(el.dataset.l); });
+  $('codex-body').querySelectorAll('.lemma').forEach(el => el.onclick = () => { $('codex-q').value = el.textContent; codexSearch(el.dataset.l); });
 }
 function tree(node, pad) {
   let s = `${node.n}${node.count ? ' ×' + node.count : ''}${node.mass ? ` — ${node.mass} kg` : ''}${node.break ? `, breaks at ${node.break} J` : ''}${node.bond ? `, held by ${node.bond} J` : ''}${node.vital ? ` [${node.vital}]` : ''}\n`;
@@ -1051,7 +1051,7 @@ async function codexSearch(q) {
     const lemmas = [...new Set(a.analyses.map(x => x.verb || x.lemma))];
     for (const l of lemmas) {
       const e = lex.entries.get(l), c = codex.lemmas[l];
-      h += `<h3>${l} ${e ? `<span class="small">— ${esc(e.gloss || '')}${e.act ? ` · magic: <b>${e.act}</b>` : e.state ? ` · state: <b>${e.state}</b>` : ''}</span>` : ''}</h3>`;
+      h += `<h3>${esc(lex.cite(l))}${e?.kind === 'verb' && lex.cite(l) !== l ? ` <span class="small">(${esc(l)})</span>` : ''} ${e ? `<span class="small">— ${esc(e.gloss || '')}${e.act ? ` · magic: <b>${e.act}</b>` : e.state ? ` · state: <b>${e.state}</b>` : ''}</span>` : ''}</h3>`;
       h += `<div class="small">“${esc(q)}” = ${a.analyses.filter(x => (x.verb || x.lemma) === l).map(x => [x.pos, x.case, x.num, x.gen, x.mood, x.morphVoice, x.person && 'p' + x.person, x.partType].filter(Boolean).join(' ')).join(' | ')}${a.via !== 'exact' ? ` (heard as ${a.heard})` : ''}</div>`;
       if (c) { h += `<div class="small">${c.count} occurrences in Pliny; most in book${Object.keys(c.books).length > 1 ? 's' : ''} ${Object.entries(c.books).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([b, n]) => `${b} (${n})`).join(', ')}</div>`; c.passages.forEach(p => h += `<blockquote><span class="ref">Plin. NH ${p.ref}</span> ${esc(p.text)}</blockquote>`); }
       if (e) h += `<div class="small">Forms: ${lex.formsOf(l).slice(0, 80).join(', ')}</div>`;

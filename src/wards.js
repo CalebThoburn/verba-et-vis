@@ -16,7 +16,7 @@ const RECENT_DEED = 10;                                                       //
 // (a person) speaks a spell with that verb in it.
 const KINDS = [
   ['die', /^(die|perish|expire|be killed|pass away)\b/], ['live', /^(live|be alive|survive)\b/], ['breathe', /^(breathe|respire)\b/],
-  ['bleed', /^(bleed|shed blood)\b/], ['go', /^(go|walk|run|come|approach|flee|depart|hasten|hurry|advance|proceed|leave|enter|jump|leap|climb|wander|march|step|rush|move)\b/],
+  ['bleed', /^(bleed|shed blood)\b/], ['flow', /^(flow|stream|pour|drip|leak|gush|run out)\b/], ['go', /^(go|walk|run|come|approach|flee|depart|hasten|hurry|advance|proceed|leave|enter|jump|leap|climb|wander|march|step|rush|move)\b/],
   ['speak', /^(speak|say|talk|call|shout|cry|utter|sing|tell|declare|pronounce|chant|recite|address)\b/], ['sleep', /^(sleep|faint|swoon|rest)\b/],
   ['see', /^(see|look|behold|watch|observe|perceive|notice)\b/], ['hear', /^(hear|listen)\b/],
 ];
@@ -80,13 +80,14 @@ function kindValue(b, ctx) {
     case 'live': return !p.body.dead;
     case 'breathe': return !p.body.dead && st.breath;
     case 'bleed': return st.bleeding > 0;
+    case 'flow': return b.cand?.type === 'part' || b.cand?.type === 'person' ? st.bleeding > 0 : null;   // a body's blood flows while it bleeds
     case 'go': return !p.body.dead && (Math.hypot(p.vx || 0, p.vy || 0) > 30 || !!p.glide);
     case 'sleep': return (p.stunT || 0) > 0;
   }
   return null;
 }
 export function conditionValue(b, ctx) {
-  if (b.kind && b.cand?.type !== 'door') { const v = kindValue(b, ctx); if (v !== null) return v; }
+  if (b.kind && b.cand?.type !== 'door' && !(b.kind === 'flow' && b.cand && !['part', 'person'].includes(b.cand.type))) { const v = kindValue(b, ctx); if (v !== null) return v; }
   const known = b.cand && b.act && SIMULATED.includes(b.act) ? stateValue(b, ctx) : null;
   if (known !== null && known !== false && known !== 0) return known;
   const d = b.verb ? deedValue(b, ctx) : 0;
