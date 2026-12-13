@@ -341,7 +341,8 @@
        "break": 40,
        "d": 3,
        "vital": "laugh",
-       "note": "Plin. 11.37.198: pierced through the praecordia, gladiators died laughing"
+       "note": "Plin. 11.37.198: pierced through the praecordia, gladiators died laughing",
+       "offpath": true
       },
       {
        "n": "vena",
@@ -358,7 +359,8 @@
        "aka": [
         "os"
        ],
-       "vital": "lame"
+       "vital": "lame",
+       "offpath": true
       },
       {
        "n": "cor",

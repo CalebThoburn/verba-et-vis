@@ -3,7 +3,7 @@
 //   "ianua erepta est"      -> shear 2 hinges + the bolt, fling 31 kg  (~5.6 kJ of work)
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
-import { partsNamed, healCost, walk, layeredCost, regionOf } from './body.js';
+import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost } from './body.js';
 import { resolve as resolveNP, refOf, doorCenter, personPos } from './target.js';
 
 export const G = 9.81;
@@ -44,7 +44,7 @@ export function castSpell(ctx) {
   // ---- throwing is special: a projectile and a target ----
   if (intent.action === 'throw') return throwSpell(ctx, plan, step, speed);
 
-  const t = resolve(ctx, intent.patient, intent.action);
+  const t = ctx.presetTarget ? refresh(ctx, ctx.presetTarget) : resolve(ctx, intent.patient, intent.action);
   if (!t || t.type === 'none') {
     plan.base = 0; plan.ok = false;
     say(t?.why || 'The words find nothing in the world to act upon.');
@@ -64,6 +64,7 @@ export function castSpell(ctx) {
   const o = { strength, speed, instrument: I ? instrumentOf(ctx, I) : null };
   if (I && !o.instrument) { plan.base = 0; plan.ok = false; say(`${I.desc} cannot be used to do anything.`); return finish(plan, ctx); }
 
+  if (act === 'join') { joinAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   const handler = { door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type];
   if (o.instrument) {
     instrumentCast(ctx, t, act, step, plan, o, handler);
@@ -73,6 +74,63 @@ export function castSpell(ctx) {
   plan.base = plan.steps.reduce((s, x) => s + x.J, 0);
   if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.');
   return finish(plan, ctx);
+}
+
+/** A target bound earlier (by a ward) is looked at again as it is now: a part keeps its path, a person their id. */
+function refresh(ctx, t) {
+  if (t.type === 'part') { const p = ctx.persons.find(q => q.id === t.p.id) || t.p; const nodes = t.nodes.map(n => byPath(p.body, n.path)).filter(Boolean); return { ...t, p, nodes, pos: personPos(ctx, p) }; }
+  if (t.type === 'person') { const p = ctx.persons.find(q => q.id === t.p.id) || t.p; return { ...t, p, pos: personPos(ctx, p) }; }
+  return t;
+}
+
+// ------------------------------------------------------------ joining ("iunge", and "reiunge": join back to what it was joined to)
+function joinAct(ctx, t, step, plan, o) {
+  const re = !!ctx.intent.re, goal = ctx.intent.goal;
+  // the torn-out part: either the bound part itself, or the loose piece of it lying somewhere
+  let owner = null, node = null, piece = null;
+  if (t.type === 'part') { owner = t.p; node = t.nodes[0]; }
+  else if (t.type === 'piece' && t.piece.path) { owner = ctx.persons.find(p => p.id === t.piece.owner); node = owner && byPath(owner.body, t.piece.path); piece = t.piece; }
+  else if (t.type === 'door' || t.type === 'doorpart') return (t.type === 'door' ? doorAct : doorPartAct)(ctx, t, 'repair', step, plan, o);
+  else { plan.ok = false; plan.notes.push(`${t.desc} has nothing it could be joined to.`); return; }
+  if (!owner || !node) { plan.ok = false; plan.notes.push('Whose is it? Nothing is left of the body it came from.'); return; }
+  if (!node.detached) { plan.notes.push(`The ${node.n} is still joined where it belongs.`); return; }
+  if (!piece && ctx.debris) piece = ctx.debris.list.find(q => q.owner === owner.id && (q.path === node.path || q.segs?.some(sg => sg.region === node.path)));
+  const at = piece ? ctx.debris.center(piece) : personPos(ctx, owner);
+  plan.wardOf = owner; plan.targetPos = at;
+  const home = personPos(ctx, owner);
+  const m = node.mass || 0.3;
+  const carry = (to, who) => {
+    const d = distM(at, to);
+    if (d > 0.2) { step(`carry the ${node.n} ${d.toFixed(1)} m back to ${who}`, 0.5 * m * 16, '½mv² at 4 m/s'); const rise = (at.y - to.y) / PXM; if (rise > 0) step(`lift it ${rise.toFixed(1)} m`, m * G * rise, 'mgh'); }
+  };
+  const knit = Math.max(node.bond || 0, 2 * (node.brk || 30));
+  const fxRejoin = () => { plan.fx.push({ k: 'person', id: owner.id, op: 'rejoin', path: node.path, cause: ctx.caster.name }); if (piece) plan.fx.push({ k: 'debris', group: piece.group, remove: true }); };
+  // what it was joined to: the body it hung in, and the parts beside it
+  const reg = regionOf(owner.body, node);
+  const besideNames = new Set([...(reg ? [reg.n] : []), ...((reg && reg !== node) ? reg.children.map(c => c.n).concat(...reg.children.map(c => c.aka || [])) : ['homo'])]);
+  if (re) {
+    if (goal && !besideNames.has(goal.lemma) && goal.lemma !== 'homo' && !goal.self) { plan.ok = false; plan.notes.push(`The ${node.n} was never joined to a ${goal.lemma}: "re-" can only join it back to what it was joined to.`); return; }
+    carry(home, owner === ctx.caster ? 'you' : owner.name);
+    step(`knit the ${node.n} back to the ${goal?.lemma || (reg && reg !== node ? reg.n : 'body')} it was torn from`, knit, node.n === 'cor' ? 'Plin. 11.37.182: from the heart two great veins run out to the body' : 'bond energy of the joining');
+    fxRejoin();
+    return;
+  }
+  // without re-: joined to the nearest thing of that name, wherever that is
+  if (!goal) { plan.ok = false; plan.notes.push(`Joined to what? Name it ("ad venam"), or say "re-" to join it back where it was.`); return; }
+  let best = null, bd = Infinity;
+  for (const p of ctx.persons) {
+    const hits = partsNamed(p.body, goal.lemma);
+    if (!hits.length) continue;
+    const d = distM(at, personPos(ctx, p));
+    if (d < bd) { bd = d; best = { p, n: hits.find(h => regionOf(p.body, h) === reg) || hits[0] }; }
+  }
+  if (!best) { plan.ok = false; plan.notes.push(`There is no ${goal.lemma} near the ${node.n} to join it to.`); return; }
+  carry(personPos(ctx, best.p), best.p === ctx.caster ? 'you' : best.p.name);
+  step(`join the ${node.n} to the nearest ${goal.lemma} (${best.p === owner ? 'its own' : best.p.name + "'s"})`, knit, 'bond energy of the joining');
+  if (best.p === owner && regionOf(owner.body, best.n) === reg) { plan.notes.push(`The nearest ${goal.lemma} happens to be its own.`); fxRejoin(); return; }
+  plan.notes.push(`The ${node.n} is joined to ${best.p === ctx.caster ? 'your' : best.p.name + "'s"} ${goal.lemma}, not to the body it came from: ${owner.name} gains nothing by it. ("re-" would have joined it back.)`);
+  if (piece) plan.fx.push({ k: 'debris', group: piece.group, remove: true });
+  plan.fx.push({ k: 'person', id: owner.id, op: 'lose', path: node.path });
 }
 
 function sameThing(a, b) {
@@ -359,7 +417,7 @@ function personAct(ctx, t, act, step, plan, o) {
   const fx = (op, extra = {}) => plan.fx.push({ k: 'person', id: p.id, op, ...extra });
   const away = Math.sign(t.pos.x - center(ctx.caster).x) || 1;
   const by = I ? `by ${I.person ? I.name : 'the ' + I.name}` : `by ${ctx.caster.name}'s word`;
-  if (p.body.dead && !['heal', 'push', 'pull', 'raise', 'move', 'burn', 'detach', 'break'].includes(act)) { plan.notes.push(`${t.desc} is already dead.`); plan.ok = false; return; }
+  if (p.body.dead && !['heal', 'repair', 'push', 'pull', 'raise', 'move', 'burn', 'detach', 'break'].includes(act)) { plan.notes.push(`${t.desc} is already dead.`); plan.ok = false; return; }
   switch (act) {
     case 'kill': {
       // every part whose breaking kills, by what it costs to reach it: a word reaches straight in,
@@ -400,18 +458,16 @@ function personAct(ctx, t, act, step, plan, o) {
     case 'heal': case 'repair': {
       const J = healCost(p.body);
       if (!J && !p.body.dead) return;
-      if (p.body.dead) { plan.notes.push('The dead cannot be healed. (Not even in Alagaësia.)'); plan.ok = false; return; }
+      if (p.body.dead && !(p.deadT > 0) && !ctx.rescue) { plan.notes.push('The body is gone: there is nothing left to heal.'); plan.ok = false; return; }
       step('re-knit broken tissue and make new blood', J, 'Σ bond energies + 20 kJ per kg blood');
+      if (p.body.dead) plan.notes.push('If nothing torn out is missing, the body lives again.');
       fx('heal'); if (self) plan.selfHeal = true;
       return;
     }
-    case 'ward': {
-      const W_ = o.strength === 'strong' ? 5000 : o.strength === 'gentle' ? 500 : 2000;
-      plan.wardOf = null;
-      step(`store ${fmtJ(W_)} in a ward around ${t.desc}`, W_, 'energy held ready to cancel any harm');
-      fx('ward', { add: W_ });
+    case 'ward':
+      plan.ok = false;
+      plan.notes.push('A ward is not a wall: it must say what it does. Write it as a condition in the subjunctive, e.g. "si cor meum moveatur, reiungatur ad venam" or "si moriar, saner". Whenever the first happens, the second is done, and you pay for it then.');
       return;
-    }
     case 'light': lightOn(ctx, plan, step, t.pos, p.id); return;
     case 'create': createMatter(plan, step, 'a human being', m); return;
     case 'open': case 'close': plan.notes.push('A person does not open or shut.'); plan.ok = false; return;
@@ -447,7 +503,10 @@ function partAct(ctx, t, act, step, plan, o) {
       const limbs = t.nodes.filter(n => !n.d || n.side || n.children.length);
       if (limbs.length) fx('detach', { paths: limbs.map(n => n.path), cause });
       const organs = t.nodes.filter(n => !limbs.includes(n));
-      if (organs.length) fx('break', { paths: organs.flatMap(n => layeredCost(p.body, n).path.map(q => q.path)), cause: `${cause}, torn out` });
+      // an organ is torn out whole: the way to it is broken, the organ itself comes away and lands at the caster's feet
+      const outer = organs.flatMap(n => layeredCost(p.body, n).path.filter(q => q !== n).map(q => q.path));
+      if (outer.length) fx('break', { paths: outer, cause });
+      if (organs.length) fx('detach', { paths: organs.map(n => n.path), cause, toward: center(ctx.caster) });
       return;
     }
     case 'burn':
@@ -461,7 +520,15 @@ function partAct(ctx, t, act, step, plan, o) {
       fx('break', { paths: t.nodes.map(n => n.path), cause });
       return;
     case 'extinguish': if (!t.nodes.some(n => n.burning)) return; step('smother the flame', 300, ''); fx('extinguish'); return;
-    case 'heal': case 'repair': personAct(ctx, { ...t, type: 'person' }, 'heal', step, plan, o); return;
+    case 'heal': case 'repair': {
+      const torn = t.nodes.filter(n => n.detached);
+      if (torn.length) plan.notes.push(`The ${torn[0].n} is torn out: healing cannot put it back. Join it back: "reiungatur".`);
+      const J = mendCost(p.body, t.nodes);
+      if (!J) return;
+      step(`mend the ${t.nodes.map(n => n.n).join(', ')}`, J, 'Σ bond energies of the broken tissue');
+      fx('mend', { paths: t.nodes.map(n => n.path) });
+      return;
+    }
     case 'light': lightOn(ctx, plan, step, t.pos, p.id); return;
     default: plan.notes.push(`That cannot be done to a ${t.nodes[0].n}.`); plan.ok = false;
   }

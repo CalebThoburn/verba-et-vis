@@ -62,6 +62,23 @@ Each step is itemised in the spell report with its formula (½mv², mgh, m·c·�
 
 **Wards** (`me tuere`, `protege me valde`) are stored energy. A spell aimed at someone must first deliver energy equal to their ward. Thrown stones and falls only wear the ward down by their kinetic energy. Digging by hand costs the same joules from your vis as the equivalent spell.
 
+## Wards are spells you write
+
+No one starts warded, and there is no energy shield. A ward is a condition, `si X, Y`, and the mood of the si-clause decides what kind it is:
+
+- **Subjunctive: a standing ward.** `si cor meum moveatur, reiungatur ad venam`. Whenever X comes to pass, Y is cast at once, *before* death is judged, and you pay for Y from your vis at that moment. If you can't pay, the usual overspend rule applies. Setting a ward costs 50 J of work to bind it to the thing it watches. You can hold up to 6, and they end when you die.
+- **Indicative: checked once, now.** `si cor Durzae movetur, reiungitur ad venam`. If X is true now, Y is cast; if not, nothing happens.
+- A dropped subject in the main clause is the thing the si-clause watches. A dropped subject in the si-clause is the speaker for a 1st-person verb (`si moriar, saner`) or the one addressed for a 2nd-person verb.
+- Things that can be watched: moved, torn away, broken, dead, burning, opened, shut, struck, knocked down, lifted. `non` in the si-clause reverses the condition.
+
+**re-** joins a thing back to what it was joined to:
+- `reiungatur ad venam` carries a torn-out heart back to its own body and knits it to the veins it came from (NH 11.37.182). The goal must be something it really was joined to.
+- `iungatur ad venam`, without re-, joins it to the *nearest* vein. A torn-out heart lands at the feet of whoever tore it out, so that vein is usually theirs, and its owner gains nothing.
+
+A torn-out organ's tissue is whole, so joining it back undoes the death. Healing (`sana`) mends broken tissue but cannot put back a part that is missing. A body can be brought back within the 6 seconds before it is gone, if nothing lethal remains. Reaching the heart also cuts a vein, so a rejoined heart still bleeds out unless the wound is healed: pair your wards.
+
+Lightning is now 900 J per mistake, since there is no ward to absorb it.
+
 ## What the words find
 
 Every noun is matched against everything in the world. The best fit wins: what the noun names exactly, then a loose piece of it, then something that has it as a part, then something made of it. Descriptors ("ianuam **clausam**"), "meus"/"tuus" and a genitive owner narrow the field. **Ties go to whatever is closest to the caster.** So `frange caput` breaks *your own* head. Say `frange caput hostis`. Genitives chain: `frange membranam cerebri Durzae`.

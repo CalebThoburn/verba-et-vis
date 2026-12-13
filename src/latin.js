@@ -289,7 +289,7 @@ function hint(lex, a, want) {
   }
   return '';
 }
-const INVERSE = { open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move' };
+const INVERSE = { open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
 
 /**
  * Parse an incantation into an intent:
@@ -389,6 +389,7 @@ export function parseSpell(lex, text, knownNames = []) {
   const intrans = vEntry?.intr;
   const isImpAct = vA && vA.mood === 'imp' && !passive;
   intent.mood = vA?.mood || (copula ? copula.a.mood : null);
+  intent.person = vA?.person || null;
   intent.voice = passive ? 'pas' : 'act';
 
   // choose case readings
@@ -475,7 +476,8 @@ export function parseSpell(lex, text, knownNames = []) {
   const prefixMod = (verbA) => {
     const p = verbA?.prefix;
     if (!p) return null;
-    if (['ex', 'e', 'ab', 'abs', 'a', 're'].includes(p)) return 'detach';
+    if (p === 're') { intent.re = true; return null; }      // re-: back to the way it was ("reiungatur": joined again to what it was joined to)
+    if (['ex', 'e', 'ab', 'abs', 'a'].includes(p)) return 'detach';
     if (['dis', 'di'].includes(p)) return 'break';
     if (['con', 'com', 'co'].includes(p)) return 'repair';
     if (p === 'de') return 'fall';
@@ -572,6 +574,7 @@ export function parseSpell(lex, text, knownNames = []) {
   } else {
     words.forEach((w, i) => { if (!role.has(i) && w.analyses.length) formErr(i, `"${w.word}" has no place in this sentence.`); });
   }
+  intent.baseAction = action;
   if (intent.neg && action) {
     const inv = INVERSE[action];
     if (inv) { notes.push(`"non" inverts the act: ${action} → ${inv}.`); action = inv; }
@@ -580,3 +583,48 @@ export function parseSpell(lex, text, knownNames = []) {
   intent.action = action; intent.patient = patient; intent.agent = agent;
   return intent;
 }
+
+
+// ---------- conditions: "si ..., ..." ----------
+// The mood of the si-clause decides what kind of spell it is:
+//   subjunctive "si cor moveatur, reiungatur ad venam"  -> a standing ward: whenever the first happens, the second is done
+//   indicative  "si cor movetur, reiungitur ad venam"   -> checked once, now: if the first is true, the second is done
+const WATCHABLE = ['move', 'detach', 'break', 'kill', 'burn', 'open', 'close', 'throw', 'fall', 'raise'];
+export function parseCast(lex, text, knownNames = []) {
+  const toks = (text.match(/[^\s,.;:!?"'()]+|,/g) || []);
+  const siAt = toks.findIndex(t => norm(t) === 'si');
+  if (siAt < 0) return parseSpell(lex, text, knownNames);
+  // "si A, B" or "B, si A"
+  let condToks, thenToks;
+  if (siAt === 0) {
+    const c = toks.indexOf(',');
+    if (c < 0) return refuseIntent(lex, text, knownNames, 'Mark where the si-clause ends with a comma: "si cor moveatur, reiungatur ad venam".');
+    condToks = toks.slice(1, c); thenToks = toks.slice(c + 1);
+  } else {
+    thenToks = toks.slice(0, siAt).filter((t, i, a) => !(t === ',' && i === a.length - 1)); condToks = toks.slice(siAt + 1);
+  }
+  const join = (a) => a.join(' ').replace(/ ,/g, ',');
+  const A = parseSpell(lex, join(condToks), knownNames), B = parseSpell(lex, join(thenToks), knownNames);
+  const intent = {
+    conditional: true, cond: A, then: B, words: [...A.words, ...B.words], fuzzy: (A.fuzzy || 0) + (B.fuzzy || 0),
+    errors: [...A.errors, ...B.errors], notes: [...A.notes, ...B.notes], refuse: A.refuse || B.refuse || null, action: B.action, patient: null, adverbs: [],
+  };
+  const siWord = { word: 'si', analyses: [{ lemma: 'si', pos: 'conj' }], via: 'exact', heard: 'si' };
+  intent.words.unshift(siWord);
+  // the si-clause states a fact or a possibility; it cannot command
+  if (A.mood === 'imp') intent.errors.push({ word: A.words.find(w => w.analyses.some(a => a.mood === 'imp'))?.word || '?', kind: 'form', msg: 'A si-clause cannot be a command: use the indicative (checked once) or the subjunctive (a standing ward).' });
+  else if (!A.mood && A.baseAction) intent.errors.push({ word: '?', kind: 'form', msg: 'The si-clause needs a finite verb.' });
+  if (!A.baseAction && !intent.errors.length) intent.refuse = intent.refuse || 'The si-clause names nothing that can happen.';
+  if (A.baseAction && !WATCHABLE.includes(A.baseAction)) intent.refuse = intent.refuse || `The magic cannot watch for "${A.verb}": it can watch for a thing being moved, torn away, broken, killed, burning, opened, shut, struck, falling or lifted.`;
+  // a dropped subject in the si-clause is the speaker (moriar) or the one addressed (moriaris)
+  if (!A.patient && A.person === 1) A.patient = { lemma: 'ego', self: true, num: 'sg', pos: 'pron', mods: [], desc: [] };
+  if (!A.patient && A.person === 2) A.patient = { lemma: 'tu', you: true, num: 'sg', pos: 'pron', mods: [], desc: [] };
+  if (!A.patient && B.patient && A.baseAction) A.patient = B.patient;      // "sanetur cor, si frangatur"
+  // a dropped subject in the main clause is the thing the si-clause is about
+  if (!B.patient && B.action) { B.patient = A.patient; B.inherited = true; }
+  intent.standing = A.mood === 'subj';
+  intent.condNeg = !!A.neg;
+  intent.mood = A.mood;
+  return intent;
+}
+function refuseIntent(lex, text, knownNames, why) { const it = parseSpell(lex, text.replace(/\bsi\b/i, ''), knownNames); it.refuse = why; return it; }

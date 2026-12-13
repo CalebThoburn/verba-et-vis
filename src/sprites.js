@@ -139,6 +139,7 @@ export function drawSeg(g, a, b, kind, look, key, extra = {}) {
     }
     case 'hinge': px(-2.5, 0, 5, 4, '#3a3a40'); px(-2.5, 0, 5, 1, '#55555c'); break;
     case 'bolt': px(-1.5, 0, 3, 8, '#777'); px(-1.5, 0, 1, 8, '#999'); break;
+    case 'organ': px(-2, 0, 4, 3, '#7a1414'); px(-2, 0, 2, 1, '#a83030'); break;
     case 'stone': px(-3, 0, 6, 6, '#5c5c62'); px(-3, 0, 3, 2, '#8a8a92'); break;
     case 'tileFrag': g.drawImage(extra.atlas.atlas || extra.atlas, extra.v * TILE + extra.qx * 8, extra.m * TILE + extra.qy * 8, 8, 8, -4, 0, 8, 8); break;
   }

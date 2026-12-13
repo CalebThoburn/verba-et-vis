@@ -6,7 +6,7 @@ export function buildBody(things) {
   const make = (spec, path) => {
     const node = {
       n: spec.n, path, mass: spec.mass || 0, brk: spec.break || 0, bond: spec.bond || 0, d: spec.d ?? 0,
-      vital: spec.vital || null, bleed: spec.bleed || 0, side: !!spec.side, fluid: !!spec.fluid, aka: spec.aka || [], note: spec.note || null,
+      vital: spec.vital || null, offpath: !!spec.offpath, bleed: spec.bleed || 0, side: !!spec.side, fluid: !!spec.fluid, aka: spec.aka || [], note: spec.note || null,
       material: spec.material || null, kindling: spec.kindling || 0, ignite: spec.ignite || 0,
       broken: false, burning: 0, detached: false, children: [],
     };
@@ -54,7 +54,7 @@ export function status(body) {
 
 /** Break one part. What happens next is the part's own nature. */
 export function breakPart(body, node, cause) {
-  if (node.broken) return node;
+  if (node.broken) { node.torn = false; return node; }      // a torn-out part smashed is now truly broken
   node.broken = true;
   if (body.dead) return node;
   const why = (txt) => `${txt}${node.note ? ` — ${node.note}` : ''}`;
@@ -66,8 +66,9 @@ export function breakPart(body, node, cause) {
 }
 function setTimer(body, t, cause) { if (!body.timer || body.timer.t > t) body.timer = { t, cause }; }
 
+/** Tear a part loose. Its tissue is whole, only its joining is gone ("torn"), so it can be joined back. */
 export function detachPart(body, node, cause) {
-  walk(node, x => breakPart(body, x, cause));
+  walk(node, x => { if (!x.broken) { x.torn = true; breakPart(body, x, cause ? `${cause}, torn out` : 'torn out'); } });
   node.detached = true;
   if (node.n === 'caput' || node.n === 'collum') { body.dead = true; body.cause = `beheaded (${cause || 'torn away'})`; }
 }
@@ -79,7 +80,7 @@ export function impact(body, region, joules, cause) {
   let e = joules;
   for (let depth = 0; depth <= 4; depth++) {
     const layer = [];
-    walk(reg, x => { if (x !== reg && x.d === depth && !x.side && !x.fluid && !x.broken && x.brk > 0) layer.push(x); });
+    walk(reg, x => { if (x !== reg && x.d === depth && !x.side && !x.fluid && !x.offpath && !x.broken && x.brk > 0) layer.push(x); });
     if (!layer.length) continue;
     const p = layer[0];
     if (e < p.brk) break;
@@ -94,7 +95,7 @@ export function layeredCost(body, node) {
   let J = 0; const path = [];
   for (let depth = 0; depth < node.d; depth++) {
     const layer = [];
-    walk(reg, x => { if (x !== reg && x.d === depth && !x.side && !x.fluid && !x.broken && x.brk > 0) layer.push(x); });
+    walk(reg, x => { if (x !== reg && x.d === depth && !x.side && !x.fluid && !x.offpath && !x.broken && x.brk > 0) layer.push(x); });
     if (!layer.length) continue;
     layer.sort((a, b) => a.brk - b.brk);
     J += layer[0].brk; path.push(layer[0]);
@@ -102,10 +103,11 @@ export function layeredCost(body, node) {
   return { J: J + node.brk, path: [...path, node] };
 }
 
-function detachedAbove(body, x) { const r = regionOf(body, x); return !!r?.detached; }
+/** True if the part, or anything it hangs from, has been torn loose: healing cannot put it back, only rejoining. */
+function detachedAbove(body, x) { let hit = false; walk(body.root, y => { if (y.detached && (x === y || x.path.startsWith(y.path + '/'))) hit = true; }); return hit; }
 export function heal(body) {
   let cost = 0;
-  walk(body.root, x => { if (x.broken && !detachedAbove(body, x)) { cost += x.brk + x.bond; x.broken = false; } x.burning = 0; });
+  walk(body.root, x => { if (x.broken && !detachedAbove(body, x)) { cost += x.brk + x.bond; x.broken = false; x.torn = false; } x.burning = 0; });
   cost += body.bloodLoss * 20000;
   body.blood = 5; body.bloodLoss = 0; body.timer = null;
   return cost;
@@ -116,21 +118,46 @@ export function healCost(body) {
   return cost + body.bloodLoss * 20000;
 }
 
+/** Mend only these parts (and what is inside them), unless they are torn loose. */
+export function mend(body, nodes) {
+  let cost = 0;
+  for (const n of nodes) walk(n, x => { if (x.broken && !detachedAbove(body, x)) { cost += x.brk + (x.bond || 0); x.broken = false; x.torn = false; } x.burning = 0; });
+  return cost;
+}
+export function mendCost(body, nodes) { let c = 0; for (const n of nodes) walk(n, x => { if (x.broken && !detachedAbove(body, x)) c += x.brk + (x.bond || 0); }); return c; }
+/** Join a torn-out part back where it was: its tissue was whole, so it lives again. */
+export function rejoin(body, node) {
+  if (!node.detached) return false;
+  walk(node, x => { if (x.torn) { x.broken = false; x.torn = false; } });
+  node.detached = false;
+  return true;
+}
+/** Is this body dead, by its state? (Used to undo a death a ward prevented.) */
+export function lethal(body) {
+  let dead = !!body.expired || body.blood < 2.5;
+  walk(body.root, x => {
+    if (x.broken && (x.vital === 'death' || x.vital === 'laugh')) dead = true;
+    if (x.detached && (x.n === 'caput' || x.n === 'collum')) dead = true;
+  });
+  return dead;
+}
+
 export function serialize(body) {
   const b = [], f = [], dt = [];
-  walk(body.root, x => { if (x.broken) b.push(x.path); if (x.burning > 0) f.push(x.path); if (x.detached) dt.push(x.path); });
-  return { b, f, dt, bl: +body.blood.toFixed(2), d: body.dead ? 1 : 0, l: body.laughing ? 1 : 0 };
+  const tn = [];
+  walk(body.root, x => { if (x.broken) b.push(x.path); if (x.torn) tn.push(x.path); if (x.burning > 0) f.push(x.path); if (x.detached) dt.push(x.path); });
+  return { b, f, dt, tn, bl: +body.blood.toFixed(2), d: body.dead ? 1 : 0, l: body.laughing ? 1 : 0 };
 }
 /** Apply a remote body state; reports what newly happened so the observer can show it. */
 export function deserialize(body, s) {
   const newlyDetached = [];
-  const died = !body.dead && !!s.d;
+  const died = !body.dead && !!s.d, revived = body.dead && !s.d;
   walk(body.root, x => {
-    x.broken = s.b.includes(x.path); x.burning = s.f.includes(x.path) ? 1 : 0;
+    x.broken = s.b.includes(x.path); x.torn = (s.tn || []).includes(x.path); x.burning = s.f.includes(x.path) ? 1 : 0;
     const dt = (s.dt || []).includes(x.path);
     if (dt && !x.detached) newlyDetached.push(x);
     x.detached = dt;
   });
   body.blood = s.bl; body.dead = !!s.d; body.laughing = !!s.l;
-  return { newlyDetached, died };
+  return { newlyDetached, died, revived };
 }

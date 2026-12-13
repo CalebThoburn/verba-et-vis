@@ -1,7 +1,8 @@
 import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
-import { Lexicon, parseSpell, norm } from './latin.js';
+import { Lexicon, parseSpell, parseCast, norm } from './latin.js';
+import { bindCondition, conditionValue, triggered, holdsNow } from './wards.js';
 import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
-import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk } from './body.js';
+import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal } from './body.js';
 import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION } from './sprites.js';
 import { Wreckage } from './debris.js';
 import { Net } from './net.js';
@@ -15,8 +16,9 @@ const lex = new Lexicon(lexSrc, attested);
 const GAME_G = 1400;                         // px/s² for walking and jumping (Terraria-like feel)
 const VSCALE = Math.sqrt(GAME_G / (G * PXM)); // converts real vertical speeds so heights come out right
 const PROJ_G = G * PXM;                      // projectiles fly under real gravity
-const VIS_MAX = 30000, VIS_REGEN = 250, SPAWN_WARD = 4000;
-const LIGHTNING_J = 2500;                     // per mistake: the ancient language punishes the careless
+const VIS_MAX = 30000, VIS_REGEN = 250, SPAWN_WARD = 0;   // no one is born warded: wards are spells you write ("si ..., ...")
+const WARD_BIND = 50, MAX_WARDS = 6;                    // J of work to set a ward watching; how many one person can hold
+const LIGHTNING_J = 900;                      // per mistake: the ancient language punishes the careless
 const $ = (id) => document.getElementById(id);
 
 // ------------------------------------------------------------------ state
@@ -45,7 +47,7 @@ const net = new Net({
 
 function newPerson(id, name, color, x, y, extra = {}) {
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: VIS_MAX, ward: SPAWN_WARD, body: buildBody(comp.things), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, ...extra };
+  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: VIS_MAX, ward: SPAWN_WARD, body: buildBody(comp.things), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
 }
 
 // ------------------------------------------------------------------ start
@@ -59,7 +61,7 @@ function start(seed, mode) {
   persons.set(myId, me);
   if (mode !== 'guest') {
     const s2 = world.spawns[1];
-    persons.set('dummy', newPerson('dummy', 'Simulacrum', '#7a7a50', s2.x - 40, s2.y, { isDummy: true, ward: 1000 }));
+    persons.set('dummy', newPerson('dummy', 'Simulacrum', '#7a7a50', s2.x - 40, s2.y, { isDummy: true, ward: 0 }));
     if (mode === 'practice') { const d = persons.get('dummy'); d.x = sp.x + 120; d.y = sp.y; }
   }
   $('lobby').hidden = true; ['hud', 'log', 'spellbar'].forEach(i => $(i).hidden = false);
@@ -90,7 +92,8 @@ function absorb(s) {
   Object.assign(p, { name: s.name, color: s.color, tx: s.x, ty: s.y, vx: s.vx, vy: s.vy, face: s.face, vis: s.vis, ward: s.ward, castT: s.castT, kills: s.kills, deaths: s.deaths, onGround: s.onGround });
   if (p.x === undefined || Math.hypot(p.x - s.x, p.y - s.y) > 120) { p.x = s.x; p.y = s.y; }
   const pose = poseOf(p, time), look = lookOf(p);
-  const { newlyDetached, died } = deserialize(p.body, s.body);
+  const { newlyDetached, died, revived } = deserialize(p.body, s.body);
+  if (revived && p.corpseId) { wreck.removeGroup(p.corpseId); p.corpseId = null; logNote(`${p.name} lives again.`); }
   // what the owner says broke off, we see fall off
   newlyDetached.forEach(n => limbFalls(p, n, pose, look));
   if (died) corpseFalls(p, pose);
@@ -177,6 +180,8 @@ function applyFx(list, from) {
       case 'inv': if (from === myId) me.inv[f.item] = Math.max(0, (me.inv[f.item] || 0) + f.n); break;
       case 'person': {
         const p = persons.get(f.id); if (!p) break;
+        if (f.op === 'detach' && f.toward) f.paths.forEach(path => { const n = byPath(p.body, path); if (n) organFalls(p, n, f.toward); });
+        if (f.op === 'rejoin' || f.op === 'lose') wreck.list.filter(q => q.owner === p.id && (q.path === f.path)).forEach(q => wreck.removeGroup(q.group));
         if (!authoritative(p)) break;          // the owner applies it and reports their new state
         personFx(p, f, from);
         break;
@@ -197,17 +202,41 @@ function personFx(p, f, from) {
     case 'stun': p.stunT = f.t; break;
     case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
     case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; if (p.body.blood < 2.5) { p.body.dead = true; p.body.cause = 'bled white'; } break;
+    case 'mend': mend(p.body, f.paths.map(path => byPath(p.body, path)).filter(Boolean)); break;
+    case 'rejoin': { const n = byPath(p.body, f.path); if (n && rejoin(p.body, n)) { const seg = REGION_SEG[n.path] || (n.path === 'homo/collum' ? 'caput' : null); if (seg) wreck.removeGroup(`limb:${p.id}:${p.deaths}:${seg}`); } break; }
+    case 'lose': { const n = byPath(p.body, f.path); if (n) walk(n, x => { x.torn = false; }); break; }
     case 'glide': p.glide = { from: { x: p.x, y: p.y }, to: { x: f.to.x - p.w / 2, y: f.to.y - p.h / 2 }, t0: time, dur: f.dur }; p.vx = 0; p.vy = 0; break;
   }
+  if (['vel', 'glide'].includes(f.op)) p.events.move = time;
+  if (['impact', 'break', 'detach'].includes(f.op)) p.events.hit = time;
+  if (f.op === 'stun') p.events.fall = time;
   if (f.op === 'detach' && !was) { const pose = poseOf(p, time), look = lookOf(p); f.paths.forEach(path => { const n = byPath(p.body, path); if (n) limbFalls(p, n, pose, look); }); }
   p.lastHitBy = from;
-  if (!was && p.body.dead) die(p, p.body.cause || 'slain', from);
+  afterHarm(p, was, from, ['mend', 'rejoin', 'heal'].includes(f.op));
+}
+/** After anything happens to a body: wards that watch it fire first, then the body is judged dead or alive. */
+function afterHarm(p, was, by, mending) {
+  if (authoritative(p)) checkWards();
+  if (p.body.dead && !lethal(p.body)) {
+    if (was && p.deadT > 0 && (mending || p.wardSaved)) revive(p, by);
+    else if (!(p.deadT > 0)) { p.body.dead = false; p.body.cause = null; p.body.laughing = false; }
+  }
+  if (!was && p.body.dead) die(p, p.body.cause || 'slain', by);
+}
+function revive(p, by) {
+  Object.assign(p.body, { dead: false, cause: null, laughing: false });
+  p.deadT = 0; p.deaths = Math.max(0, p.deaths - 1);
+  if (p.corpseId) { wreck.removeGroup(p.corpseId); p.corpseId = null; }
+  if (p === me) $('death').hidden = true;
+  logNote(`✦ ${p.name} lives again${by && persons.get(by) && by !== p.id ? ', by ' + persons.get(by).name + "'s word" : ''}.`);
 }
 function die(p, cause, by) {
+  if (p.deadT > 0) return;
   const pose = poseOf(p, time);
   p.body.dead = true; p.body.cause = cause; p.deadT = 6; p.deaths++;
   corpseFalls(p, pose);
   if (p.body.laughing) bubble(p.id, 'ha… ha ha…');
+  if (p.wards?.length) { logNote(`${p.name}'s ${p.wards.length} ward${p.wards.length > 1 ? 's' : ''} die with them.`); p.wards = []; }
   if (by && by !== p.id) { const k = persons.get(by); if (k && !k.remote) k.kills++; }
   net.send({ t: 'death', id: p.id, name: p.name, by: by || p.id, cause });
   logNote(`☠ ${p.name} died: ${cause}.`, 'death');
@@ -215,7 +244,7 @@ function die(p, cause, by) {
 }
 function respawn(p) {
   const sp = p.isDummy ? { x: world.spawns[1].x - 40, y: world.spawns[1].y } : world.spawns[p.id === 'host' || p.id === 'me' ? 0 : 1];
-  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: VIS_MAX, ward: p.isDummy ? 1000 : SPAWN_WARD, body: buildBody(comp.things), deadT: 0, stunT: 0, fallY: sp.y });
+  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: VIS_MAX, ward: 0, wards: [], events: {}, body: buildBody(comp.things), deadT: 0, stunT: 0, fallY: sp.y });
   if (p === me) $('death').hidden = true;
 }
 // ------------------------------------------------------------------ breaking into parts
@@ -237,6 +266,20 @@ function corpseFalls(p, pose) {
   const keys = Object.keys(SEG_REGION).filter(k => !look.detached[k]);
   if (!keys.length) return;
   wreck.fromPerson(id, p, pose, look, keys, { x: p.vx, y: p.vy }, { corpse: true });
+  p.corpseId = id;
+}
+/** An organ torn out whole: a small piece of the same flesh, flung toward whoever tore it. */
+function organFalls(p, node, toward) {
+  if (REGION_SEG[node.path] || node.path === 'homo/collum') return;
+  const id = `organ:${p.id}:${p.deaths}:${node.path}`;
+  if (wreck.get(id)) return;
+  const c = { x: p.x + 6, y: p.y + 18 };
+  const tw = toward || { x: c.x + (Math.random() - .5) * 40, y: c.y };
+  const pc = wreck.add(wreck.rod(id, id, c.x, c.y, 3, 'organ', {}, node.n, node.mass || 0.3, 0, null, 'caro'));
+  pc.owner = p.id; pc.path = node.path;
+  const dx = tw.x - c.x, T = 0.6;
+  wreck.kick(id, dx / T, -GAME_G * T / 2 - 40);
+  for (let k = 0; k < 18; k++) particles.push({ x: c.x, y: c.y, vx: dx / T * 0.5 + (Math.random() - .5) * 80, vy: -Math.random() * 160, life: .9, c: '#8a1010', grav: 1 });
 }
 function treeFx(f) {
   const t = world.trees.find(x => x.id === f.id); if (!t) return;
@@ -301,35 +344,86 @@ function cast(text) {
   if (me.stunT > 0) { logNote('You cannot speak: you are stunned.'); return; }
   const st0 = bodyStatus(me.body);
   if (st0.mute) { logNote('You have no voice: the words of power need a tongue and a windpipe (Plin. 11.37.175-176).'); bubble(myId, '…'); return; }
-  const intent = parseSpell(lex, text, names());
+  const intent = parseCast(lex, text, names());
   if (intent.errors.length) return smite(text, intent);
   if (intent.refuse) { logNote(intent.refuse); return; }
-  const ctx = { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp };
-  const plan = castSpell(ctx);
   me.castT = 0.7;
+  if (intent.conditional) return castConditional(text, intent);
+  const plan = castSpell(baseCtx(intent));
+  const outcome = spend(plan, text);
+  const report = buildReport(text, intent, plan, outcome, me.name);
+  addEntry(report, true);
+  bubble(myId, text);
+  net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
+}
+function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, ...extra }; }
+/** Pay for a plan from your vis and make it happen; or, if it costs more than you have, it takes everything and fails. */
+function spend(plan, text) {
   const total = plan.total || 0;
-  let outcome;
   if (total <= me.vis) {
     me.vis -= total;
     const ids = (list) => list.forEach(f => { if (['proj', 'shatter', 'carry', 'stone'].includes(f.k) && !f.id) f.id = uid(); if (f.then) ids(f.then); });
     ids(plan.fx);
     applyFx(plan.fx, myId); broadcastFx(plan.fx);
-    outcome = plan.steps.length ? 'done' : 'nothing';
-  } else {
-    // the spell takes everything you have, and fails
-    const delivered = me.vis * ETA / ((plan.range || 1) * (plan.fuzz || 1));
-    me.vis = 0;
-    // what was delivered wears down the wards it met, in turn
-    let left = delivered; const fx = [];
-    for (const w of plan.wardList || []) { const take = Math.min(left, w.ward); left -= take; fx.push({ k: 'person', id: w.id, op: 'ward', set: w.ward - take }); }
-    if (fx.length) { applyFx(fx, myId); broadcastFx(fx); }
-    if (room.lenient) { me.stunT = 5; outcome = 'faint'; }
-    else { outcome = 'death'; die(me, `spent beyond strength on "${text}" (${fmtJ(total)} needed)`, myId); }
+    return plan.steps.length ? 'done' : 'nothing';
   }
-  const report = buildReport(text, intent, plan, outcome, me.name);
-  addEntry(report, true);
-  bubble(myId, text);
-  net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
+  me.vis = 0;
+  if (room.lenient) { me.stunT = 5; return 'faint'; }
+  die(me, `spent beyond strength on "${text}" (${fmtJ(total)} needed)`, myId);
+  return 'death';
+}
+
+// ------------------------------------------------------------------ wards: "si ..., ..."
+function castConditional(text, intent) {
+  const ctx = baseCtx(intent.cond);
+  const bound = bindCondition(ctx, intent.cond);
+  const say = (report) => { addEntry(report, true); bubble(myId, text); net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } }); };
+  const base = { who: me.name, text, words: buildReport(text, intent, { steps: [], notes: [] }, 'nothing', me.name).words, notes: [...intent.notes], steps: [], base: 0, ward: 0, range: 1, dist: 0, fuzz: 1 + 0.15 * (intent.fuzzy || 0), total: 0, visLeft: me.vis, cite: null, comp: null };
+  if (bound.why) return say({ ...base, action: 'ward', outcome: 'nothing', notes: [...base.notes, bound.why] });
+  if (intent.standing) {
+    // a standing ward: bind it to the thing, and pay only for watching now; each firing is paid when it fires
+    const d = Math.hypot(bound.cand.pos.x - (me.x + 6), bound.cand.pos.y - (me.y + 22)) / PXM, range = 1 + d / 20;
+    const plan = { steps: [{ what: `bind a ward to watch ${bound.desc}`, J: WARD_BIND, how: 'the attention the ward holds' }], fx: [], notes: [], total: WARD_BIND / ETA * range * base.fuzz, range, dist: d };
+    const outcome = spend(plan, text);
+    if (outcome === 'done') {
+      me.wards.push({ id: uid(), text, cond: intent.cond, then: intent.then, bound, prev: conditionValue(bound, ctx) });
+      if (me.wards.length > MAX_WARDS) { const old = me.wards.shift(); logNote(`Your oldest ward ("${old.text}") lapses: no one can hold more than ${MAX_WARDS}.`); }
+    }
+    return say({ ...base, action: 'ward', target: bound.desc, steps: plan.steps, base: WARD_BIND, range, dist: d, total: plan.total, outcome, visLeft: me.vis,
+      notes: [...base.notes, `Subjunctive: a standing ward. Whenever ${describeCond(intent.cond, bound)}, "${thenText(text)}" is cast, and you pay for it then. It ends when you die.`] });
+  }
+  // indicative: look once, now
+  if (!holdsNow(bound, ctx, time)) return say({ ...base, action: 'check', target: bound.desc, outcome: 'nothing', notes: [...base.notes, `Indicative: checked once. It is not so that ${describeCond(intent.cond, bound)}: nothing is done.`] });
+  const res = fireThen(intent.then, bound, text, 'once');
+  say({ ...res.report, notes: [`Indicative: checked once. It is so that ${describeCond(intent.cond, bound)}, so:`, ...res.report.notes] });
+}
+const thenText = (text) => { const m = text.split(','); return (/^\s*si\b/i.test(text) ? m.slice(1) : m.slice(0, -1)).join(',').trim() || text; };
+function describeCond(A, b) { return `${b.desc} ${b.neg ? 'is not' : 'is'} ${({ move: 'moved', detach: 'torn away', break: 'broken', kill: 'dead', burn: 'burning', open: 'open', close: 'shut', throw: 'struck', fall: 'knocked down', raise: 'lifted' })[A.baseAction] || A.baseAction}`; }
+/** Cast the main clause of a ward. Its dropped subject is the very thing the si-clause watches. */
+function fireThen(B, bound, text, why) {
+  const sameThing = B.inherited || (B.patient && !B.patient.poss && B.patient.lemma === (bound.cand.nodes?.[0]?.n ?? null));
+  const plan = castSpell(baseCtx(B, { presetTarget: sameThing ? bound.cand : null, rescue: true }));
+  const outcome = spend(plan, text);
+  const report = buildReport(text, B, plan, outcome, why === 'once' ? me.name : `${me.name}'s ward`);
+  return { plan, outcome, report };
+}
+let wardDepth = 0;
+function checkWards() {
+  if (!me || !me.wards.length || wardDepth > 2) return;
+  wardDepth++;
+  try {
+    const ctx = baseCtx(null);
+    for (const w of [...me.wards]) {
+      if (!triggered(w, ctx)) continue;
+      me.wardSaved = true;
+      const res = fireThen(w.then, w.bound, w.text, 'ward');
+      me.wardSaved = false;
+      res.report.notes.unshift(`The ward fires: ${describeCond(w.cond, w.bound)}.`);
+      addEntry(res.report, true);
+      net.send({ t: 'say', id: myId, text: w.text, report: { ...res.report, mine: false } });
+      bubble(myId, '✦ ' + w.text);
+    }
+  } finally { wardDepth--; }
 }
 
 /** A misspoken word: lightning strikes the speaker. The spell itself never happens. */
@@ -352,7 +446,8 @@ function smite(text, intent) {
   addEntry(report, true);
   bubble(myId, text);
   net.send({ t: 'say', id: myId, text, report });
-  if (me.body.dead) die(me, me.body.cause, myId);
+  me.events.hit = time;
+  afterHarm(me, false, myId);
 }
 
 function buildReport(text, intent, plan, outcome, who) {
@@ -417,7 +512,8 @@ function bubble(id, text) { bubbles.push({ id, text, until: time + 4 }); }
 $('incant').addEventListener('input', () => {
   const v = $('incant').value;
   if (!v.trim() || !room.lenient) { $('preview').textContent = ''; return; }   // in a true duel you learn your mistakes from the lightning
-  const it = parseSpell(lex, v, names());
+  const it = parseCast(lex, v, names());
+  if (it.conditional && !it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">${it.standing ? 'ward (subjunctive): whenever' : 'check once (indicative): if'}</span> ${esc(it.cond.baseAction || '?')}${it.condNeg ? ' (not)' : ''} · ${esc(it.cond.patient?.self ? 'you' : it.cond.patient?.lemma || '?')} <span style="color:#9cf">→</span> ${esc(it.then.action || '?')}${it.then.re ? ' (back to where it was)' : ''}${it.then.goal ? ' · to ' + esc(it.then.goal.lemma) : ''}`; return; }
   if (it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">⚡ ${it.errors.map(e => e.msg.replace(/[<>&]/g, '')).join(' · ')}</span>`; return; }
   $('preview').innerHTML = it.words.map(w => `<span style="color:${w.via === 'exact' ? '#e8c060' : w.via === 'unknown' ? '#f87' : w.via === 'fuzzy' ? '#fc7' : '#9cf'}">${w.via === 'exact' ? w.word : w.via === 'unknown' ? w.word + '?' : w.heard}</span>`).join(' ') + (it.action ? ` → <b>${it.action}</b>${it.patient ? ' · ' + (it.patient.self ? 'yourself' : it.patient.name || it.patient.lemma) + (it.patient.poss ? ' of ' + (it.patient.poss.self ? 'you' : it.patient.poss.lemma) : '') : ''}` : '');
 });
@@ -511,8 +607,9 @@ function updateMe(dt) {
     if (hM > 3 && !inWater) {
       let J = 70 * G * (hM - 3);
       const absorbed = Math.min(p.ward, J); p.ward -= absorbed; J -= absorbed;
-      if (J > 0) { impact(p.body, 'crus', J, `fell ${hM.toFixed(1)} m`); if (J > 900) impact(p.body, 'caput', J - 900, `fell ${hM.toFixed(1)} m`); }
-      if (p.body.dead) die(p, p.body.cause, p.lastHitBy);
+      const was = p.body.dead;
+      if (J > 0) { impact(p.body, 'crus', J, `fell ${hM.toFixed(1)} m`); if (J > 900) impact(p.body, 'caput', J - 900, `fell ${hM.toFixed(1)} m`); p.events.hit = time; p.events.fall = time; }
+      afterHarm(p, was, p.lastHitBy);
     }
     p.fallY = p.y;
   }
@@ -565,7 +662,7 @@ function bodyClock(p, dt) {
   if (!tm || p.body.dead) return false;
   tm.t -= dt;
   if (Math.random() < dt * 3) bubble(p.id, '…');
-  if (tm.t <= 0) { p.body.dead = true; p.body.cause = tm.cause; die(p, tm.cause, p.lastHitBy); return true; }
+  if (tm.t <= 0) { p.body.timer = null; p.body.expired = true; p.body.dead = true; p.body.cause = tm.cause; afterHarm(p, false, p.lastHitBy); return p.body.dead; }
   return false;
 }
 function glide(p) {
@@ -589,7 +686,6 @@ function updateDummy(p, dt) {
     p.fallY = p.y;
   }
   livingHazards(p, dt);
-  p.ward = Math.min(1000, p.ward + 20 * dt);    // the effigy slowly re-wards itself
 }
 
 function place() {
@@ -628,7 +724,8 @@ function updateThings(dt) {
         const res = J > 0 ? impact(hit.body, region, J, `struck by a hurled ${pr.kind === 'lapis' ? 'stone' : pr.mat}`) : { broken: [] };
         hit.vx += pr.vx * pr.mass / 70; hit.knock = 0.3;
         if (hit === me || hit.isDummy) logNote(`${hit.name} is struck in the ${region} by ${fmtJ(0.5 * pr.mass * v2)}: ward absorbs ${fmtJ(ab)}${res.broken.length ? ', breaks ' + res.broken.join(', ') : ''}.`);
-        if (!was && hit.body.dead) die(hit, hit.body.cause, pr.owner);
+        hit.events.hit = time;
+        afterHarm(hit, was, pr.owner);
         net.send({ t: 'projhit', id: pr.id });
       }
       for (let k = 0; k < 10; k++) particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - .5) * 120, vy: -Math.random() * 120, life: .6, c: '#8a1010', grav: 1 });
@@ -660,7 +757,8 @@ function updateThings(dt) {
       let left = J; const ab = Math.min(p.ward, left); p.ward -= ab; left -= ab;
       const was = p.body.dead;
       if (left > 0) impact(p.body, 'caput', left, `crushed by falling ${b.m}`);
-      if (!was && p.body.dead) die(p, p.body.cause, p.lastHitBy);
+      p.events.hit = time;
+      afterHarm(p, was, p.lastHitBy);
     }
   }
   for (const d of world.doors) {
@@ -867,7 +965,7 @@ let hudT = 0;
 function hud(dt) {
   hudT += dt; if (hudT < 0.1) return; hudT = 0;
   $('vis-bar').style.width = (100 * me.vis / VIS_MAX) + '%'; $('vis-txt').textContent = fmtJ(me.vis);
-  $('ward-bar').style.width = Math.min(100, 100 * me.ward / 10000) + '%'; $('ward-txt').textContent = fmtJ(me.ward);
+  $('ward-bar').style.width = Math.min(100, 100 * me.wards.length / MAX_WARDS) + '%'; $('ward-txt').textContent = `${me.wards.length}`; $('ward-bar').parentElement.parentElement.title = me.wards.map(w => w.text).join('\n') || 'No wards. Write one: si cor meum moveatur, reiungatur ad venam';
   $('blood-bar').style.width = (100 * me.body.blood / 5) + '%'; $('blood-txt').textContent = me.body.blood.toFixed(2) + ' kg';
   const broken = []; walk(me.body.root, n => { if (n.broken && n.n !== 'homo') broken.push(n.path.split('/').slice(1).join(' › ').replace(/\d/g, '')); });
   const st = me.status || {};
@@ -940,6 +1038,7 @@ function loop(now) {
     else if (p.remote) { if (p.tx !== undefined) { p.x += (p.tx - p.x) * 0.3; p.y += (p.ty - p.y) * 0.3; } p.status = bodyStatus(p.body); }
   }
   updateThings(dt);
+  if (!me.body.dead) checkWards();
   hostSim(dt);
   sendTick += dt;
   if (net.online && sendTick > 0.066) {
