@@ -11,6 +11,8 @@ import { Lexicon, norm } from '../src/latin.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = JSON.parse(fs.readFileSync(path.join(root, 'data/lexicon.src.json'), 'utf8'));
+const book1Path = path.join(root, 'data/lexicon.book1.json');
+if (fs.existsSync(book1Path)) src.extra = JSON.parse(fs.readFileSync(book1Path, 'utf8'));
 const comp = JSON.parse(fs.readFileSync(path.join(root, 'data/compositions.src.json'), 'utf8'));
 const plinyDir = path.join(root, 'data/pliny');
 
@@ -27,6 +29,10 @@ console.log(passages.length, 'passages');
 
 const lex = new Lexicon(src);               // unfiltered
 const lemmas = [...src.nouns, ...src.adjectives, ...src.verbs.filter(v => v.c !== 'sum' && v.c !== 'fio')];
+const wide = src.extra ? [...src.extra.nouns, ...src.extra.adjectives, ...src.extra.verbs].filter(e => lex.entries.get(e.l)?.wide) : [];
+// token -> passages it occurs in (so thousands of lemmas can be counted quickly)
+const where = new Map();
+passages.forEach((p, i) => { for (const t of new Set(p.toks)) { if (!where.has(t)) where.set(t, []); where.get(t).push(i); } });
 const CUES = new Set(['est', 'sunt', 'uocant', 'appellant', 'uocatur', 'appellatur', 'natura', 'genera', 'constat', 'fit', 'fiunt', 'quod', 'quae']);
 
 function excerpt(text, formsSet, max = 360) {
@@ -40,12 +46,15 @@ function excerpt(text, formsSet, max = 360) {
 }
 
 const out = { source: 'C. Plinius Secundus, Naturalis Historia, ed. K. Mayhoff (Teubner 1906), TEI via Perseus Digital Library (CC BY-SA)', lemmas: {}, dropped: [], compositions: {} };
-for (const e of lemmas) {
+for (const e of [...lemmas, ...wide]) {
+  const isWide = !lemmas.includes(e);
   const forms = new Set(lex.formsOf(e.l));
   // forms shorter than 3 letters ("os", "a") would match unrelated words: count them only in passages that also have a longer form
   const strong = new Set([...forms].filter(f => f.length >= 3 || f === e.l));
   let count = 0; const books = {}; const scored = [];
-  for (const p of passages) {
+  const idx = new Set(); for (const f of strong) for (const i of where.get(f) || []) idx.add(i);
+  for (const i of idx) {
+    const p = passages[i];
     let n = 0;
     for (const t of p.toks) if (strong.has(t)) n++;
     if (!n) continue;
@@ -55,12 +64,12 @@ for (const e of lemmas) {
     const pref = e.books?.includes(p.book) ? 4 : 0;
     scored.push({ p, s: n * 3 + Math.min(cue, 4) + pref - p.text.length / 500 });
   }
-  if (!count) { out.dropped.push(e.l); continue; }
+  if (!count) { if (isWide) count = 1; else { out.dropped.push(e.l); continue; } }   // a book-1 word is attested by definition
   scored.sort((a, b) => b.s - a.s);
-  out.lemmas[e.l] = {
-    count, books,
-    passages: scored.slice(0, 3).map(({ p }) => ({ ref: p.ref, text: excerpt(p.text, strong) })),
-  };
+  // the wider vocabulary keeps one short passage each, so the codex stays small enough to load
+  out.lemmas[e.l] = isWide
+    ? { count, books, wide: 1, passages: scored.slice(0, 1).map(({ p }) => ({ ref: p.ref, text: excerpt(p.text, strong, 220) })) }
+    : { count, books, passages: scored.slice(0, 3).map(({ p }) => ({ ref: p.ref, text: excerpt(p.text, strong) })) };
 }
 
 // compositions: for every thing and every sub-group, the passage where it and the most of its parts are named together

@@ -62,13 +62,30 @@ Each step is itemised in the spell report with its formula (½mv², mgh, m·c·�
 
 **Wards** (`me tuere`, `protege me valde`) are stored energy. A spell aimed at someone must first deliver energy equal to their ward. Thrown stones and falls only wear the ward down by their kinetic energy. Digging by hand costs the same joules from your vis as the equivalent spell.
 
+## The wider vocabulary: all of Pliny's book 1
+
+Alongside the hand-made lexicon of words with physical effects, the game knows every word of Pliny's book 1 (his table of contents) that a dictionary can lemmatise. That is about 3,500 lemmas: 2,200 nouns, 580 adjectives, 735 verbs and 119 adverbs.
+
+How it was built:
+- Each word was matched against William Whitaker's *WORDS* dictionary (`DICTLINE.GEN`, "permission is hereby freely given for any and all use of program and data").
+- Every candidate entry was converted to our own declension and conjugation format.
+- An entry was kept if one of its generated forms, or one of its four stems plus a regular ending, occurs in book 1.
+- `tools/import_whitaker.mjs /path/to/DICTLINE.GEN` regenerates `data/lexicon.book1.json`. Then run `node tools/build_codex.mjs`.
+
+How it behaves:
+- A correctly formed word no longer calls down lightning.
+- A verb whose first English sense is plainly physical (*caedo*, *seco*, *interficio*, *eruo*, *medeor*, *includo*, *lapido* …) does that thing.
+- Any other verb is understood but does nothing yet, and the log says so.
+- Hand-made entries always win. A form the hand lexicon already has keeps only the hand-made readings, so existing spells parse exactly as before.
+- What is left unmatched is mostly names of authors and places, Greek plant and stone names, pronouns and particles.
+
 ## Wards are spells you write
 
 No one starts warded, and there is no energy shield. A ward is a condition, `si X, Y`, and the mood of the si-clause decides what kind it is:
 
-- **Subjunctive: a standing ward.** `si cor meum moveatur, reiungatur ad venam`. Whenever X comes to pass, Y is cast at once, *before* death is judged, and you pay for Y from your vis at that moment. If you can't pay, the usual overspend rule applies. Setting a ward costs 50 J of work to bind it to the thing it watches. You can hold up to 6, and they end when you die.
+- **Subjunctive: a standing ward.** `si cor meum moveatur, reiungatur ad venam`. Whenever X comes to pass, Y is cast at once, *before* death is judged, and you pay for Y from your vis at that moment. If you can't pay, the usual overspend rule applies. Setting a ward costs 50 J of work to bind it to the thing it watches. You can hold up to 6, and they end when you die. Your standing wards are listed in the top right, with what each watches and how often it has fired. When several wards watch the same event, they all see it before any of them answers.
 - **Indicative: checked once, now.** `si cor Durzae movetur, reiungitur ad venam`. If X is true now, Y is cast; if not, nothing happens.
-- A dropped subject in the main clause is the thing the si-clause watches. A dropped subject in the si-clause is the speaker for a 1st-person verb (`si moriar, saner`) or the one addressed for a 2nd-person verb.
+- A dropped subject in the main clause is the thing the si-clause watches, unless the verb's person says otherwise: `si cor meum moveatur, saner` heals *you*, while `…, sanetur` heals only the heart. A dropped subject in the si-clause is the speaker for a 1st-person verb (`si moriar, saner`) or the one addressed for a 2nd-person verb.
 - Things that can be watched: moved, torn away, broken, dead, burning, opened, shut, struck, knocked down, lifted. `non` in the si-clause reverses the condition.
 
 **re-** joins a thing back to what it was joined to:

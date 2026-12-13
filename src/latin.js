@@ -23,7 +23,7 @@ const ENDINGS = {
   5: { sg: ['es', 'ei', 'ei', 'em', 'e', 'es'], pl: ['es', 'erum', 'ebus', 'es', 'ebus', 'es'] },
 };
 
-function nounForms(e) {
+export function nounForms(e) {
   const out = [];
   const add = (form, c, n) => out.push({ form: norm(form), lemma: e.l, pos: 'noun', case: c, num: n, gen: e.g });
   if (e.d === 'vis') {
@@ -80,7 +80,7 @@ function adj3(lemma, nomMF, nomN, stem, extra) {
   }
   return out;
 }
-function adjForms(e) {
+export function adjForms(e) {
   if (e.d === 12) {
     const stem = e.st || e.l.replace(/us$/, '');
     return adj12(e.l, stem, e.l, {});
@@ -100,7 +100,7 @@ const FIO = [
   ['fit', 'ind', 3, 'sg'], ['fiunt', 'ind', 3, 'pl'], ['fiat', 'subj', 3, 'sg'], ['fiant', 'subj', 3, 'pl'], ['fi', 'imp', 2, 'sg'], ['fite', 'imp', 2, 'pl'], ['fieri', 'inf', 0, null], ['fiet', 'ind', 3, 'sg', 'fut'], ['factum', 'part', 0, null],
 ];
 
-function verbForms(e) {
+export function verbForms(e) {
   const out = [];
   const add = (form, mood, person, num, voice = 'act', tense = 'pres', extra = {}) => {
     if (!form) return;
@@ -189,6 +189,7 @@ export class Lexicon {
     this.src = src;
     this.entries = new Map();     // lemma -> entry (+ kind)
     this.forms = new Map();       // normalized form -> [analysis]
+    this.lemmaForms = new Map();  // lemma -> Set of forms
     const keep = (l) => !attested || attested.has(l);
     for (const e of src.nouns) if (keep(e.l)) { this.entries.set(e.l, { ...e, kind: 'noun' }); nounForms(e).forEach(a => this._add(a)); }
     for (const e of src.adjectives) if (keep(e.l)) { this.entries.set(e.l, { ...e, kind: 'adj' }); adjForms(e).forEach(a => this._add(a)); }
@@ -202,20 +203,37 @@ export class Lexicon {
     Object.entries(P.self).forEach(([w, c]) => this._add({ form: w, lemma: 'ego', pos: 'pron', person: 1, case: c, num: 'sg' }));
     Object.entries(P.you).forEach(([w, c]) => this._add({ form: w, lemma: 'tu', pos: 'pron', person: 2, case: c, num: 'sg' }));
     P.demonstr.forEach(w => this._add({ form: w, lemma: 'is', pos: 'dem' }));
+    // the wider vocabulary (every word of Pliny's book 1, from Whitaker's dictionary): it never overrides a
+    // hand-made entry, and a form the hand-made lexicon already has keeps only the hand-made readings
+    if (src.extra) {
+      const shadow = new Set(this.forms.keys());
+      const addX = (a) => { if (!shadow.has(a.form)) this._add(a); };
+      const gen = { noun: nounForms, adj: adjForms, verb: verbForms };
+      for (const [kind, list] of [['noun', src.extra.nouns], ['adj', src.extra.adjectives], ['verb', src.extra.verbs]]) {
+        for (const e of list || []) {
+          if (this.entries.has(e.l) || !keep(e.l)) continue;
+          let forms; try { forms = gen[kind](e); } catch { continue; }
+          this.entries.set(e.l, { ...e, kind, wide: true });
+          forms.forEach(addX);
+        }
+      }
+      for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!shadow.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this._add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
+    }
     this.allForms = [...this.forms.keys()];
   }
   _add(a) {
     const k = a.form;
-    if (!this.forms.has(k)) this.forms.set(k, []);
-    const list = this.forms.get(k);
-    if (!list.some(b => JSON.stringify(b) === JSON.stringify(a))) list.push(a);
+    if (!this.forms.has(k)) { this.forms.set(k, []); this._seen = this._seen || new Map(); this._seen.set(k, new Set()); }
+    const key = `${a.lemma}|${a.pos}|${a.case}|${a.num}|${a.gen}|${a.mood}|${a.person}|${a.morphVoice}|${a.tense}|${a.partType}|${a.role}|${a.governs}`;
+    const seen = this._seen.get(k);
+    if (seen.has(key)) return;
+    seen.add(key); this.forms.get(k).push(a);
+    const l = a.verb || a.lemma;
+    if (!this.lemmaForms.has(l)) this.lemmaForms.set(l, new Set());
+    this.lemmaForms.get(l).add(k);
   }
   /** Forms of a lemma (used for corpus search). */
-  formsOf(lemma) {
-    const s = new Set();
-    for (const [f, list] of this.forms) if (list.some(a => a.lemma === lemma)) s.add(f);
-    return [...s];
-  }
+  formsOf(lemma) { return [...(this.lemmaForms.get(lemma) || [])]; }
   /** Analyze one word. Returns {word, analyses, via, heard}. */
   analyze(raw) {
     const w = norm(raw);
@@ -327,7 +345,7 @@ export function parseSpell(lex, text, knownNames = []) {
   const role = new Set();      // word indices that found a place in the sentence
   words.forEach((w, i) => {
     if (has(w, 'neg')) { intent.neg = !intent.neg; used.add(i); }
-    else if (has(w, 'adv') && w.analyses.length === 1) { intent.adverbs.push(w.analyses[0].role); used.add(i); }
+    else if (has(w, 'adv') && w.analyses.length === 1) { if (w.analyses[0].role) intent.adverbs.push(w.analyses[0].role); used.add(i); }
     else if (has(w, 'conj') && w.analyses.length === 1) used.add(i);
   });
 
@@ -621,7 +639,9 @@ export function parseCast(lex, text, knownNames = []) {
   if (!A.patient && A.person === 2) A.patient = { lemma: 'tu', you: true, num: 'sg', pos: 'pron', mods: [], desc: [] };
   if (!A.patient && B.patient && A.baseAction) A.patient = B.patient;      // "sanetur cor, si frangatur"
   // a dropped subject in the main clause is the thing the si-clause is about
-  if (!B.patient && B.action) { B.patient = A.patient; B.inherited = true; }
+  if (!B.patient && B.action && B.person === 1) B.patient = { lemma: 'ego', self: true, num: 'sg', pos: 'pron', mods: [], desc: [] };        // "saner": me
+  else if (!B.patient && B.action && B.person === 2) B.patient = { lemma: 'tu', you: true, num: 'sg', pos: 'pron', mods: [], desc: [] };
+  else if (!B.patient && B.action) { B.patient = A.patient; B.inherited = true; }
   intent.standing = A.mood === 'subj';
   intent.condNeg = !!A.neg;
   intent.mood = A.mood;

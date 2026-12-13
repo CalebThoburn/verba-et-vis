@@ -8,7 +8,8 @@ import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
-const [lexSrc, codex, comp] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json'].map(u => fetch(u).then(r => r.json())));
+const [lexSrc, codex, comp, book1] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.book1.json'].map(u => fetch(u).then(r => r.json())));
+lexSrc.extra = book1;     // every word of Pliny's book 1 (Whitaker's dictionary); hand-made entries take precedence
 const attested = new Set(Object.keys(codex.lemmas));
 const lex = new Lexicon(lexSrc, attested);
 
@@ -386,7 +387,7 @@ function castConditional(text, intent) {
     const plan = { steps: [{ what: `bind a ward to watch ${bound.desc}`, J: WARD_BIND, how: 'the attention the ward holds' }], fx: [], notes: [], total: WARD_BIND / ETA * range * base.fuzz, range, dist: d };
     const outcome = spend(plan, text);
     if (outcome === 'done') {
-      me.wards.push({ id: uid(), text, cond: intent.cond, then: intent.then, bound, prev: conditionValue(bound, ctx) });
+      me.wards.push({ id: uid(), text, cond: intent.cond, then: intent.then, bound, prev: conditionValue(bound, ctx), fired: 0, firedAt: -9 });
       if (me.wards.length > MAX_WARDS) { const old = me.wards.shift(); logNote(`Your oldest ward ("${old.text}") lapses: no one can hold more than ${MAX_WARDS}.`); }
     }
     return say({ ...base, action: 'ward', target: bound.desc, steps: plan.steps, base: WARD_BIND, range, dist: d, total: plan.total, outcome, visLeft: me.vis,
@@ -413,9 +414,11 @@ function checkWards() {
   wardDepth++;
   try {
     const ctx = baseCtx(null);
-    for (const w of [...me.wards]) {
-      if (!triggered(w, ctx)) continue;
+    // every ward sees the event as it happened, before any ward's answer changes it
+    const due = me.wards.filter(w => triggered(w, ctx));
+    for (const w of due) {
       me.wardSaved = true;
+      w.fired = (w.fired || 0) + 1; w.firedAt = time;
       const res = fireThen(w.then, w.bound, w.text, 'ward');
       me.wardSaved = false;
       res.report.notes.unshift(`The ward fires: ${describeCond(w.cond, w.bound)}.`);
@@ -961,9 +964,23 @@ function buildHotbar() {
     hb.appendChild(d);
   });
 }
+/** The standing wards (subjunctive conditions) you hold, top right. */
+let wardsKey = '';
+function wardsPanel() {
+  const el = $('wards');
+  const list = me.body.dead ? [] : me.wards;
+  const key = list.map(w => w.id + ':' + w.fired).join('|');
+  if (key !== wardsKey) {
+    wardsKey = key;
+    el.hidden = !list.length;
+    el.innerHTML = `<h4>Standing wards · ${list.length}/${MAX_WARDS}</h4>` + list.map(w => `<div class="w${time - w.firedAt < 1.2 ? ' fired' : ''}"><i>${esc(w.text)}</i><div class="how">whenever ${esc(describeCond(w.cond, w.bound))} → ${esc(w.then.action || '?')}${w.then.re ? ' (back where it was)' : ''}${w.fired ? ` · fired ${w.fired}×` : ''}</div></div>`).join('');
+  }
+  $('log').style.top = (el.hidden ? 10 : el.offsetHeight + 18) + 'px';
+}
 let hudT = 0;
 function hud(dt) {
   hudT += dt; if (hudT < 0.1) return; hudT = 0;
+  wardsPanel();
   $('vis-bar').style.width = (100 * me.vis / VIS_MAX) + '%'; $('vis-txt').textContent = fmtJ(me.vis);
   $('ward-bar').style.width = Math.min(100, 100 * me.wards.length / MAX_WARDS) + '%'; $('ward-txt').textContent = `${me.wards.length}`; $('ward-bar').parentElement.parentElement.title = me.wards.map(w => w.text).join('\n') || 'No wards. Write one: si cor meum moveatur, reiungatur ad venam';
   $('blood-bar').style.width = (100 * me.body.blood / 5) + '%'; $('blood-txt').textContent = me.body.blood.toFixed(2) + ' kg';

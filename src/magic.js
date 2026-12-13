@@ -33,7 +33,12 @@ export function castSpell(ctx) {
   const plan = { steps: [], fx: [], notes: [...intent.notes], targetDesc: '', targetPos: null, wardOf: null, ok: true };
   const say = (m) => plan.notes.push(m);
   if (intent.words.some(w => w.via === 'unknown')) { plan.ok = false; plan.base = 0; say('The magic will not act on a word it does not know: the spell fizzles.'); return finish(plan, ctx); }
-  if (!intent.action) { plan.ok = false; plan.base = 0; return finish(plan, ctx); }
+  if (!intent.action) {
+    plan.ok = false; plan.base = 0;
+    const v = intent.verb && lex.entries.get(intent.verb);
+    if (v && v.wide) say(`The magic knows "${intent.verb}" (${v.gloss}), from Pliny's own words, but not yet what it does in the world: nothing happens.`);
+    return finish(plan, ctx);
+  }
   if (intent.action === 'nothing') { plan.base = 0; say('Nothing happens.'); return finish(plan, ctx); }
 
   const strength = intent.adverbs.includes('strong') || intent.patient?.mods?.includes('strong') ? 'strong'
