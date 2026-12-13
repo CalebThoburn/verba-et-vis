@@ -978,7 +978,6 @@ export function parseSpell(lex, text, knownNames = []) {
 // The mood of the si-clause decides what kind of spell it is:
 //   subjunctive "si cor moveatur, reiungatur ad venam"  -> a standing ward: whenever the first happens, the second is done
 //   indicative  "si cor movetur, reiungitur ad venam"   -> checked once, now: if the first is true, the second is done
-const WATCHABLE = ['move', 'detach', 'break', 'kill', 'burn', 'open', 'close', 'throw', 'fall', 'raise'];
 export function parseCast(lex, text, knownNames = []) {
   const toks = (text.match(/[^\s,.;:!?"'()]+|,/g) || []);
   const siAt = toks.findIndex(t => norm(t) === 'si');
@@ -1002,9 +1001,9 @@ export function parseCast(lex, text, knownNames = []) {
   intent.words.unshift(siWord);
   // the si-clause states a fact or a possibility; it cannot command
   if (A.mood === 'imp') intent.errors.push({ word: A.words.find(w => w.analyses.some(a => a.mood === 'imp'))?.word || '?', kind: 'form', msg: 'A si-clause cannot be a command: use the indicative (checked once) or the subjunctive (a standing ward).' });
-  else if (!A.mood && A.baseAction) intent.errors.push({ word: '?', kind: 'form', msg: 'The si-clause needs a finite verb.' });
-  if (!A.baseAction && !intent.errors.length) intent.refuse = intent.refuse || 'The si-clause names nothing that can happen.';
-  if (A.baseAction && !WATCHABLE.includes(A.baseAction)) intent.refuse = intent.refuse || `The magic cannot watch for "${A.verb}": it can watch for a thing being moved, torn away, broken, killed, burning, opened, shut, struck, falling or lifted.`;
+  else if (!A.mood && (A.baseAction || A.verb)) intent.errors.push({ word: '?', kind: 'form', msg: 'The si-clause needs a finite verb.' });
+  // any verb can be watched: the world's states for the acts it simulates, and deeds (spells spoken) for every verb
+  if (!A.baseAction && !A.verb && !intent.errors.length) intent.refuse = intent.refuse || 'The si-clause names nothing that can happen.';
   // a dropped subject in the si-clause is the speaker (moriar) or the one addressed (moriaris)
   if (!A.patient && A.person === 1) A.patient = { lemma: 'ego', self: true, num: 'sg', pos: 'pron', mods: [], desc: [] };
   if (!A.patient && A.person === 2) A.patient = { lemma: 'tu', you: true, num: 'sg', pos: 'pron', mods: [], desc: [] };

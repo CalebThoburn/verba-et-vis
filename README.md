@@ -136,6 +136,19 @@ A torn-out organ's tissue is whole, so joining it back undoes the death. Healing
 
 Lightning is now 900 J per mistake, since there is no ward to absorb it.
 
+### Any verb can be watched
+
+A ward can wait for any verb:
+- **Verbs the world simulates** (open, shut, break, tear away, burn, move, strike, fall, lift, kill) are watched as states and events of the thing itself.
+- **Kinds of verb the world knows about a person** are watched through that person's state. The kind is read from the verb's first English sense, so it covers the whole vocabulary:
+  - dying (*moriatur*, *pereat*), living, breathing, bleeding;
+  - going (*currat*, *eat*, *veniat*, *fugiat*: the person is on the move);
+  - being senseless;
+  - speaking (*loquatur*, *dicat*, *clamet*: the person speaks any spell).
+- **Every other verb** is watched through deeds. Every spell anyone speaks is logged with its verbs, who spoke it and what it touched. `si cor Simulacri tangatur, frangatur` fires when someone's spell touches that heart. `si hostis ianuam aperiat, …` fires when the enemy's spell opens the door.
+
+A ward never sets itself off with its own answer, and the words that set a ward are not something it sees. `si loquar, saner` heals you after each later spell you speak.
+
 ## What the words find
 
 Every noun is matched against everything in the world. The best fit wins: what the noun names exactly, then a loose piece of it, then something that has it as a part, then something made of it. Descriptors ("ianuam **clausam**"), "meus"/"tuus" and a genitive owner narrow the field. **Ties go to whatever is closest to the caster.** So `frange caput` breaks *your own* head. Say `frange caput hostis`. Genitives chain: `frange membranam cerebri Durzae`.

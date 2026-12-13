@@ -1,6 +1,7 @@
 import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
 import { Lexicon, parseSpell, parseCast, norm } from './latin.js';
-import { bindCondition, conditionValue, triggered, holdsNow } from './wards.js';
+import { bindCondition, conditionValue, triggered, holdsNow, thingKeys } from './wards.js';
+import { resolve } from './target.js';
 import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
 import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal } from './body.js';
 import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION } from './sprites.js';
@@ -113,7 +114,7 @@ function onNet(m, from) {
       break;
     case 'state': if (m.p.id !== myId && !(net.isHost && m.p.id === 'dummy')) absorb(m.p); break;
     case 'fx': applyFx(m.list, m.from); break;
-    case 'say': bubble(m.id, m.text); if (m.report) addEntry(m.report, false); break;
+    case 'say': bubble(m.id, m.text); if (m.report) { m.report.by = m.id; addEntry(m.report, false); } break;
     case 'leave': persons.delete(m.id); break;
     case 'pick': wreck.removeGroup(m.id); break;
     case 'projhit': { const i = projs.findIndex(x => x.id === m.id); if (i >= 0) projs.splice(i, 1); break; }
@@ -357,7 +358,14 @@ function cast(text) {
   bubble(myId, text);
   net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
 }
-function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, ...extra }; }
+function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, ...extra }; }
+// every spell spoken, by anyone, is a deed a ward can watch for: who spoke, the verbs, what it touched
+const deeds = [];
+function recordDeed(r) {
+  if (!r || !r.by) return;
+  deeds.push({ t: time, by: r.by, wardId: r.wardId || null, verbs: r.deed?.verbs || [], act: r.deed?.act || null, keys: r.deed?.keys || [] });
+  while (deeds.length && time - deeds[0].t > 30) deeds.shift();
+}
 /** Pay for a plan from your vis and make it happen; or, if it costs more than you have, it takes everything and fails. */
 function spend(plan, text) {
   const total = plan.total || 0;
@@ -379,7 +387,7 @@ function castConditional(text, intent) {
   const ctx = baseCtx(intent.cond);
   const bound = bindCondition(ctx, intent.cond);
   const say = (report) => { addEntry(report, true); bubble(myId, text); net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } }); };
-  const base = { who: me.name, text, words: buildReport(text, intent, { steps: [], notes: [] }, 'nothing', me.name).words, notes: [...intent.notes], steps: [], base: 0, ward: 0, range: 1, dist: 0, fuzz: 1 + 0.15 * (intent.fuzzy || 0), total: 0, visLeft: me.vis, cite: null, comp: null };
+  const base = { by: myId, deed: { verbs: [intent.cond.verb, intent.then.verb].filter(Boolean), act: null, keys: [] }, who: me.name, text, words: buildReport(text, intent, { steps: [], notes: [] }, 'nothing', me.name).words, notes: [...intent.notes], steps: [], base: 0, ward: 0, range: 1, dist: 0, fuzz: 1 + 0.15 * (intent.fuzzy || 0), total: 0, visLeft: me.vis, cite: null, comp: null };
   if (bound.why) return say({ ...base, action: 'ward', outcome: 'nothing', notes: [...base.notes, bound.why] });
   if (intent.standing) {
     // a standing ward: bind it to the thing, and pay only for watching now; each firing is paid when it fires
@@ -387,11 +395,14 @@ function castConditional(text, intent) {
     const plan = { steps: [{ what: `bind a ward to watch ${bound.desc}`, J: WARD_BIND, how: 'the attention the ward holds' }], fx: [], notes: [], total: WARD_BIND / ETA * range * base.fuzz, range, dist: d };
     const outcome = spend(plan, text);
     if (outcome === 'done') {
-      me.wards.push({ id: uid(), text, cond: intent.cond, then: intent.then, bound, prev: conditionValue(bound, ctx), fired: 0, firedAt: -9 });
+      const wid = uid(); bound.wardId = wid;
+      me.wards.push({ id: wid, text, cond: intent.cond, then: intent.then, bound, prev: conditionValue(bound, ctx), fired: 0, firedAt: -9 });
       if (me.wards.length > MAX_WARDS) { const old = me.wards.shift(); logNote(`Your oldest ward ("${old.text}") lapses: no one can hold more than ${MAX_WARDS}.`); }
     }
-    return say({ ...base, action: 'ward', target: bound.desc, steps: plan.steps, base: WARD_BIND, range, dist: d, total: plan.total, outcome, visLeft: me.vis,
-      notes: [...base.notes, `Subjunctive: a standing ward. Whenever ${describeCond(intent.cond, bound)}, "${thenText(text)}" is cast, and you pay for it then. It ends when you die.`] });
+    // the words that set the ward are not themselves something it sees
+    const after = (r) => { if (outcome === 'done') me.wards[me.wards.length - 1].prev = conditionValue(bound, baseCtx(intent.cond)); return r; };
+    return after(say({ ...base, action: 'ward', target: bound.desc, steps: plan.steps, base: WARD_BIND, range, dist: d, total: plan.total, outcome, visLeft: me.vis,
+      notes: [...base.notes, `Subjunctive: a standing ward. Whenever ${describeCond(intent.cond, bound)}, "${thenText(text)}" is cast, and you pay for it then. It ends when you die.`] }));
   }
   // indicative: look once, now
   if (!holdsNow(bound, ctx, time)) return say({ ...base, action: 'check', target: bound.desc, outcome: 'nothing', notes: [...base.notes, `Indicative: checked once. It is not so that ${describeCond(intent.cond, bound)}: nothing is done.`] });
@@ -399,13 +410,22 @@ function castConditional(text, intent) {
   say({ ...res.report, notes: [`Indicative: checked once. It is so that ${describeCond(intent.cond, bound)}, so:`, ...res.report.notes] });
 }
 const thenText = (text) => { const m = text.split(','); return (/^\s*si\b/i.test(text) ? m.slice(1) : m.slice(0, -1)).join(',').trim() || text; };
-function describeCond(A, b) { return `${b.desc} ${b.neg ? 'is not' : 'is'} ${({ move: 'moved', detach: 'torn away', break: 'broken', kill: 'dead', burn: 'burning', open: 'open', close: 'shut', throw: 'struck', fall: 'knocked down', raise: 'lifted' })[A.baseAction] || A.baseAction}`; }
+function describeCond(A, b) {
+  const st = ({ move: 'moved', detach: 'torn away', break: 'broken', kill: 'dead', burn: 'burning', open: 'open', close: 'shut', throw: 'struck', fall: 'knocked down', raise: 'lifted' })[A.baseAction];
+  const kind = ({ die: 'dies', live: 'is alive', breathe: 'breathes', bleed: 'bleeds', go: 'is on the move', speak: 'speaks', sleep: 'is senseless' })[b.kind];
+  const you = b.desc === 'yourself';
+  if (kind && !st) return `${you ? 'you' : b.desc} ${b.neg ? 'no longer ' : ''}${you ? ({ dies: 'die', 'is alive': 'are alive', breathes: 'breathe', bleeds: 'bleed', 'is on the move': 'are on the move', speaks: 'speak', 'is senseless': 'are senseless' })[kind] : kind}`;
+  if (st) return `${b.desc} ${b.neg ? 'is not' : 'is'} ${st}`;
+  const g = (lex.entries.get(A.verb)?.gloss || '').split(/[;,]/)[0];
+  return `${b.agent && b.cand ? b.agent.desc + ' does' : ''} "${A.verb}"${g ? ` (${g})` : ''} ${b.cand ? 'to ' + b.cand.desc : 'by ' + b.desc}${b.neg ? ' (not)' : ''}`.trim();
+}
 /** Cast the main clause of a ward. Its dropped subject is the very thing the si-clause watches. */
-function fireThen(B, bound, text, why) {
+function fireThen(B, bound, text, why, wardId = null) {
   const sameThing = B.inherited || (B.patient && !B.patient.poss && B.patient.lemma === (bound.cand.nodes?.[0]?.n ?? null));
   const plan = castSpell(baseCtx(B, { presetTarget: sameThing ? bound.cand : null, rescue: true }));
   const outcome = spend(plan, text);
   const report = buildReport(text, B, plan, outcome, why === 'once' ? me.name : `${me.name}'s ward`);
+  if (wardId) report.wardId = wardId;           // a ward's own deed never sets it off again
   return { plan, outcome, report };
 }
 let wardDepth = 0;
@@ -419,7 +439,7 @@ function checkWards() {
     for (const w of due) {
       me.wardSaved = true;
       w.fired = (w.fired || 0) + 1; w.firedAt = time;
-      const res = fireThen(w.then, w.bound, w.text, 'ward');
+      const res = fireThen(w.then, w.bound, w.text, 'ward', w.id);
       me.wardSaved = false;
       res.report.notes.unshift(`The ward fires: ${describeCond(w.cond, w.bound)}.`);
       addEntry(res.report, true);
@@ -445,7 +465,7 @@ function smite(text, intent) {
   }
   me.castT = 0;
   const fx = [{ k: 'bolt', id: myId }]; applyFx(fx, myId); broadcastFx(fx);
-  const report = { smite: true, who: me.name, text, errors: intent.errors.map(e => e.msg), J, absorbed, through, broken, lenient: room.lenient };
+  const report = { smite: true, by: myId, who: me.name, text, errors: intent.errors.map(e => e.msg), J, absorbed, through, broken, lenient: room.lenient };
   addEntry(report, true);
   bubble(myId, text);
   net.send({ t: 'say', id: myId, text, report });
@@ -454,6 +474,7 @@ function smite(text, intent) {
 }
 
 function buildReport(text, intent, plan, outcome, who) {
+  const deed = { verbs: [...new Set([intent.verb, intent.frame, ...(intent.words || []).flatMap(w => w.analyses.filter(a => a.pos === 'verb').slice(0, 1).map(a => a.lemma))].filter(Boolean))], act: intent.baseAction || null, keys: thingKeys(plan.target || (intent.patient && !intent.conditional ? resolve(baseCtx(intent), intent.patient, intent.action) : null)) };
   const words = intent.words.map(w => {
     const a = w.analyses[0];
     let tag = a ? (a.pos === 'verb' ? `${a.lemma} · ${a.mood}${a.morphVoice === 'pas' ? ' pass.' : ''}` : a.pos === 'part' ? `${a.verb} · ${a.partType} part.` : `${a.lemma}${a.case ? ' · ' + (w.analyses.map(x => x.case).filter((v, i, s) => v && s.indexOf(v) === i).join('/')) : ''}`) : '?';
@@ -465,12 +486,13 @@ function buildReport(text, intent, plan, outcome, who) {
   const sub = lemma && Object.keys(codex.compositions).find(k => k.endsWith('/' + lemma) && (plan.target?.type === 'treepart' ? k.startsWith('arbor') : !k.startsWith('arbor')));
   const compKey = lemma && (comp.things[lemma] ? lemma : sub || (ref === 'door' ? 'ianua' : ref === 'thing:arbor' ? 'arbor' : ['enemy', 'person', 'dummy'].includes(ref) || intent.patient?.self ? 'homo' : plan.target?.type === 'part' ? 'homo' : plan.target?.type === 'treepart' ? 'arbor' : null));
   return {
-    who, text, words, action: intent.action, target: plan.targetDesc, notes: plan.notes.filter(Boolean),
+    by: myId, deed, who, text, words, action: intent.action, target: plan.targetDesc, notes: plan.notes.filter(Boolean),
     steps: plan.steps.map(s => ({ what: s.what, J: s.J, how: s.how })), base: plan.base || 0, ward: plan.ward || 0, wardName: (plan.wardList || []).map(p => p.name).join(' and ') || plan.wardOf?.name || '', range: plan.range || 1, dist: plan.dist || 0, fuzz: plan.fuzz || 1, total: plan.total || 0,
     outcome, visLeft: me.vis, cite: cite ? { lemma, ...cite } : null, comp: compKey && codex.compositions[compKey] ? { key: compKey, ...codex.compositions[compKey] } : null,
   };
 }
 function addEntry(r, mine) {
+  recordDeed(r);
   const el = document.createElement('div');
   if (r.smite) {
     const e2 = (x) => String(x).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -516,7 +538,7 @@ $('incant').addEventListener('input', () => {
   const v = $('incant').value;
   if (!v.trim() || !room.lenient) { $('preview').textContent = ''; return; }   // in a true duel you learn your mistakes from the lightning
   const it = parseCast(lex, v, names());
-  if (it.conditional && !it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">${it.standing ? 'ward (subjunctive): whenever' : 'check once (indicative): if'}</span> ${esc(it.cond.baseAction || '?')}${it.condNeg ? ' (not)' : ''} · ${esc(it.cond.patient?.self ? 'you' : it.cond.patient?.lemma || '?')} <span style="color:#9cf">→</span> ${esc(it.then.action || '?')}${it.then.re ? ' (back to where it was)' : ''}${it.then.goal ? ' · to ' + esc(it.then.goal.lemma) : ''}`; return; }
+  if (it.conditional && !it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">${it.standing ? 'ward (subjunctive): whenever' : 'check once (indicative): if'}</span> ${esc(it.cond.baseAction || it.cond.verb || '?')}${it.condNeg ? ' (not)' : ''} · ${esc(it.cond.patient?.self ? 'you' : it.cond.patient?.lemma || '?')} <span style="color:#9cf">→</span> ${esc(it.then.action || '?')}${it.then.re ? ' (back to where it was)' : ''}${it.then.goal ? ' · to ' + esc(it.then.goal.lemma) : ''}`; return; }
   if (it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">⚡ ${it.errors.map(e => e.msg.replace(/[<>&]/g, '')).join(' · ')}</span>`; return; }
   $('preview').innerHTML = it.words.map(w => `<span style="color:${w.via === 'exact' ? '#e8c060' : w.via === 'unknown' ? '#f87' : w.via === 'fuzzy' ? '#fc7' : '#9cf'}">${w.via === 'exact' ? w.word : w.via === 'unknown' ? w.word + '?' : w.heard}</span>`).join(' ') + (it.action ? ` → <b>${it.action}</b>${it.patient ? ' · ' + (it.patient.self ? 'yourself' : it.patient.name || it.patient.lemma) + (it.patient.poss ? ' of ' + (it.patient.poss.self ? 'you' : it.patient.poss.lemma) : '') : ''}` : '');
 });
