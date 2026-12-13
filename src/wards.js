@@ -3,7 +3,7 @@
 //   indicative   -> once: X is checked now; if it is true, Y is cast now
 // X is bound to a particular thing when the ward is made (your heart, that door), and watched from then on.
 import { byPath, walk, status } from './body.js';
-import { resolve } from './target.js';
+import { resolve, rank } from './target.js';
 import { W } from './world.js';
 
 const EVENT = { throw: 'hit', move: 'move', fall: 'fall', raise: 'move' };   // things that happen, rather than states that hold
@@ -66,21 +66,60 @@ export function thingKeys(c) {
   return p ? ['p:' + p.id] : [c.type];
 }
 
-export function bindCondition(ctx, A) {
-  const kind = verbKind(ctx.lex, A.verb);
-  let cand = A.patient ? resolve(ctx, A.patient, A.baseAction) : null;
-  if (cand && cand.type === 'none') return { why: cand.why };
-  const agent = A.agent ? resolve(ctx, A.agent, A.baseAction) : null;
-  if (agent && agent.type === 'none') return { why: agent.why };
-  const goal = A.goal ? resolve(ctx, A.goal, A.baseAction) : null;
-  if (!cand && !agent && !A.verb) return { why: 'The si-clause names nothing that can happen.' };
-  const desc = cand?.desc || agent?.desc || 'anyone';
+// A noun the speaker did not narrow ("sanguis", "hostis", "ianua") means any such thing, wherever it is and whoever's
+// it is; it is narrowed by a name, a possessor (sanguis hostis), meus/tuus, ego/tu, or a pointing word (hic).
+const narrowed = (np) => !np || !!(np.poss || np.self || np.you || np.name || ['dem', 'pron', 'name'].includes(np.pos) || (np.mods || []).some(m => ['mine', 'yours', 'alien', 'near'].includes(m)));
+/** Every thing an unnarrowed noun could mean now: all the candidates the words fit best. */
+function everyOne(ctx, np, act) {
+  const all = rank(ctx, np, act);
+  if (!all.length) return [];
+  const top = all[0].score;
+  return all.filter(c => c.score === top);
+}
+function anyDesc(np, c) { return c?.type === 'part' ? `anyone's ${np.lemma}` : c?.type === 'person' && np.lemma === 'homo' ? 'anyone' : `any ${np.lemma}`; }
+
+/** The watch for one reading of the clause: this patient, this doer, this goal. */
+function shape(ctx, A, cand, agent, goal, kind) {
   // who does it and to what: "si hostis me tangat" (hostis touches me), "si tangar" (anything touches me),
   // "si hostem tangam" (I touch him), "si hostis accedat" (he comes near me), "si hostis ad ianuam accedat"
   const active = A.voice !== 'pas';
   const subj = agent || (active && !agent && A.person === 1 && cand ? { type: 'person', p: ctx.caster, desc: 'you' } : null);
-  return { cand, agent, goal, act: A.baseAction, verb: A.verb, kind, neg: !!A.neg, desc, keys: thingKeys(cand), agentId: agent?.p?.id || null,
+  return { cand, agent, goal, act: A.baseAction, verb: A.verb, kind, neg: !!A.neg, desc: cand?.desc || agent?.desc || 'anyone', keys: thingKeys(cand), agentId: agent?.p?.id || null,
     active, subj, subjKeys: contactKeys(subj, A.agent), objKeys: contactKeys(cand, A.patient), goalKeys: contactKeys(goal, A.goal), np: A.patient };
+}
+export function bindCondition(ctx, A) {
+  const kind = verbKind(ctx.lex, A.verb);
+  let cand = A.patient ? resolve(ctx, A.patient, A.baseAction) : null;
+  if (cand && cand.type === 'none') return { why: cand.why };
+  let agent = A.agent ? resolve(ctx, A.agent, A.baseAction) : null;
+  if (agent && agent.type === 'none') return { why: agent.why };
+  let goal = A.goal ? resolve(ctx, A.goal, A.baseAction) : null;
+  if (!cand && !agent && !A.verb) return { why: 'The si-clause names nothing that can happen.' };
+  const wide = { cand: !!cand && !narrowed(A.patient), agent: !!agent && !narrowed(A.agent), goal: !!goal && !narrowed(A.goal) };
+  if (wide.cand) cand = { ...cand, desc: anyDesc(A.patient, cand) };
+  if (wide.agent) agent = { ...agent, desc: anyDesc(A.agent, agent) };
+  if (wide.goal) goal = { ...goal, desc: anyDesc(A.goal, goal) };
+  const b = shape(ctx, A, cand, agent, goal, kind);
+  if (wide.cand || wide.agent || wide.goal) { b.wide = wide; b.A = A; }
+  return b;
+}
+/** Each reading of a ward whose nouns mean any such thing, as the world is now (looked for again every half second). */
+function readings(b, ctx) {
+  const now = ctx.time ?? 0;
+  if (!b._seen || now - b._seenAt > 0.5 || now < b._seenAt) {
+    const A = b.A, act = A.baseAction;
+    const list = (on, np, one) => on ? everyOne(ctx, np, act) : [one];
+    const out = [];
+    for (const c of list(b.wide.cand, A.patient, b.cand)) for (const a of list(b.wide.agent, A.agent, b.agent)) for (const g of list(b.wide.goal, A.goal, b.goal)) {
+      if (c && a && c.p && a.p && c.p.id === a.p.id && b.wide.cand && b.wide.agent) continue;     // one does it to another
+      const r = shape(ctx, A, c, a, g, b.kind);
+      r.key = [thingKeys(c).join(','), a?.p?.id || thingKeys(a).join(','), thingKeys(g).join(',')].join('|');
+      out.push(r);
+    }
+    b._seen = out; b._seenAt = now;
+  }
+  for (const r of b._seen) { r.wardId = b.wardId; r.firedAt = b.firedAt; }
+  return b._seen;
 }
 const OUTER = new Set(['caput', 'facies', 'frons', 'nasus', 'auris', 'oculus', 'os', 'labrum', 'mentum', 'collum', 'cervix', 'pectus', 'venter', 'tergum', 'umerus', 'bracchium', 'manus', 'digitus', 'crus', 'femur', 'genu', 'pes', 'capillus', 'cutis', 'tunica', 'vestis', 'unguis', 'latus']);
 /** What contact with a thing looks like: its own keys, and for stuff named by its kind (lapis, terra, aqua) the kind. */
@@ -238,6 +277,12 @@ function kindValue(b, ctx) {
   return null;
 }
 export function conditionValue(b, ctx) {
+  if (b.wide) {
+    // any of them: the latest event among them, or true if it holds for any
+    let v = false;
+    for (const r of readings(b, ctx)) { const x = conditionValue(r, ctx); if (typeof x === 'number') v = Math.max(typeof v === 'number' ? v : 0, x); else if (x && typeof v !== 'number') v = true; }
+    return v;
+  }
   const d = b.verb ? deedValue(b, ctx) : 0;
   if (b.kind && !(b.kind === 'flow' && b.cand && !['part', 'person'].includes(b.cand.type))) {
     const v = kindValue(b, ctx);
@@ -304,11 +349,32 @@ function stateValue(b, ctx) {
 
 /** For a standing ward: did the condition just come to pass? Updates the ward's memory. */
 export function triggered(ward, ctx) {
+  const b = ward.bound;
+  if (b.wide && !b.neg) {
+    // each thing it watches comes true on its own: the ward answers the one that did
+    const was = ward.prevBy || {}, now = {};
+    let hit = null;
+    for (const r of readings(b, ctx)) {
+      const x = conditionValue(r, ctx); now[r.key] = x;
+      const p = was[r.key];
+      const rose = typeof x === 'number' ? x > (p || 0) : (!!x && !p);
+      if (rose && ward.prevBy && !hit) hit = r;
+    }
+    ward.prevBy = now;
+    ward.prev = Object.values(now).some(x => !!x);
+    if (hit) b.hit = hit;
+    return !!hit;
+  }
   const v = conditionValue(ward.bound, ctx);
   const prev = ward.prev;
   ward.prev = v;
   if (typeof v === 'number') return !ward.bound.neg && v > (prev || 0);
   return ward.bound.neg ? (prev && !v) : (!prev && v);
+}
+/** For a ward that answers again while its condition holds: one of the things it watches for which it holds now. */
+export function holdingNow(b, ctx) {
+  if (!b.wide) return b;
+  return readings(b, ctx).find(r => { const x = conditionValue(r, ctx); return typeof x === 'number' ? false : !!x; }) || null;
 }
 /** For a once-only check: is it true now? */
 export function holdsNow(bound, ctx, now) {

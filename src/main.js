@@ -1,6 +1,6 @@
 import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
 import { Lexicon, parseSpell, parseCast, norm } from './latin.js';
-import { bindCondition, conditionValue, triggered, holdsNow, thingKeys } from './wards.js';
+import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys } from './wards.js';
 import { resolve } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
 import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
@@ -462,11 +462,13 @@ function castConditional(text, intent) {
     const outcome = spend(plan, text);
     if (outcome === 'done') {
       const wid = uid(); bound.wardId = wid;
-      me.wards.push({ id: wid, text, cond: intent.cond, then: intent.then, bound, prev: conditionValue(bound, ctx), fired: 0, firedAt: -9 });
+      const w0 = { id: wid, text, cond: intent.cond, then: intent.then, bound, prev: conditionValue(bound, ctx), fired: 0, firedAt: -9 };
+      if (bound.wide) triggered(w0, ctx);        // learn what already holds: only a change sets it off
+      me.wards.push(w0);
       if (me.wards.length > MAX_WARDS) { const old = me.wards.shift(); logNote(`Your oldest ward ("${old.text}") lapses: no one can hold more than ${MAX_WARDS}.`); }
     }
     // the words that set the ward are not themselves something it sees
-    const after = (r) => { if (outcome === 'done') me.wards[me.wards.length - 1].prev = conditionValue(bound, baseCtx(intent.cond)); return r; };
+    const after = (r) => { if (outcome === 'done') { const w = me.wards[me.wards.length - 1]; if (bound.wide) triggered(w, baseCtx(intent.cond)); w.prev = conditionValue(bound, baseCtx(intent.cond)); } return r; };
     return after(say({ ...base, action: 'ward', target: bound.desc, steps: plan.steps, base: WARD_BIND, range, dist: d, total: plan.total, outcome, visLeft: me.vis,
       notes: [...base.notes, `Subjunctive: a standing ward. Whenever ${describeCond(intent.cond, bound)}, "${thenText(text)}" is cast, and you pay for it then. It ends when you die.`] }));
   }
@@ -488,7 +490,7 @@ function describeCond(A, b) {
     follow: ['follows', 'follow'], see: ['sees', 'see'], hear: ['hears', 'hear'], hold: ['holds', 'hold'], take: ['takes something', 'take something'], dig: ['digs', 'dig'], build: ['builds', 'build'] };
   const name = (c, np) => !c ? (np ? `any ${np.lemma}` : 'anyone') : c.type === 'stone' ? 'any stone' : c.desc === 'yourself' ? 'you' : c.desc;
   const k = K[b.kind];
-  if (k && !st) {
+  if (k) {
     const OBJ = ['touch', 'enter', 'hit', 'see', 'hear', 'hold', 'follow', 'approach', 'depart', 'near'];
     const who = b.subj ? name(b.subj, A.agent) : OBJ.includes(b.kind) && b.cand && (!b.active || b.agent) ? (A.voice === 'pas' ? 'anything' : 'anyone') : name(b.cand, A.patient);
     const what = b.goal ? ' ' + name(b.goal, A.goal) : OBJ.includes(b.kind) && b.cand && (b.subj || A.voice === 'pas') ? ' ' + name(b.cand, A.patient) : ['approach', 'depart', 'near', 'follow'].includes(b.kind) && !b.subj ? ' you' : '';
@@ -500,8 +502,9 @@ function describeCond(A, b) {
 }
 /** Cast the main clause of a ward. Its dropped subject is the very thing the si-clause watches. */
 function fireThen(B, bound, text, why, wardId = null, onlyIfNeeded = false) {
-  const sameThing = B.inherited || (B.patient && !B.patient.poss && B.patient.lemma === (bound.cand.nodes?.[0]?.n ?? null));
-  const plan = castSpell(baseCtx(B, { presetTarget: sameThing ? bound.cand : null, rescue: true }));
+  const which = bound.hit || bound;           // a ward on "any sanguis" answers the blood that set it off
+  const sameThing = which.cand && (B.inherited || (B.patient && !B.patient.poss && B.patient.lemma === (which.cand.nodes?.[0]?.n ?? null)));
+  const plan = castSpell(baseCtx(B, { presetTarget: sameThing ? which.cand : null, rescue: true }));
   if (onlyIfNeeded && (!plan.ok || !(plan.base > 0))) return null;     // the answer would change nothing: stay quiet
   const outcome = spend(plan, text);
   const report = buildReport(text, B, plan, outcome, why === 'once' ? me.name : `${me.name}'s ward`);
@@ -520,6 +523,7 @@ function checkWards() {
     const due = me.wards.map(w => {
       const rising = triggered(w, ctx);
       const holding = !rising && typeof w.prev === 'boolean' && (w.bound.neg ? !w.prev : w.prev) && w.firedAt != null && time - w.firedAt >= 1;
+      if (holding && w.bound.wide) { const h = holdingNow(w.bound, ctx); if (!h) return null; w.bound.hit = h; }
       return rising ? [w, false] : holding ? [w, true] : null;
     }).filter(Boolean);
     for (const [w, again] of due) {
@@ -529,7 +533,7 @@ function checkWards() {
       if (again) w.firedAt = time;
       if (!res) continue;
       w.fired = (w.fired || 0) + 1; w.firedAt = time; w.bound.firedAt = time;   // a deed already answered does not set it off again
-      if (again) res.report.notes.unshift('It still holds, so the ward answers again.');
+      if (again) res.report.notes.unshift(w.fired > 1 ? 'It still holds, so the ward answers again.' : 'It already holds, so the ward answers at once.');
       res.report.notes.unshift(`The ward fires: ${describeCond(w.cond, w.bound)}.`);
       addEntry(res.report, true);
       net.send({ t: 'say', id: myId, text: w.text, report: { ...res.report, mine: false } });

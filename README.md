@@ -183,6 +183,15 @@ Every word of the wider vocabulary has a meaning for the magic, read from its En
     - distance: *longinquus* picks the farthest
   - name a quality the magic cannot see (*bonus*, *fortis*). That is said in the log, and it does not narrow the choice.
 
+### Any such thing, unless you say which
+
+A noun in a ward's condition that you have not narrowed means any such thing, whoever's or wherever it is. The ward looks again as the world changes.
+- `si sanguis defluat, …` watches everyone's blood: yours, the enemy's, the Simulacrum's.
+- `si hostis accedat, …` watches every enemy.
+- `si ianua aperiatur, …` watches every door.
+
+When it fires, the ward answers the very thing that set it off. A noun is narrowed by a name, a possessor (*sanguis hostis*), *meus* or *tuus*, *ego* or *tu*, or *hic*.
+
 ### What happens without any spell
 
 A ward also sees what people do with their own hands and feet. It watches the world every frame, for every player:
