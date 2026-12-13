@@ -1,0 +1,755 @@
+import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
+import { Lexicon, parseSpell, norm } from './latin.js';
+import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
+import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk } from './body.js';
+import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone } from './sprites.js';
+import { Net } from './net.js';
+
+// ------------------------------------------------------------------ data
+const [lexSrc, codex, comp] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json'].map(u => fetch(u).then(r => r.json())));
+const attested = new Set(Object.keys(codex.lemmas));
+const lex = new Lexicon(lexSrc, attested);
+
+// ------------------------------------------------------------------ constants
+const GAME_G = 1400;                         // px/s² for walking and jumping (Terraria-like feel)
+const VSCALE = Math.sqrt(GAME_G / (G * PXM)); // converts real vertical speeds so heights come out right
+const PROJ_G = G * PXM;                      // projectiles fly under real gravity
+const VIS_MAX = 30000, VIS_REGEN = 250, SPAWN_WARD = 4000;
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ state
+const canvas = $('game'), g = canvas.getContext('2d');
+const ov = $('overlay'), og = ov.getContext('2d');
+let ZOOM = 2, VW = 0, VH = 0;
+let world, atlas, me, myId = 'me', room = { lenient: false, code: null };
+const persons = new Map();      // id -> person (me, remote players, dummy)
+const projs = [], blocks = [], items = [], lights = [], particles = [], bubbles = [];
+const keys = new Set();
+const mouse = { x: 0, y: 0, l: false, r: false, wx: 0, wy: 0 };
+let cam = { x: 0, y: 0 }, time = 0, uidN = 0, hostTick = 0, sendTick = 0;
+let dig = null, hot = 0;
+const HOTBAR = ['terra', 'saxum', 'lignum', 'harena', 'lapis', 'frons'];
+const uid = () => `${myId}:${++uidN}`;
+
+const net = new Net({
+  onMessage: (m, from) => onNet(m, from),
+  onPeerJoin: (peer) => { if (net.isHost) net.sendTo(peer, { t: 'welcome', seed: world.seed, edits: [...world.edits], doors: world.doors, lenient: room.lenient, persons: [...persons.values()].map(snap) }); },
+  onPeerLeave: (peer) => { if (net.isHost) { persons.delete(peer); net.send({ t: 'leave', id: peer }); } else if (peer === 'host') logNote('The host has left. You are alone.'); },
+  onStatus: (s) => { $('lobby-status').textContent = s; $('room').textContent = s; },
+});
+
+function newPerson(id, name, color, x, y, extra = {}) {
+  const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: VIS_MAX, ward: SPAWN_WARD, body: buildBody(comp.things), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, ...extra };
+}
+
+// ------------------------------------------------------------------ start
+function start(seed, mode) {
+  world = new World(seed, comp.materials);
+  atlas = makeTileAtlas(comp.materials);
+  const name = ($('name').value.trim() || 'Peregrinus').replace(/\s+/g, '');
+  const sp = world.spawns[mode === 'guest' ? 1 : 0];
+  me = newPerson(myId, name, $('color').value, sp.x, sp.y);
+  persons.set(myId, me);
+  if (mode !== 'guest') {
+    const s2 = world.spawns[1];
+    persons.set('dummy', newPerson('dummy', 'Simulacrum', '#7a7a50', s2.x - 40, s2.y, { isDummy: true, ward: 1000 }));
+    if (mode === 'practice') { const d = persons.get('dummy'); d.x = sp.x + 120; d.y = sp.y; }
+  }
+  $('lobby').hidden = true; ['hud', 'log', 'spellbar'].forEach(i => $(i).hidden = false);
+  buildHotbar();
+  logNote(`You stand outside a locked hut. Its door has two iron hinges and an iron bolt. Look at it and try <code>ianua clausa non est</code> or <code>ianua erepta est</code>, and compare the cost.`);
+  requestAnimationFrame(loop);
+}
+
+$('btn-practice').onclick = () => { room.lenient = $('lenient').checked; start(Math.floor(Math.random() * 1e9), 'practice'); };
+$('btn-host').onclick = async () => {
+  room.lenient = $('lenient').checked;
+  const code = Net.code();
+  try { $('lobby-status').textContent = 'Opening a room…'; myId = 'host'; await net.host(code); room.code = code; start(Math.floor(Math.random() * 1e9), 'host'); $('room').textContent = `Room code: ${code} (share it)`; }
+  catch (e) { $('lobby-status').textContent = 'Could not host: ' + (e.message || e.type); myId = 'me'; }
+};
+$('btn-join').onclick = async () => {
+  const code = $('code').value.trim().toUpperCase();
+  if (code.length < 4) return;
+  try { $('lobby-status').textContent = 'Connecting…'; myId = await net.join(code); room.code = code; $('room').textContent = `Room ${code}`; }
+  catch (e) { $('lobby-status').textContent = 'Could not join: ' + (e.message || e.type); }
+};
+
+// ------------------------------------------------------------------ networking
+function snap(p) { return { id: p.id, name: p.name, color: p.color, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), face: p.face, vis: Math.round(p.vis), ward: Math.round(p.ward), body: serialize(p.body), castT: p.castT, isDummy: !!p.isDummy, kills: p.kills, deaths: p.deaths, onGround: p.onGround }; }
+function absorb(s) {
+  let p = persons.get(s.id);
+  if (!p) { p = newPerson(s.id, s.name, s.color, s.x, s.y, { remote: true, isDummy: s.isDummy }); persons.set(s.id, p); logNote(`${s.name} has entered the world.`); }
+  Object.assign(p, { name: s.name, color: s.color, tx: s.x, ty: s.y, vx: s.vx, vy: s.vy, face: s.face, vis: s.vis, ward: s.ward, castT: s.castT, kills: s.kills, deaths: s.deaths, onGround: s.onGround });
+  if (p.x === undefined || Math.hypot(p.x - s.x, p.y - s.y) > 120) { p.x = s.x; p.y = s.y; }
+  deserialize(p.body, s.body);
+}
+function onNet(m, from) {
+  if (net.isHost && from !== 'host') net.relay(m, from);
+  switch (m.t) {
+    case 'welcome':
+      room.lenient = m.lenient;
+      start(m.seed, 'guest');
+      for (const [i, mat] of m.edits) { world.t[i] = mat; world.updateSky(i % W); }
+      m.doors.forEach(d => { const o = world.doors.find(x => x.id === d.id); if (o) Object.assign(o, d); });
+      m.persons.forEach(absorb);
+      net.send({ t: 'state', p: snap(me) });
+      break;
+    case 'state': if (m.p.id !== myId && !(net.isHost && m.p.id === 'dummy')) absorb(m.p); break;
+    case 'fx': applyFx(m.list, m.from); break;
+    case 'say': bubble(m.id, m.text); if (m.report) addEntry(m.report, false); break;
+    case 'leave': persons.delete(m.id); break;
+    case 'pick': { const i = items.findIndex(x => x.id === m.id); if (i >= 0) items.splice(i, 1); break; }
+    case 'projhit': { const i = projs.findIndex(x => x.id === m.id); if (i >= 0) projs.splice(i, 1); break; }
+    case 'death': {
+      const killer = persons.get(m.by); if (killer) killer.kills = (killer.kills || 0) + (m.by !== m.id ? 1 : 0);
+      if (killer && killer === me && m.by !== m.id) me.kills = killer.kills;
+      logNote(`☠ ${m.name} died: ${m.cause}.`, 'death');
+      break;
+    }
+  }
+}
+function broadcastFx(list) { if (list.length) net.send({ t: 'fx', from: myId, list }); }
+
+// ------------------------------------------------------------------ effects (shared by spells and the world sim)
+function authoritative(p) { return p.id === myId || (p.isDummy && !p.remote && (net.isHost || !net.online)); }
+function applyFx(list, from) {
+  for (const f of list) {
+    switch (f.k) {
+      case 'tile': world.set(f.x, f.y, M[f.m] ?? 0); break;
+      case 'fire': if (world.mats[world.matName(f.x, f.y)]?.ignite) world.fire[f.y * W + f.x] = f.t; break;
+      case 'unfire': world.fire[f.y * W + f.x] = 0; break;
+      case 'glow': world.heat[f.y * W + f.x] = 1; break;
+      case 'flash': for (let i = 0; i < 30; i++) particles.push({ x: f.x, y: f.y, vx: (Math.random() - .5) * 300, vy: (Math.random() - .5) * 300, life: .6, c: '#ffb020' }); break;
+      case 'door': {
+        const d = world.doors.find(x => x.id === f.id); if (!d) break;
+        if (f.set.attached === false && d.attached) { d.px = d.x * TILE; d.py = d.y * TILE; }
+        Object.assign(d, f.set);
+        if (f.set.vy !== undefined) d.vy = f.set.vy * VSCALE;
+        if (f.set.broken) splinters(d);
+        break;
+      }
+      case 'block': {
+        world.set(f.x, f.y, M.air);
+        blocks.push({ x: f.x * TILE, y: f.y * TILE, vx: f.vx, vy: f.vy * VSCALE, m: f.m });
+        break;
+      }
+      case 'item': items.push({ id: f.id || `${from}:${Math.random()}`, x: f.x, y: f.y, vy: -80, m: f.m, n: f.n || 1 }); break;
+      case 'proj': projs.push({ id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, mass: f.mass, kind: f.kind, mat: f.mat, owner: f.owner, life: 6 }); break;
+      case 'light': lights.push({ x: f.x, y: f.y, P: f.P, until: time + f.dur, attach: f.attach }); break;
+      case 'unlight': { let bi = -1, bd = 1e9; lights.forEach((l, i) => { const d = Math.hypot(l.x - f.x, l.y - f.y); if (d < bd) { bd = d; bi = i; } }); if (bi >= 0) lights.splice(bi, 1); break; }
+      case 'inv': if (from === myId) me.inv[f.item] = Math.max(0, (me.inv[f.item] || 0) + f.n); break;
+      case 'person': {
+        const p = persons.get(f.id); if (!p) break;
+        if (!authoritative(p)) break;          // the owner applies it and reports their new state
+        personFx(p, f, from);
+        break;
+      }
+    }
+  }
+}
+function personFx(p, f, from) {
+  const was = p.body.dead;
+  switch (f.op) {
+    case 'ward': if (f.set !== undefined) p.ward = f.set; if (f.add) p.ward += f.add; break;
+    case 'break': f.paths.forEach(path => { const n = byPath(p.body, path); if (n) breakPart(p.body, n, f.cause); }); break;
+    case 'detach': f.paths.forEach(path => { const n = byPath(p.body, path); if (n) detachPart(p.body, n, f.cause); }); break;
+    case 'burn': { const n = byPath(p.body, f.path); if (n) n.burning = 6; break; }
+    case 'extinguish': walk(p.body.root, n => n.burning = 0); break;
+    case 'heal': healBody(p.body); break;
+    case 'vel': p.vx = f.vx; p.vy = f.vy * VSCALE; p.onGround = false; if (f.stop) { p.vx = 0; p.vy = 0; } p.knock = 0.5; break;
+    case 'stun': p.stunT = f.t; break;
+  }
+  p.lastHitBy = from;
+  if (!was && p.body.dead) die(p, p.body.cause || 'slain', from);
+}
+function die(p, cause, by) {
+  p.body.dead = true; p.body.cause = cause; p.deadT = 6; p.deaths++;
+  if (by && by !== p.id) { const k = persons.get(by); if (k && !k.remote) k.kills++; }
+  net.send({ t: 'death', id: p.id, name: p.name, by: by || p.id, cause });
+  logNote(`☠ ${p.name} died: ${cause}.`, 'death');
+  if (p === me) { $('death').hidden = false; $('death-cause').textContent = cause; }
+}
+function respawn(p) {
+  const sp = p.isDummy ? { x: world.spawns[1].x - 40, y: world.spawns[1].y } : world.spawns[p.id === 'host' || p.id === 'me' ? 0 : 1];
+  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: VIS_MAX, ward: p.isDummy ? 1000 : SPAWN_WARD, body: buildBody(comp.things), deadT: 0, stunT: 0, fallY: sp.y });
+  if (p === me) $('death').hidden = true;
+}
+function splinters(d) { for (let i = 0; i < 24; i++) particles.push({ x: (d.attached ? d.x * TILE : d.px) + 8, y: (d.attached ? d.y * TILE : d.py) + Math.random() * 48, vx: (Math.random() - .5) * 260, vy: -Math.random() * 260, life: 1, c: '#8a5a2b', grav: 1 }); }
+
+// ------------------------------------------------------------------ casting
+const names = () => [...persons.values()].map(p => p.name);
+function cast(text) {
+  if (!text.trim() || !me || me.body.dead) return;
+  if (me.stunT > 0) { logNote('You cannot speak: you are stunned.'); return; }
+  const intent = parseSpell(lex, text, names());
+  const ctx = { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy } };
+  const plan = castSpell(ctx);
+  me.castT = 0.7;
+  const total = plan.total || 0;
+  let outcome;
+  if (total <= me.vis) {
+    me.vis -= total;
+    plan.fx.forEach(f => { if ((f.k === 'proj' || f.k === 'item') && !f.id) f.id = uid(); });
+    applyFx(plan.fx, myId); broadcastFx(plan.fx);
+    outcome = plan.steps.length ? 'done' : 'nothing';
+  } else {
+    // the spell takes everything you have, and fails
+    const delivered = me.vis * ETA / ((plan.range || 1) * (plan.fuzz || 1));
+    me.vis = 0;
+    if (plan.wardOf && plan.wardOf !== me) { const fx = [{ k: 'person', id: plan.wardOf.id, op: 'ward', set: Math.max(0, plan.wardOf.ward - delivered) }]; applyFx(fx, myId); broadcastFx(fx); }
+    if (room.lenient) { me.stunT = 5; outcome = 'faint'; }
+    else { outcome = 'death'; die(me, `spent beyond strength on "${text}" (${fmtJ(total)} needed)`, myId); }
+  }
+  const report = buildReport(text, intent, plan, outcome, me.name);
+  addEntry(report, true);
+  bubble(myId, text);
+  net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
+}
+
+function buildReport(text, intent, plan, outcome, who) {
+  const words = intent.words.map(w => {
+    const a = w.analyses[0];
+    let tag = a ? (a.pos === 'verb' ? `${a.lemma} · ${a.mood}${a.morphVoice === 'pas' ? ' pass.' : ''}` : a.pos === 'part' ? `${a.verb} · ${a.partType} part.` : `${a.lemma}${a.case ? ' · ' + (w.analyses.map(x => x.case).filter((v, i, s) => v && s.indexOf(v) === i).join('/')) : ''}`) : '?';
+    return { word: w.word, via: w.via, heard: w.heard, tag };
+  });
+  const lemma = intent.patient?.lemma;
+  const cite = lemma && codex.lemmas[lemma]?.passages[0];
+  const compKey = lemma && (comp.things[lemma] ? lemma : (lex.entries.get(lemma)?.ref === 'door' ? 'ianua' : ['enemy', 'person', 'dummy'].includes(lex.entries.get(lemma)?.ref) || intent.patient?.self ? 'homo' : null));
+  return {
+    who, text, words, action: intent.action, target: plan.targetDesc, notes: plan.notes.filter(Boolean),
+    steps: plan.steps.map(s => ({ what: s.what, J: s.J, how: s.how })), base: plan.base || 0, ward: plan.ward || 0, wardName: plan.wardOf?.name || '', range: plan.range || 1, dist: plan.dist || 0, fuzz: plan.fuzz || 1, total: plan.total || 0,
+    outcome, visLeft: me.vis, cite: cite ? { lemma, ...cite } : null, comp: compKey && codex.compositions[compKey] ? { key: compKey, ...codex.compositions[compKey] } : null,
+  };
+}
+function addEntry(r, mine) {
+  const el = document.createElement('div');
+  el.className = 'entry' + (r.outcome === 'death' ? ' death' : r.outcome === 'faint' ? ' bad' : '');
+  const esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  let h = `<div class="who">${esc(r.who)} speaks${mine ? '' : ' (you hear it)'}</div><div class="spell">“${esc(r.text)}”</div>`;
+  h += `<div class="words">${r.words.map(w => `<span class="w ${w.via}" title="${esc(w.via === 'exact' ? '' : 'heard as ' + w.heard)}">${esc(w.word)} <span class="how">${esc(w.tag)}</span></span>`).join('')}</div>`;
+  if (r.action) h += `<div><b>${esc(r.action)}</b>${r.target ? ' → ' + esc(r.target) : ''}</div>`;
+  if (r.steps.length) {
+    h += '<table>' + r.steps.map(s => `<tr><td>${esc(s.what)}<div class="how">${esc(s.how || '')}</div></td><td class="j">${fmtJ(s.J)}</td></tr>`).join('');
+    if (r.ward) h += `<tr><td>overcome ${esc(r.wardName)}'s ward</td><td class="j">${fmtJ(r.ward)}</td></tr>`;
+    h += `<tr><td class="how">÷ body efficiency ${ETA * 100}%</td><td class="j how">×${(1 / ETA).toFixed(0)}</td></tr>`;
+    if (r.dist > 0.05) h += `<tr><td class="how">at a distance of ${r.dist.toFixed(1)} m</td><td class="j how">×${r.range.toFixed(2)}</td></tr>`;
+    if (r.fuzz > 1) h += `<tr><td class="how">mispronounced</td><td class="j how">×${r.fuzz.toFixed(2)}</td></tr>`;
+    h += `<tr class="total"><td>${r.outcome === 'done' ? 'Energy spent' : 'Energy needed'}</td><td class="j">${fmtJ(r.total)}</td></tr></table>`;
+  }
+  r.notes.forEach(n => h += `<div class="note">${esc(n)}</div>`);
+  if (r.outcome === 'death') h += `<div class="note" style="color:#f88">The spell needed more energy than ${esc(r.who)} had. It took all of it, and their life with it.</div>`;
+  if (r.outcome === 'faint') h += `<div class="note" style="color:#f88">The spell drained ${esc(r.who)} dry and failed; they collapse.</div>`;
+  if (mine && r.outcome === 'done') h += `<div class="how">Vis left: ${fmtJ(r.visLeft)}</div>`;
+  if (r.cite) h += `<div class="pliny"><b>Plin. NH ${esc(r.cite.ref)}</b> on <i>${esc(r.cite.lemma)}</i>: ${esc(r.cite.text)}</div>`;
+  if (r.comp) h += `<div class="pliny"><b>Plin. NH ${esc(r.comp.ref)}</b>, the parts of <i>${esc(r.comp.key)}</i> (${esc(r.comp.named.join(', '))}): ${esc(r.comp.text)}</div>`;
+  el.innerHTML = h;
+  const log = $('log'); log.prepend(el);
+  while (log.children.length > 30) log.lastChild.remove();
+}
+function logNote(html, cls = '') { const el = document.createElement('div'); el.className = 'entry ' + cls; el.innerHTML = `<div class="note">${html}</div>`; $('log').prepend(el); }
+function bubble(id, text) { bubbles.push({ id, text, until: time + 4 }); }
+
+// live preview of how the words are heard (not the cost: in the books you only learn that by paying it)
+$('incant').addEventListener('input', () => {
+  const v = $('incant').value;
+  if (!v.trim()) { $('preview').textContent = ''; return; }
+  const it = parseSpell(lex, v, names());
+  $('preview').innerHTML = it.words.map(w => `<span style="color:${w.via === 'exact' ? '#e8c060' : w.via === 'unknown' ? '#f87' : w.via === 'fuzzy' ? '#fc7' : '#9cf'}">${w.via === 'exact' ? w.word : w.via === 'unknown' ? w.word + '?' : w.heard}</span>`).join(' ') + (it.action ? ` → <b>${it.action}</b>${it.patient ? ' · ' + (it.patient.self ? 'yourself' : it.patient.name || it.patient.lemma) + (it.patient.poss ? ' of ' + (it.patient.poss.self ? 'you' : it.patient.poss.lemma) : '') : ''}` : '');
+});
+$('incant').addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') { cast($('incant').value); $('incant').value = ''; $('preview').textContent = ''; $('incant').blur(); }
+  if (e.key === 'Escape') $('incant').blur();
+});
+
+// ------------------------------------------------------------------ input
+addEventListener('keydown', (e) => {
+  if (document.activeElement && ['INPUT'].includes(document.activeElement.tagName)) return;
+  if (!me) return;
+  if (e.key === 'Enter' || e.key === 't' || e.key === '/') { e.preventDefault(); $('incant').focus(); return; }
+  if (e.key === 'F2') { e.preventDefault(); toggleCodex(); return; }
+  if (e.key >= '1' && e.key <= '6') { hot = +e.key - 1; buildHotbar(); }
+  keys.add(e.key.toLowerCase());
+  if ([' ', 'arrowup', 'arrowdown'].includes(e.key.toLowerCase())) e.preventDefault();
+});
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouse.l = true; if (e.button === 2) { mouse.r = true; place(); } });
+addEventListener('mouseup', (e) => { if (e.button === 0) { mouse.l = false; dig = null; } if (e.button === 2) mouse.r = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+function resize() {
+  ZOOM = Math.max(2, Math.round(innerHeight / 380));
+  canvas.width = Math.ceil(innerWidth / ZOOM); canvas.height = Math.ceil(innerHeight / ZOOM);
+  VW = canvas.width; VH = canvas.height;
+  ov.width = innerWidth * devicePixelRatio; ov.height = innerHeight * devicePixelRatio;
+  g.imageSmoothingEnabled = false;
+}
+addEventListener('resize', resize); resize();
+
+// ------------------------------------------------------------------ physics
+function collides(x, y, w, h) {
+  const x0 = Math.floor(x / TILE), x1 = Math.floor((x + w - 1) / TILE), y0 = Math.floor(y / TILE), y1 = Math.floor((y + h - 1) / TILE);
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (world.solid(tx, ty)) return true;
+  return false;
+}
+function moveBody(p, dt, grav = GAME_G) {
+  p.vy = Math.min(p.vy + grav * dt, 900);
+  // horizontal with auto step-up of one tile
+  let nx = p.x + p.vx * dt;
+  if (collides(nx, p.y, p.w, p.h)) {
+    if (p.onGround && !collides(nx, p.y - TILE, p.w, p.h) && Math.abs(p.vx) > 1 && !p.noStep) { p.y -= TILE; p.x = nx; }
+    else { const s = Math.sign(p.vx); while (!collides(p.x + s, p.y, p.w, p.h) && Math.abs(nx - p.x) >= 1) p.x += s; p.vx = 0; }
+  } else p.x = nx;
+  let ny = p.y + p.vy * dt;
+  const wasGround = p.onGround;
+  p.onGround = false;
+  if (collides(p.x, ny, p.w, p.h)) {
+    const s = Math.sign(p.vy);
+    while (!collides(p.x, p.y + s, p.w, p.h) && Math.abs(ny - p.y) >= 1) p.y += s;
+    if (s > 0) p.onGround = true;
+    p.vy = 0;
+  } else p.y = ny;
+  p.x = Math.max(0, Math.min(W * TILE - p.w, p.x));
+  return { landed: !wasGround && p.onGround };
+}
+
+function updateMe(dt) {
+  const p = me;
+  if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
+  p.status = bodyStatus(p.body);
+  const st = p.status;
+  // energy
+  p.vis = Math.min(VIS_MAX, p.vis + VIS_REGEN * (st.breath ? 1 : 0.3) * dt);
+  p.castT = Math.max(0, p.castT - dt); p.stunT = Math.max(0, p.stunT - dt); p.knock = Math.max(0, (p.knock || 0) - dt);
+  // movement
+  const speed = 150 * (st.legs === 2 ? 1 : st.legs === 1 ? 0.55 : 0.25) * (p.vis < VIS_MAX * 0.1 ? 0.6 : 1);
+  let ax = 0;
+  if (p.stunT <= 0) { if (keys.has('a') || keys.has('arrowleft')) ax -= 1; if (keys.has('d') || keys.has('arrowright')) ax += 1; }
+  if (p.knock > 0 && !p.onGround) { /* flying from a spell: keep momentum */ }
+  else p.vx = ax * speed + (p.onGround ? 0 : p.vx * 0) ;
+  if (ax) p.face = ax;
+  const inWater = world.get(Math.floor((p.x + 6) / TILE), Math.floor((p.y + 30) / TILE)) === M.aqua;
+  if (p.stunT <= 0 && (keys.has('w') || keys.has(' ') || keys.has('arrowup'))) {
+    if (p.onGround) { p.vy = -430 * (st.legs === 2 ? 1 : 0.6); p.onGround = false; }
+    else if (inWater) p.vy = Math.max(p.vy - 1600 * dt, -180);
+  }
+  if (inWater) { p.vy *= 0.92; walk(p.body.root, n => n.burning = 0); }
+  const y0 = p.y;
+  if (p.onGround) p.fallY = p.y;
+  const { landed } = moveBody(p, dt);
+  if (!p.onGround && p.vy < 0) p.fallY = Math.min(p.fallY, p.y);
+  if (landed) {
+    const hM = (p.y - p.fallY) / PXM;
+    if (hM > 3 && !inWater) {
+      let J = 70 * G * (hM - 3);
+      const absorbed = Math.min(p.ward, J); p.ward -= absorbed; J -= absorbed;
+      if (J > 0) { impact(p.body, 'crus', J, `fell ${hM.toFixed(1)} m`); if (J > 900) impact(p.body, 'caput', J - 900, `fell ${hM.toFixed(1)} m`); }
+      if (p.body.dead) die(p, p.body.cause, p.lastHitBy);
+    }
+    p.fallY = p.y;
+  }
+  if (p.y > H * TILE) die(p, 'fell into the abyss');
+  livingHazards(p, dt);
+  // digging by hand: the same joules a spell would cost, from your own vis
+  if (mouse.l && p.stunT <= 0 && st.arms > 0) {
+    const tx = Math.floor(mouse.wx / TILE), ty = Math.floor(mouse.wy / TILE);
+    const near = Math.hypot((tx + .5) * TILE - (p.x + 6), (ty + .5) * TILE - (p.y + 22)) < 5 * TILE;
+    const mat = world.get(tx, ty);
+    if (near && mat !== M.air && mat !== M.aqua) {
+      if (!dig || dig.x !== tx || dig.y !== ty) dig = { x: tx, y: ty, done: 0 };
+      const need = comp.materials[MAT[mat]].break;
+      const rate = 900 * (st.arms === 2 ? 1 : 0.5);   // joules of work per second, by hand
+      const step = Math.min(rate * dt, need - dig.done);
+      if (p.vis > step / ETA) { p.vis -= step / ETA; dig.done += step; }
+      if (dig.done >= need - 0.01) {
+        const fx = [{ k: 'tile', x: tx, y: ty, m: 'air' }];
+        const drop = comp.materials[MAT[mat]].drops || MAT[mat];
+        me.inv[drop] = (me.inv[drop] || 0) + 1; buildHotbar();
+        applyFx(fx, myId); broadcastFx(fx); dig = null;
+      }
+    } else dig = null;
+  }
+}
+function livingHazards(p, dt) {
+  const st = p.status = bodyStatus(p.body);
+  // burning clothes
+  walk(p.body.root, n => {
+    if (n.burning > 0 && !n.broken) {
+      n.burning -= dt;
+      let J = 120 * dt;
+      const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab;
+      if (J > 0) { p.burnAcc = (p.burnAcc || 0) + J; if (p.burnAcc > 100) { impact(p.body, 'pectus', p.burnAcc, 'burned alive'); p.burnAcc = 0; } }
+      if (n.burning <= 0) { breakPart(p.body, n, 'burned'); n.burning = 0; }
+      if (Math.random() < dt * 20) particles.push({ x: p.x + Math.random() * 12, y: p.y + 14 + Math.random() * 16, vx: (Math.random() - .5) * 20, vy: -60 - Math.random() * 40, life: .5, c: Math.random() < .5 ? '#ffb020' : '#ff5a10' });
+    }
+  });
+  // standing in fire
+  const tx = Math.floor((p.x + 6) / TILE);
+  for (let ty = Math.floor(p.y / TILE); ty <= Math.floor((p.y + p.h) / TILE); ty++) {
+    if (world.in(tx, ty) && world.fire[ty * W + tx] > 0) { const tun = partsNamed(p.body, 'tunica')[0]; if (tun && !tun.burning) tun.burning = 6; }
+  }
+  if (st.bleeding > 0) { p.body.blood -= st.bleeding * dt; p.body.bloodLoss = 5 - p.body.blood; if (Math.random() < dt * 6) particles.push({ x: p.x + 6, y: p.y + 24, vx: (Math.random() - .5) * 30, vy: 0, life: 1, c: '#8a1010', grav: 1 }); }
+  if (p.body.blood < 2.5 && !p.body.dead) die(p, 'bled to death', p.lastHitBy);
+  if (p.body.dead && !p.deadT) die(p, p.body.cause || 'slain', p.lastHitBy);
+}
+function updateDummy(p, dt) {
+  if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
+  p.castT = 0; p.vx *= p.onGround ? 0.8 : 1;
+  if (p.onGround) p.fallY = p.y;
+  const { landed } = moveBody(p, dt);
+  if (!p.onGround && p.vy < 0) p.fallY = Math.min(p.fallY, p.y);
+  if (landed) {
+    const hM = (p.y - p.fallY) / PXM;
+    if (hM > 3) { let J = 70 * G * (hM - 3); const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, 'crus', J, `fell ${hM.toFixed(1)} m`); }
+    p.fallY = p.y;
+  }
+  livingHazards(p, dt);
+  p.ward = Math.min(1000, p.ward + 20 * dt);    // the effigy slowly re-wards itself
+}
+
+function place() {
+  if (!me || me.body.dead) return;
+  const mat = HOTBAR[hot];
+  if (!me.inv[mat]) return;
+  const tx = Math.floor(mouse.wx / TILE), ty = Math.floor(mouse.wy / TILE);
+  if (Math.hypot((tx + .5) * TILE - (me.x + 6), (ty + .5) * TILE - (me.y + 22)) > 5 * TILE) return;
+  if (world.get(tx, ty) !== M.air && world.get(tx, ty) !== M.aqua) return;
+  if (mat === 'lapis') return;   // stones are thrown, not built with
+  for (const p of persons.values()) if (!p.body.dead && tx * TILE < p.x + p.w && tx * TILE + TILE > p.x && ty * TILE < p.y + p.h && ty * TILE + TILE > p.y) return;
+  me.inv[mat]--; buildHotbar();
+  const fx = [{ k: 'tile', x: tx, y: ty, m: mat }]; applyFx(fx, myId); broadcastFx(fx);
+}
+
+// projectiles, falling blocks, doors, items
+function updateThings(dt) {
+  for (let i = projs.length - 1; i >= 0; i--) {
+    const pr = projs[i];
+    pr.vy += PROJ_G * dt; pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
+    const tx = Math.floor(pr.x / TILE), ty = Math.floor(pr.y / TILE);
+    // hits on people are judged by each person's owner
+    let hit = null;
+    for (const p of persons.values()) {
+      if (p.body.dead || p.id === pr.owner && pr.life > 5.6) continue;
+      if (pr.x > p.x - 3 && pr.x < p.x + p.w + 3 && pr.y > p.y && pr.y < p.y + p.h) { hit = p; break; }
+    }
+    if (hit) {
+      if (authoritative(hit)) {
+        const v2 = (pr.vx ** 2 + pr.vy ** 2) / PXM ** 2;
+        let J = 0.5 * pr.mass * v2;
+        const ab = Math.min(hit.ward, J); hit.ward -= ab; J -= ab;
+        const rel = (pr.y - hit.y) / hit.h;
+        const region = rel < 0.25 ? 'caput' : rel < 0.55 ? 'pectus' : rel < 0.68 ? 'venter' : 'crus';
+        const was = hit.body.dead;
+        const res = J > 0 ? impact(hit.body, region, J, `struck by a hurled ${pr.kind === 'lapis' ? 'stone' : pr.mat}`) : { broken: [] };
+        hit.vx += pr.vx * pr.mass / 70; hit.knock = 0.3;
+        if (hit === me || hit.isDummy) logNote(`${hit.name} is struck in the ${region} by ${fmtJ(0.5 * pr.mass * v2)}: ward absorbs ${fmtJ(ab)}${res.broken.length ? ', breaks ' + res.broken.join(', ') : ''}.`);
+        if (!was && hit.body.dead) die(hit, hit.body.cause, pr.owner);
+        net.send({ t: 'projhit', id: pr.id });
+      }
+      for (let k = 0; k < 10; k++) particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - .5) * 120, vy: -Math.random() * 120, life: .6, c: '#8a1010', grav: 1 });
+      projs.splice(i, 1); continue;
+    }
+    if (world.solid(tx, ty) || pr.life <= 0 || !world.in(tx, ty)) {
+      if (pr.owner === myId && pr.kind === 'lapis' && world.in(tx, ty)) { const fx = [{ k: 'item', id: uid(), x: pr.x - pr.vx * dt, y: pr.y - pr.vy * dt, m: 'lapis', n: 1 }]; applyFx(fx, myId); broadcastFx(fx); }
+      if (pr.owner === myId && pr.kind === 'block') { const bx = Math.floor((pr.x - pr.vx * dt) / TILE), by = Math.floor((pr.y - pr.vy * dt) / TILE); const fx = [{ k: 'tile', x: bx, y: by, m: pr.mat }]; applyFx(fx, myId); broadcastFx(fx); }
+      for (let k = 0; k < 6; k++) particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - .5) * 100, vy: -Math.random() * 100, life: .4, c: '#888', grav: 1 });
+      projs.splice(i, 1);
+    }
+  }
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i];
+    b.w = TILE; b.h = TILE; b.noStep = true;
+    const prevVy = b.vy;
+    moveBody(b, dt);
+    b.vx *= b.onGround ? 0.7 : 0.995;
+    if (b.onGround && Math.abs(b.vx) < 5) {
+      // falling rock hurts whoever is under it
+      blocks.splice(i, 1);
+      if (net.isHost || !net.online) {
+        const tx = Math.round(b.x / TILE), ty = Math.round(b.y / TILE);
+        const fx = [{ k: 'tile', x: tx, y: ty, m: b.m }]; applyFx(fx, myId); broadcastFx(fx);
+      }
+    }
+    for (const p of persons.values()) if (authoritative(p) && !p.body.dead && prevVy > 300 && b.x < p.x + p.w && b.x + TILE > p.x && b.y + TILE > p.y && b.y < p.y + 10) {
+      const mass = comp.materials[b.m].density * TILE_M ** 3, J = 0.5 * mass * (prevVy / VSCALE / PXM) ** 2;
+      let left = J; const ab = Math.min(p.ward, left); p.ward -= ab; left -= ab;
+      const was = p.body.dead;
+      if (left > 0) impact(p.body, 'caput', left, `crushed by falling ${b.m}`);
+      if (!was && p.body.dead) die(p, p.body.cause, p.lastHitBy);
+    }
+  }
+  for (const d of world.doors) {
+    if (d.attached || d.broken) continue;
+    const body = { x: d.px, y: d.py, w: 14, h: 46, vx: d.vx, vy: d.vy, onGround: false, noStep: true };
+    if (Math.abs(d.vx) > 1 || Math.abs(d.vy) > 1 || !collides(d.px, d.py + 1, 14, 46)) {
+      moveBody(body, dt);
+      d.px = body.x; d.py = body.y; d.vx = body.vx * (body.onGround ? 0.6 : 1); d.vy = body.vy;
+      d.rot = body.onGround ? Math.PI / 2 * Math.sign(d.vx || 1) : (d.rot || 0) + d.vx * dt * 0.05;
+    }
+  }
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    const b = { x: it.x - 4, y: it.y - 4, w: 8, h: 8, vx: 0, vy: it.vy, noStep: true };
+    moveBody(b, dt); it.x = b.x + 4; it.y = b.y + 4; it.vy = b.vy;
+    if (!me.body.dead && Math.abs(it.x - (me.x + 6)) < 18 && Math.abs(it.y - (me.y + 22)) < 28) {
+      me.inv[it.m] = (me.inv[it.m] || 0) + it.n; buildHotbar();
+      items.splice(i, 1); net.send({ t: 'pick', id: it.id });
+    }
+  }
+  for (let i = lights.length - 1; i >= 0; i--) { const l = lights[i]; if (time > l.until) lights.splice(i, 1); else if (l.attach) { const p = persons.get(l.attach); if (p) { l.x = p.x + 6; l.y = p.y + 10; } } }
+  for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; if (q.grav) q.vy += 600 * dt; if (q.life <= 0) particles.splice(i, 1); }
+  for (let i = bubbles.length - 1; i >= 0; i--) if (time > bubbles[i].until) bubbles.splice(i, 1);
+}
+
+// host-only environment: fire spreads, sand falls, burning doors burn up
+function hostSim(dt) {
+  hostTick += dt;
+  const fx = [];
+  // fire burns down on every peer (for looks); spreading and burning out is decided by the host alone
+  for (let i = 0; i < world.fire.length; i++) if (world.fire[i] > 0) world.fire[i] -= dt;
+  for (const d of world.doors) if (d.fire > 0) { d.fire -= dt; if (Math.random() < dt * 8) particles.push({ x: (d.attached ? d.x * TILE : d.px) + Math.random() * 14, y: (d.attached ? d.y * TILE : d.py) + Math.random() * 48, vx: 0, vy: -50, life: .6, c: '#ff8a20' }); }
+  if (net.online && !net.isHost) return;
+  if (hostTick < 0.25) return;
+  const step = hostTick; hostTick = 0;
+  for (let y = H - 2; y >= 0; y--) for (let x = 0; x < W; x++) {
+    const i = y * W + x, m = world.t[i];
+    if (world.fire[i] > 0) {
+      // spread to neighbours that can burn
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (!world.in(nx, ny)) continue;
+        const nm = world.t[ny * W + nx];
+        if (world.fire[ny * W + nx] <= 0 && comp.materials[MAT[nm]]?.ignite && Math.random() < step * (dy === -1 ? 0.5 : 0.22)) { world.fire[ny * W + nx] = 8 + Math.random() * 6; fx.push({ k: 'fire', x: nx, y: ny, t: world.fire[ny * W + nx] }); }
+        if (nm === M.aqua) { world.fire[i] = 0; fx.push({ k: 'unfire', x, y }); }
+      }
+      for (const d of world.doors) if (d.attached && !d.broken && !d.fire && Math.abs(d.x - x) <= 1 && y >= d.y - 1 && y <= d.y + 3 && Math.random() < step * 0.3) { d.fire = 14; fx.push({ k: 'door', id: d.id, set: { fire: 14 } }); }
+      for (const p of persons.values()) { const ptx = Math.floor((p.x + 6) / TILE); if (!p.body.dead && Math.abs(ptx - x) <= 0 && y >= Math.floor(p.y / TILE) && y <= Math.floor((p.y + p.h) / TILE)) { const tun = partsNamed(p.body, 'tunica')[0]; if (tun && !tun.burning) fx.push({ k: 'person', id: p.id, op: 'burn', path: tun.path }); } }
+      if (world.fire[i] <= step) { world.fire[i] = 0; world.set(x, y, m === M.herba ? M.terra : M.air); fx.push({ k: 'tile', x, y, m: m === M.herba ? 'terra' : 'air' }); }
+    } else if (m === M.harena && y < H - 1 && world.t[i + W] === M.air) {
+      world.set(x, y, M.air); world.set(x, y + 1, M.harena);
+      fx.push({ k: 'tile', x, y, m: 'air' }, { k: 'tile', x, y: y + 1, m: 'harena' });
+    }
+  }
+  for (const d of world.doors) if (d.fire > 0 && d.fire <= step && !d.broken) { d.fire = 0; fx.push({ k: 'door', id: d.id, set: { broken: true, attached: false, fire: 0 } }); splinters(d); d.broken = true; }
+  // person fx produced by the sim go through the normal path
+  const personFxs = fx.filter(f => f.k === 'person');
+  applyFx(personFxs, myId);
+  broadcastFx(fx);
+}
+
+// ------------------------------------------------------------------ render
+function lightMap(x0, y0, cols, rows) {
+  // flood light from open sky through air (soft falloff) and through solid ground (fast falloff)
+  const PAD = 12, cw = cols + PAD * 2, ch = rows + PAD * 2, ox = x0 - PAD, oy = y0 - PAD;
+  const L = new Float32Array(cw * ch), cost = new Float32Array(cw * ch);
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+    const x = ox + i, y = oy + j, k = j * cw + i;
+    if (x < 0 || x >= W || y < 0 || y >= H) { cost[k] = 0.2; continue; }
+    const m = world.t[y * W + x];
+    cost[k] = world.solidMat(m) ? 0.2 : m === M.aqua ? 0.1 : 0.06;
+    if (y < world.sky[x]) L[k] = 1;
+  }
+  const src = [];
+  for (const l of lights) src.push([l.x / TILE, l.y / TILE, 9 * Math.sqrt(l.P / 40)]);
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) { const x = ox + i, y = oy + j; if (world.in(x, y) && world.fire[y * W + x] > 0) src.push([x + .5, y + .5, 6]); }
+  for (const d of world.doors) if (d.fire > 0) src.push([(d.attached ? d.x : d.px / TILE) + .5, (d.attached ? d.y : d.py / TILE) + 1.5, 7]);
+  for (const p of persons.values()) { if (p.body.dead) continue; src.push([(p.x + 6) / TILE, (p.y + 20) / TILE, p.castT > 0 ? 5 : 2.5]); if (p.status?.burning) src.push([(p.x + 6) / TILE, (p.y + 20) / TILE, 5]); }
+  for (const [sx, sy, r] of src) {
+    const i0 = Math.max(0, Math.floor(sx - r - ox)), i1 = Math.min(cw - 1, Math.ceil(sx + r - ox)), j0 = Math.max(0, Math.floor(sy - r - oy)), j1 = Math.min(ch - 1, Math.ceil(sy + r - oy));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const v = 1 - Math.hypot(ox + i + .5 - sx, oy + j + .5 - sy) / r; if (v > L[j * cw + i]) L[j * cw + i] = v; }
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) { const k = j * cw + i, c = cost[k]; let v = L[k]; if (i > 0) v = Math.max(v, L[k - 1] - c); if (j > 0) v = Math.max(v, L[k - cw] - c); L[k] = v; }
+    for (let j = ch - 1; j >= 0; j--) for (let i = cw - 1; i >= 0; i--) { const k = j * cw + i, c = cost[k]; let v = L[k]; if (i < cw - 1) v = Math.max(v, L[k + 1] - c); if (j < ch - 1) v = Math.max(v, L[k + cw] - c); L[k] = v; }
+  }
+  const out = new Float32Array(cols * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) out[j * cols + i] = Math.max(0.03, L[(j + PAD) * cw + i + PAD]);
+  return out;
+}
+const lightCanvas = document.createElement('canvas'), lg = lightCanvas.getContext('2d');
+function render() {
+  const t = time;
+  // camera
+  cam.x += ((me.x + 6 - VW / 2) - cam.x) * 0.15; cam.y += ((me.y + 22 - VH / 2) - cam.y) * 0.15;
+  cam.x = Math.max(0, Math.min(W * TILE - VW, cam.x)); cam.y = Math.max(0, Math.min(H * TILE - VH, cam.y));
+  const cx = Math.round(cam.x), cy = Math.round(cam.y);
+  mouse.wx = mouse.x / ZOOM + cx; mouse.wy = mouse.y / ZOOM + cy;
+  // sky
+  const sky = g.createLinearGradient(0, 0, 0, VH);
+  sky.addColorStop(0, '#5f9ad6'); sky.addColorStop(1, '#bcd9f0');
+  g.fillStyle = sky; g.fillRect(0, 0, VW, VH);
+  // parallax hills
+  for (const [k, col, amp, base] of [[0.2, '#8fb0c8', 30, 0.55], [0.4, '#6f9a7a', 22, 0.7]]) {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, VH);
+    for (let x = 0; x <= VW; x += 4) { const wx = (x + cx * k) / 60; g.lineTo(x, VH * base - cy * k * 0.3 + Math.sin(wx) * amp + Math.sin(wx * 2.7) * amp * 0.4); }
+    g.lineTo(VW, VH); g.fill();
+  }
+  const x0 = Math.floor(cx / TILE), y0 = Math.floor(cy / TILE), cols = Math.ceil(VW / TILE) + 2, rows = Math.ceil(VH / TILE) + 2;
+  g.save(); g.translate(-cx, -cy);
+  // background wall underground
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x = x0 + i, y = y0 + j;
+    if (!world.in(x, y) || y <= world.sky[x] + 1) continue;
+    g.fillStyle = (x + y) % 2 ? '#2a1f16' : '#2e2218'; g.fillRect(x * TILE, y * TILE, TILE, TILE);
+  }
+  // tiles
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x = x0 + i, y = y0 + j;
+    if (!world.in(x, y)) continue;
+    const m = world.t[y * W + x];
+    if (m === M.air) continue;
+    const v = (x * 7 + y * 13) % atlas.VARIANTS;
+    g.drawImage(atlas.atlas, v * TILE, m * TILE, TILE, TILE, x * TILE, y * TILE, TILE, TILE);
+    if (world.heat[y * W + x] > 0) { g.fillStyle = `rgba(255,90,20,${world.heat[y * W + x] * 0.5})`; g.fillRect(x * TILE, y * TILE, TILE, TILE); world.heat[y * W + x] = Math.max(0, world.heat[y * W + x] - 0.002); }
+  }
+  // digging crack
+  if (dig) { const need = comp.materials[world.matName(dig.x, dig.y)]?.break || 1; g.strokeStyle = '#000a'; g.lineWidth = 1; const k = dig.done / need; g.beginPath(); for (let s = 0; s < k * 6; s++) { g.moveTo(dig.x * TILE + 8, dig.y * TILE + 8); g.lineTo(dig.x * TILE + 8 + Math.cos(s * 2.1) * 8, dig.y * TILE + 8 + Math.sin(s * 2.1) * 8); } g.stroke(); }
+  for (const d of world.doors) drawDoor(g, d, t);
+  for (const b of blocks) g.drawImage(atlas.atlas, 0, M[b.m] * TILE, TILE, TILE, Math.round(b.x), Math.round(b.y), TILE, TILE);
+  for (const it of items) { if (it.m === 'lapis') drawStone(g, it.x, it.y); else g.drawImage(atlas.atlas, 0, M[it.m] * TILE, TILE, TILE, it.x - 4, it.y - 4, 8, 8); }
+  for (const p of persons.values()) drawPerson(g, p, t);
+  for (const pr of projs) { if (pr.kind === 'lapis') drawStone(g, pr.x, pr.y); else g.drawImage(atlas.atlas, 0, (M[pr.mat] || 4) * TILE, TILE, TILE, pr.x - 8, pr.y - 8, TILE, TILE); }
+  // fire
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const x = x0 + i, y = y0 + j; if (world.in(x, y) && world.fire[y * W + x] > 0) drawFire(g, x * TILE, y * TILE, t); }
+  for (const d of world.doors) if (d.fire > 0 && !d.broken) for (let k = 0; k < 3; k++) drawFire(g, (d.attached ? d.x * TILE : d.px), (d.attached ? d.y * TILE : d.py) + k * TILE, t + k);
+  for (const q of particles) { g.fillStyle = q.c; g.fillRect(q.x, q.y, 2, 2); }
+  // wards shimmer when struck or when the caster is casting
+  for (const p of persons.values()) if (!p.body.dead && p.ward > 0 && p.castT > 0) { g.strokeStyle = `rgba(150,220,255,${0.3 + 0.2 * Math.sin(t * 10)})`; g.strokeRect(p.x - 4, p.y - 4, p.w + 8, p.h + 8); }
+  g.restore();
+  // lighting
+  const L = lightMap(x0, y0, cols, rows);
+  lightCanvas.width = cols; lightCanvas.height = rows;
+  const img = lg.createImageData(cols, rows);
+  for (let k = 0; k < L.length; k++) { img.data[k * 4 + 3] = Math.round((1 - Math.min(1, L[k])) * 245); }
+  lg.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(lightCanvas, x0 * TILE - cx - TILE / 2, y0 * TILE - cy - TILE / 2, cols * TILE, rows * TILE);
+  g.imageSmoothingEnabled = false;
+  // names, bars and speech: drawn crisp on a full-resolution overlay
+  const S = ZOOM * devicePixelRatio, sx = (wx) => (wx - cx) * S, sy = (wy) => (wy - cy) * S;
+  og.setTransform(1, 0, 0, 1, 0, 0); og.clearRect(0, 0, ov.width, ov.height);
+  og.textAlign = 'center'; og.font = `${Math.round(11 * devicePixelRatio)}px Georgia`;
+  for (const p of persons.values()) {
+    if (p === me) continue;
+    og.fillStyle = '#000'; og.fillText(p.name, sx(p.x + 6) + 1, sy(p.y - 5) + 1); og.fillStyle = p.isDummy ? '#ddd' : '#ffd'; og.fillText(p.name, sx(p.x + 6), sy(p.y - 5));
+    if (p.ward > 0 && !p.body.dead) { og.fillStyle = '#3a8ad0'; og.fillRect(sx(p.x - 4), sy(p.y - 3), Math.min(20, 20 * p.ward / 8000) * S, 2 * devicePixelRatio); }
+  }
+  og.font = `italic ${Math.round(14 * devicePixelRatio)}px Georgia`;
+  for (const b of bubbles) {
+    const p = persons.get(b.id); if (!p) continue;
+    const txt = b.text.length > 60 ? b.text.slice(0, 58) + '…' : b.text, w = og.measureText(txt).width + 14 * devicePixelRatio, hh = 22 * devicePixelRatio;
+    const bx = sx(p.x + 6), by = sy(p.y) - 30 * devicePixelRatio;
+    og.fillStyle = 'rgba(20,14,8,.88)'; og.fillRect(bx - w / 2, by - hh + 4, w, hh); og.strokeStyle = '#6b5330'; og.strokeRect(bx - w / 2, by - hh + 4, w, hh);
+    og.fillStyle = '#e8c060'; og.fillText(txt, bx, by - 2 * devicePixelRatio);
+  }
+  g.save(); g.translate(-cx, -cy);
+  // cursor reticle: where the magic looks
+  g.strokeStyle = '#e8c060aa'; g.strokeRect(Math.floor(mouse.wx / TILE) * TILE + .5, Math.floor(mouse.wy / TILE) * TILE + .5, TILE - 1, TILE - 1);
+  g.restore();
+}
+
+// ------------------------------------------------------------------ HUD
+function buildHotbar() {
+  const hb = $('hotbar'); hb.innerHTML = '';
+  HOTBAR.forEach((m, i) => {
+    const d = document.createElement('div'); d.className = i === hot ? 'sel' : '';
+    const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+    if (m === 'lapis') { const cg = c.getContext('2d'); drawStone(cg, 8, 8); } else c.getContext('2d').drawImage(atlas.atlas, 0, M[m] * TILE, TILE, TILE, 0, 0, 16, 16);
+    d.appendChild(c); d.append(String(me?.inv[m] || 0)); d.title = m;
+    d.onclick = () => { hot = i; buildHotbar(); };
+    hb.appendChild(d);
+  });
+}
+let hudT = 0;
+function hud(dt) {
+  hudT += dt; if (hudT < 0.1) return; hudT = 0;
+  $('vis-bar').style.width = (100 * me.vis / VIS_MAX) + '%'; $('vis-txt').textContent = fmtJ(me.vis);
+  $('ward-bar').style.width = Math.min(100, 100 * me.ward / 10000) + '%'; $('ward-txt').textContent = fmtJ(me.ward);
+  $('blood-bar').style.width = (100 * me.body.blood / 5) + '%'; $('blood-txt').textContent = me.body.blood.toFixed(2) + ' kg';
+  const broken = []; walk(me.body.root, n => { if (n.broken && n.n !== 'homo') broken.push(n.path.split('/').slice(1).join(' › ').replace(/\d/g, '')); });
+  const st = me.status || {};
+  $('bodystat').textContent = (st.burning ? '🔥 Your tunic is burning! (say "ignis exstinguatur" or jump in water) · ' : '') + (broken.length ? 'Broken: ' + broken.join(', ') : '') + (me.stunT > 0 ? ' · stunned' : '');
+  $('players').innerHTML = [...persons.values()].filter(p => !p.isDummy).map(p => `<div style="color:${p.color}">${p.name}${p === me ? ' (you)' : ''}: ${p.kills || 0} kills / ${p.deaths || 0} deaths</div>`).join('');
+}
+
+// ------------------------------------------------------------------ codex
+function toggleCodex() { const c = $('codex'); c.hidden = !c.hidden; if (!c.hidden) { $('codex-q').focus(); codexHome(); } }
+$('codex-close').onclick = toggleCodex;
+$('codex-q').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') toggleCodex(); if (e.key === 'Enter') codexSearch($('codex-q').value); });
+const esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+function codexHome() {
+  const groups = { Nouns: lexSrc.nouns, 'Adjectives (states)': lexSrc.adjectives, Verbs: lexSrc.verbs.filter(v => v.c !== 'sum' && v.c !== 'fio') };
+  let h = `<p class="small">The words of power are the lemmas below, and each one is attested in Pliny's text (${codex.source}). Pliny's text supplies the definitions and the composition of things; grammar is generated, so every form of a word works. Click a word, or search any word to find it in all 37 books.</p>`;
+  for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(e.gloss)}">${e.l}</span>`).join('');
+  if (codex.dropped.length) h += `<p class="small">Cut from the magic because Pliny never uses them: ${codex.dropped.join(', ')}.</p>`;
+  h += '<h3>How things are built</h3>';
+  for (const [k, th] of Object.entries(comp.things)) {
+    const c = codex.compositions[k];
+    h += `<div><b>${k}</b><div class="tree">${tree({ n: k, parts: th.parts }, '')}</div>${c ? `<blockquote><span class="ref">Plin. NH ${c.ref}</span>, naming ${c.named.join(', ')}: ${esc(c.text)}</blockquote>` : ''}</div>`;
+  }
+  $('codex-body').innerHTML = h;
+  $('codex-body').querySelectorAll('.lemma').forEach(el => el.onclick = () => { $('codex-q').value = el.dataset.l; codexSearch(el.dataset.l); });
+}
+function tree(node, pad) {
+  let s = `${node.n}${node.count ? ' ×' + node.count : ''}${node.mass ? ` — ${node.mass} kg` : ''}${node.break ? `, breaks at ${node.break} J` : ''}${node.bond ? `, held by ${node.bond} J` : ''}${node.vital ? ` [${node.vital}]` : ''}\n`;
+  (node.parts || []).forEach((p, i, a) => { s += pad + (i === a.length - 1 ? '└─ ' : '├─ ') + tree(p, pad + (i === a.length - 1 ? '   ' : '│  ')); });
+  return s;
+}
+let plinyText = null;
+async function loadPliny() {
+  if (plinyText) return plinyText;
+  const man = await fetch('data/pliny/manifest.json').then(r => r.json());
+  const texts = await Promise.all(man.map(m => fetch('data/pliny/' + m.file).then(r => r.text())));
+  plinyText = texts.join('\n').split('\n').filter(Boolean).map(l => { const [ref, text] = l.split('\t'); return { ref, text, n: norm(text) }; });
+  return plinyText;
+}
+async function codexSearch(q) {
+  q = q.trim(); if (!q) return codexHome();
+  const a = lex.analyze(q);
+  let h = '';
+  if (a.analyses.length) {
+    const lemmas = [...new Set(a.analyses.map(x => x.verb || x.lemma))];
+    for (const l of lemmas) {
+      const e = lex.entries.get(l), c = codex.lemmas[l];
+      h += `<h3>${l} ${e ? `<span class="small">— ${esc(e.gloss || '')}${e.act ? ` · magic: <b>${e.act}</b>` : e.state ? ` · state: <b>${e.state}</b>` : ''}</span>` : ''}</h3>`;
+      h += `<div class="small">“${esc(q)}” = ${a.analyses.filter(x => (x.verb || x.lemma) === l).map(x => [x.pos, x.case, x.num, x.gen, x.mood, x.morphVoice, x.person && 'p' + x.person, x.partType].filter(Boolean).join(' ')).join(' | ')}${a.via !== 'exact' ? ` (heard as ${a.heard})` : ''}</div>`;
+      if (c) { h += `<div class="small">${c.count} occurrences in Pliny; most in book${Object.keys(c.books).length > 1 ? 's' : ''} ${Object.entries(c.books).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([b, n]) => `${b} (${n})`).join(', ')}</div>`; c.passages.forEach(p => h += `<blockquote><span class="ref">Plin. NH ${p.ref}</span> ${esc(p.text)}</blockquote>`); }
+      if (e) h += `<div class="small">Forms: ${lex.formsOf(l).slice(0, 80).join(', ')}</div>`;
+    }
+  } else h += `<p>“${esc(q)}” is not a word of power.</p>`;
+  h += `<h3>In Pliny's full text</h3><div id="ft">searching…</div>`;
+  $('codex-body').innerHTML = h;
+  const txt = await loadPliny();
+  const nq = norm(q).replace(/[^a-z ]/g, '');
+  const re = new RegExp(`\\b${nq}\\b`);
+  const hits = txt.filter(p => re.test(p.n));
+  $('ft').innerHTML = `<div class="small">${hits.length} passage(s).</div>` + hits.slice(0, 12).map(p => { const i = p.n.search(re); return `<blockquote><span class="ref">NH ${p.ref}</span> ${esc((i > 140 ? '… ' : '') + p.text.slice(Math.max(0, i - 140), i + 260))}…</blockquote>`; }).join('');
+}
+
+// ------------------------------------------------------------------ loop
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - last) / 1000); last = now; time += dt;
+  updateMe(dt);
+  for (const p of persons.values()) {
+    if (p === me) continue;
+    if (p.isDummy && !p.remote) updateDummy(p, dt);
+    else if (p.remote) { if (p.tx !== undefined) { p.x += (p.tx - p.x) * 0.3; p.y += (p.ty - p.y) * 0.3; } p.status = bodyStatus(p.body); }
+  }
+  updateThings(dt);
+  hostSim(dt);
+  sendTick += dt;
+  if (net.online && sendTick > 0.066) {
+    sendTick = 0;
+    net.send({ t: 'state', p: snap(me) });
+    if (net.isHost) { const d = persons.get('dummy'); if (d) net.send({ t: 'state', p: snap(d) }); }
+  }
+  render(); hud(dt);
+  requestAnimationFrame(loop);
+}
+
+// debugging handle (console): __vv.cast('fiat lux'), __vv.me, __vv.world
+window.__vv = { get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, get zoom() { return ZOOM; }, lex };

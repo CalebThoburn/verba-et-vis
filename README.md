@@ -1,0 +1,74 @@
+# Verba et Vis
+
+A peer-to-peer 2D PvP sandbox (Terraria-style tiles and pixel sprites) whose only weapon is the **ancient language**, the way magic works in Paolini's *Inheritance* cycle:
+
+* Whatever you say in Latin comes true.
+* It costs **exactly the energy of the physical event your words describe**, taken from your body (at ~25% efficiency) and multiplied by distance.
+* If that is more than you have, the spell takes everything you have, and you die.
+
+| You say | The magic does | It costs |
+|---|---|---|
+| `ianua erepta est` (*the door has been torn away*) | shears 2 iron hinges and the iron bolt, flings 31 kg of door | **≈ 23 kJ** |
+| `ianua clausa non est` (*the door is not shut*) | slides the bolt 3 cm and swings the door | **≈ 25 J** |
+| `hostis mortuus sit` (*let the enemy be dead*) | stops the heart: 60 J, after first overcoming their ward | 60 J + ward, ×4, × distance |
+| `saxum levetur` (*let the rock be lifted*) | frees 562 kg of stone and lifts it 1.8 m | ≈ 70 kJ, more than you have, so you die |
+| `fiat saxum` (*let there be rock*) | E = mc² | ≈ 10²⁰ J |
+
+Play: **https://calebthoburn.github.io/verba-et-vis/** (Practice alone, or Host and send the 5-letter code to a friend.)
+
+## Pliny is the dictionary
+
+The vocabulary of power is drawn from the literal text of **Pliny the Elder's *Naturalis Historia*** (all 37 books, ed. Mayhoff, Teubner 1906), downloaded from the Perseus Digital Library and stored in [`data/pliny/`](data/pliny) as 7,102 cited passages (`book.chapter.section<TAB>text`).
+
+* **A word Pliny never wrote has no power.** `tools/build_codex.mjs` generates every inflected form of every lemma in [`data/lexicon.src.json`](data/lexicon.src.json) and searches Pliny for them. Unattested lemmas are cut from the magic. (*eripio* is the casualty, so `erepta` works only through the prefix analyser, as *e- + rapta*.)
+* **Definitions come from Pliny.** For each word, the Codex (<kbd>F2</kbd> in game) and every spell report quote the passages that best define it, along with its frequency by book. You can full-text search all of Pliny from inside the game.
+* **Things are built from parts, and the composition is cited.** Everything is a tree of subcomponents ([`data/compositions.src.json`](data/compositions.src.json)): a person is *caput*, *pectus*, *venter*, *bracchia*, *crura* and a linen *tunica*, which contain *cutis*, *caro*, *os*, *cor*, *cerebrum*, *pulmo*, *iecur*, *sanguis*, *nervus*. A door is *lignum*, two iron *cardines* and a *claustrum*. The build attaches the Pliny passage that names each thing together with the most of its parts. For the door this is NH 16.43.230 (*"ex olea, durissimo ligno, cardines in foribus…"*), and for the body NH 11.44.246.
+* Damage is not hit points. It is energy breaking bonds layer by layer (skin 200 J, flesh 500 J, bone 400 J, heart 60 J…).
+
+What Pliny does **not** provide, so it is authored by hand: grammar (declension and principal parts, from which every form is generated), the short English gloss shown in the Codex, the game meaning of each verb (*frango* → break), and the physical numbers (densities, specific heats, fracture and bond energies).
+
+## The grammar
+
+[`src/latin.js`](src/latin.js) is a small morphological engine plus a semantic parser:
+
+* It generates full paradigms: 5 declensions, i-stems, 1st/2nd/3rd-declension adjectives, 4 conjugations plus *-io* verbs, deponents, *sum* and *fio*, with indicative, subjunctive (jussive), imperative, infinitive and participles, active and passive.
+* It reads imperatives (`aperi ianuam`), jussive and passive forms (`ianua aperiatur`), state predicates with negation (`ianua clausa non est` → *close* inverted → *open*), genitive possessors (`cor hostis`, `cardines ianuae`), prepositional goals (`iace lapidem in hostem`), adverbs of intensity (`valde`, `leniter`, `celeriter`), player names in any case, and *hoc/illud* = whatever you are looking at.
+* Verbal prefixes are parsed even in non-classical compounds: `exrapta` = *ex-* (away) + *rapta* → detach.
+* Mispronounced words (`iuanua`) are heard as the nearest real form, at a 15% energy surcharge per letter of error. A word the magic doesn't know makes the spell fizzle (it never kills you).
+
+## The magic engine
+
+[`src/magic.js`](src/magic.js) resolves the words against the world (the noun nearest your cursor: *the magic looks where you look*), then finds the **cheapest physical event that makes the sentence true**:
+
+* *burn* a door → heat 1 g of wood to 300 °C, and the fire does the rest
+* *open* → bolt and hinge mechanics
+* *kill* → the cheapest vital part
+* *rip off* → the bond energy of every hinge, plus kinetic energy
+
+Each step is itemised in the spell report with its formula (½mv², mgh, m·c·ΔT, m·L, E = mc²).
+
+**Wards** (`me tuere`, `protege me valde`) are stored energy. A spell aimed at someone must first deliver energy equal to their ward. Thrown stones and falls only wear the ward down by their kinetic energy. Digging by hand costs the same joules from your vis as the equivalent spell.
+
+## Peer to peer
+
+[`src/net.js`](src/net.js): WebRTC data channels via [PeerJS](https://peerjs.com). The host's browser is the hub. Guests connect directly to it and it relays their messages. The public PeerJS broker only introduces peers, and there is no game server. The world is generated from a shared seed, so only edits travel. Each player's client is authoritative for its own body, and the host simulates fire, sand and the practice effigy. There is no anti-cheat: play with friends.
+
+## Run / rebuild locally
+
+```sh
+python3 -m http.server 8000          # then open http://localhost:8000
+# re-download and rebuild Pliny's text (optional, already committed):
+curl -L -o /tmp/nh.xml https://raw.githubusercontent.com/PerseusDL/canonical-latinLit/master/data/phi0978/phi001/phi0978.phi001.perseus-lat2.xml
+python3 -I tools/extract_pliny.py /tmp/nh.xml data/pliny
+node tools/build_codex.mjs           # after editing the lexicon or compositions
+```
+
+No build step: plain ES modules served as static files (GitHub Pages).
+
+## Controls
+
+<kbd>A</kbd>/<kbd>D</kbd> walk · <kbd>W</kbd>/<kbd>Space</kbd> jump/swim · <kbd>Enter</kbd> speak · mouse aims · hold left-click to dig · right-click to place · <kbd>1</kbd>–<kbd>6</kbd> blocks · <kbd>F2</kbd> Codex
+
+## Credits
+
+Latin text: C. Plinius Secundus, *Naturalis Historia*, ed. K. F. T. Mayhoff (Leipzig: Teubner, 1906). TEI encoding by the Perseus Digital Library, Tufts University / Universität Leipzig, licensed CC BY-SA. The derived plain text in `data/pliny/` is shared under the same licence. The magic system is inspired by Christopher Paolini's *Inheritance* cycle. This is an original fan-made game with no affiliation.

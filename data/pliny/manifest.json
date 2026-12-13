@@ -1,0 +1,187 @@
+[
+ {
+  "book": 1,
+  "file": "nh01.txt",
+  "passages": 69
+ },
+ {
+  "book": 2,
+  "file": "nh02.txt",
+  "passages": 273
+ },
+ {
+  "book": 3,
+  "file": "nh03.txt",
+  "passages": 152
+ },
+ {
+  "book": 4,
+  "file": "nh04.txt",
+  "passages": 123
+ },
+ {
+  "book": 5,
+  "file": "nh05.txt",
+  "passages": 154
+ },
+ {
+  "book": 6,
+  "file": "nh06.txt",
+  "passages": 224
+ },
+ {
+  "book": 7,
+  "file": "nh07.txt",
+  "passages": 220
+ },
+ {
+  "book": 8,
+  "file": "nh08.txt",
+  "passages": 233
+ },
+ {
+  "book": 9,
+  "file": "nh09.txt",
+  "passages": 193
+ },
+ {
+  "book": 10,
+  "file": "nh10.txt",
+  "passages": 225
+ },
+ {
+  "book": 11,
+  "file": "nh11.txt",
+  "passages": 292
+ },
+ {
+  "book": 12,
+  "file": "nh12.txt",
+  "passages": 140
+ },
+ {
+  "book": 13,
+  "file": "nh13.txt",
+  "passages": 145
+ },
+ {
+  "book": 14,
+  "file": "nh14.txt",
+  "passages": 151
+ },
+ {
+  "book": 15,
+  "file": "nh15.txt",
+  "passages": 144
+ },
+ {
+  "book": 16,
+  "file": "nh16.txt",
+  "passages": 256
+ },
+ {
+  "book": 17,
+  "file": "nh17.txt",
+  "passages": 272
+ },
+ {
+  "book": 18,
+  "file": "nh18.txt",
+  "passages": 360
+ },
+ {
+  "book": 19,
+  "file": "nh19.txt",
+  "passages": 189
+ },
+ {
+  "book": 20,
+  "file": "nh20.txt",
+  "passages": 265
+ },
+ {
+  "book": 21,
+  "file": "nh21.txt",
+  "passages": 190
+ },
+ {
+  "book": 22,
+  "file": "nh22.txt",
+  "passages": 165
+ },
+ {
+  "book": 23,
+  "file": "nh23.txt",
+  "passages": 165
+ },
+ {
+  "book": 24,
+  "file": "nh24.txt",
+  "passages": 189
+ },
+ {
+  "book": 25,
+  "file": "nh25.txt",
+  "passages": 176
+ },
+ {
+  "book": 26,
+  "file": "nh26.txt",
+  "passages": 168
+ },
+ {
+  "book": 27,
+  "file": "nh27.txt",
+  "passages": 151
+ },
+ {
+  "book": 28,
+  "file": "nh28.txt",
+  "passages": 270
+ },
+ {
+  "book": 29,
+  "file": "nh29.txt",
+  "passages": 144
+ },
+ {
+  "book": 30,
+  "file": "nh30.txt",
+  "passages": 151
+ },
+ {
+  "book": 31,
+  "file": "nh31.txt",
+  "passages": 132
+ },
+ {
+  "book": 32,
+  "file": "nh32.txt",
+  "passages": 156
+ },
+ {
+  "book": 33,
+  "file": "nh33.txt",
+  "passages": 162
+ },
+ {
+  "book": 34,
+  "file": "nh34.txt",
+  "passages": 180
+ },
+ {
+  "book": 35,
+  "file": "nh35.txt",
+  "passages": 204
+ },
+ {
+  "book": 36,
+  "file": "nh36.txt",
+  "passages": 211
+ },
+ {
+  "book": 37,
+  "file": "nh37.txt",
+  "passages": 208
+ }
+]

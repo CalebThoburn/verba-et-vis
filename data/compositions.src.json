@@ -1,0 +1,73 @@
+{
+  "_comment": "Everything is built from smaller parts. Numbers are physical (SI): mass kg, energies J, c J/(kg K), temperatures C. 'bond' = energy to tear the part from its parent; 'break' = energy to fracture the part itself. tools/build_codex.mjs attaches to every thing the Pliny passage that best names it together with its parts.",
+  "materials": {
+    "terra":    {"density":1500, "c":800,  "break":300,  "bond":200,  "color":"#7a5230", "solid":true},
+    "herba":    {"density":1500, "c":800,  "break":320,  "bond":220,  "color":"#4f8a2b", "solid":true, "ignite":250, "drops":"terra"},
+    "harena":   {"density":1600, "c":830,  "break":30,   "bond":10,   "color":"#d8c27a", "solid":true, "falls":true},
+    "saxum":    {"density":2600, "c":790,  "break":2500, "bond":3000, "color":"#6d6d72", "solid":true, "drops":"lapis"},
+    "lignum":   {"density":600,  "c":1700, "break":1800, "bond":1500, "color":"#9a6a3a", "solid":true, "ignite":300},
+    "arbor":    {"density":700,  "c":1700, "break":2200, "bond":2000, "color":"#6b4422", "solid":false, "ignite":300, "drops":"lignum"},
+    "frons":    {"density":80,   "c":2000, "break":50,   "bond":30,   "color":"#3d7a2a", "solid":false, "ignite":250},
+    "aqua":     {"density":1000, "c":4186, "break":0,    "bond":0,    "color":"#3a6fc4", "solid":false, "fluid":true, "latent":334000},
+    "ferrum":   {"density":3800, "c":450,  "break":4000, "bond":4000, "color":"#8a5a4a", "solid":true},
+    "argentum": {"density":4200, "c":235,  "break":3600, "bond":3600, "color":"#b8bcc8", "solid":true},
+    "aurum":    {"density":5200, "c":129,  "break":3500, "bond":3500, "color":"#e0b030", "solid":true},
+    "gemma":    {"density":3500, "c":500,  "break":8000, "bond":6000, "color":"#40d0b0", "solid":true},
+    "linum":    {"density":1500, "c":1300, "ignite":255},
+    "caro":     {"density":1060, "c":3500},
+    "lux":      {"density":0, "c":0}
+  },
+  "things": {
+    "homo": {
+      "lemma":"homo", "mass":70,
+      "parts": [
+        {"n":"caput", "mass":5, "bond":3000, "parts":[
+          {"n":"cutis", "mass":0.3, "break":200},
+          {"n":"os", "mass":0.8, "break":400},
+          {"n":"cerebrum", "mass":1.4, "break":80, "vital":"death"}
+        ]},
+        {"n":"pectus", "mass":25, "bond":8000, "parts":[
+          {"n":"cutis", "mass":1.0, "break":200},
+          {"n":"caro", "mass":12, "break":500},
+          {"n":"os", "mass":2, "break":400},
+          {"n":"pulmo", "mass":1.2, "break":150, "vital":"breath"},
+          {"n":"cor", "mass":0.3, "break":60, "vital":"death"},
+          {"n":"sanguis", "mass":5, "break":0, "vital":"blood"}
+        ]},
+        {"n":"venter", "mass":15, "bond":6000, "parts":[
+          {"n":"cutis", "mass":0.6, "break":200},
+          {"n":"caro", "mass":10, "break":500},
+          {"n":"iecur", "mass":1.5, "break":200, "vital":"bleed"}
+        ]},
+        {"n":"bracchium", "mass":4, "bond":1500, "parts":[
+          {"n":"cutis", "mass":0.3, "break":200},
+          {"n":"caro", "mass":2.5, "break":400},
+          {"n":"os", "mass":0.6, "break":300, "vital":"arm"},
+          {"n":"nervus", "mass":0.1, "break":120, "vital":"arm"}
+        ]},
+        {"n":"crus", "mass":12, "bond":3000, "parts":[
+          {"n":"cutis", "mass":0.6, "break":200},
+          {"n":"caro", "mass":8, "break":600},
+          {"n":"os", "mass":1.5, "break":450, "vital":"leg"},
+          {"n":"nervus", "mass":0.2, "break":150, "vital":"leg"}
+        ]},
+        {"n":"tunica", "mass":0.8, "bond":100, "material":"linum", "kindling":0.001}
+      ]
+    },
+    "ianua": {
+      "lemma":"ianua", "alt":["fores","porta"], "mass":31.3,
+      "parts": [
+        {"n":"lignum", "mass":30, "break":1800, "material":"lignum", "kindling":0.001},
+        {"n":"cardo", "count":2, "mass":0.5, "bond":1500, "material":"ferrum"},
+        {"n":"claustrum", "mass":0.3, "bond":2000, "material":"ferrum", "slide":0.03, "friction":6}
+      ]
+    },
+    "lapis": {"lemma":"lapis", "mass":2, "material":"saxum", "break":150},
+    "ignis": {"lemma":"ignis", "parts":[{"n":"flamma"},{"n":"lignum"},{"n":"lux"}]},
+    "arbor": {"lemma":"arbor", "parts":[{"n":"robur"},{"n":"lignum"},{"n":"folium"},{"n":"frons"}]},
+    "saxum": {"lemma":"saxum", "parts":[{"n":"lapis"},{"n":"terra"}]},
+    "terra": {"lemma":"terra", "parts":[{"n":"harena"},{"n":"saxum"},{"n":"aqua"},{"n":"herba"}]},
+    "gemma": {"lemma":"gemma", "parts":[{"n":"adamas"},{"n":"lux"}]},
+    "tunica": {"lemma":"tunica", "parts":[{"n":"linum"},{"n":"vestis"}]}
+  }
+}

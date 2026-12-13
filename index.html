@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verba et Vis</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' fill='%23201a14'/><text x='3' y='13' font-size='13' fill='%23e8c060' font-family='serif'>V</text></svg>">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<canvas id="overlay"></canvas>
+
+<div id="lobby" class="panel">
+  <h1>Verba et Vis</h1>
+  <p class="sub">A duel in the ancient language. Whatever you say comes true, and it costs exactly what it would cost to do it with your own hands.</p>
+  <div class="row">
+    <label>Your name <input id="name" maxlength="14" placeholder="e.g. Brom"></label>
+    <label>Tunic <input id="color" type="color" value="#a8322d"></label>
+  </div>
+  <div class="row">
+    <button id="btn-practice">Practice alone</button>
+    <button id="btn-host">Host a duel</button>
+    <span class="join"><input id="code" maxlength="5" placeholder="CODE"><button id="btn-join">Join</button></span>
+  </div>
+  <label class="small"><input type="checkbox" id="lenient"> Lenient room: overspending knocks you out instead of killing you</label>
+  <div id="lobby-status" class="small"></div>
+  <details open>
+    <summary>How the magic works</summary>
+    <ul>
+      <li>Type Latin in the bar at the bottom (press <kbd>Enter</kbd>) and press <kbd>Enter</kbd> again to speak. Everyone nearby hears what you say.</li>
+      <li>The spell costs the energy of the <em>physical event your words describe</em>, divided by your body's 25% efficiency, and more the farther away it happens.
+        <br><code>ianua erepta est</code> (the door is torn away) shears two iron hinges and the bolt: about <b>22 kJ</b>.
+        <br><code>ianua clausa non est</code> (the door is not shut) slides a bolt 3 cm and swings the door: about <b>25 J</b>.</li>
+      <li>If a spell needs more than you have, it takes everything, and you die.</li>
+      <li>Your words come from Pliny the Elder's <i>Naturalis Historia</i>. A word Pliny never wrote has no power. Press <kbd>F2</kbd> for the Codex.</li>
+      <li>Everything, people included, is made of parts. To hurt someone you break their parts, and their <b>ward</b> (stored energy) has to be overcome first. <code>me tuere</code> builds your ward.</li>
+    </ul>
+    <p class="small">Try: <code>aperi ianuam</code> · <code>ianua aperiatur</code> · <code>cardines ianuae rumpantur</code> · <code>fiat lux</code> · <code>iace lapidem in hostem</code> · <code>tunica hostis ardeat</code> · <code>ignis exstinguatur</code> · <code>me tuere</code> · <code>sana me</code> · <code>frange saxum</code> · <code>hostis mortuus sit</code> · <code>saxum levetur</code> (don't)</p>
+    <p class="small">Controls: <kbd>A</kbd>/<kbd>D</kbd> walk · <kbd>W</kbd>/<kbd>Space</kbd> jump · mouse aims (the magic looks where you look) · hold left-click to dig by hand · right-click to place · <kbd>1</kbd>–<kbd>6</kbd> choose block · <kbd>F2</kbd> Codex</p>
+  </details>
+</div>
+
+<div id="hud" hidden>
+  <div class="bars">
+    <div class="bar"><span>Vis</span><div><i id="vis-bar"></i></div><b id="vis-txt"></b></div>
+    <div class="bar ward"><span>Ward</span><div><i id="ward-bar"></i></div><b id="ward-txt"></b></div>
+    <div class="bar blood"><span>Sanguis</span><div><i id="blood-bar"></i></div><b id="blood-txt"></b></div>
+  </div>
+  <div id="bodystat" class="small"></div>
+  <div id="hotbar"></div>
+  <div id="room" class="small"></div>
+  <div id="players" class="small"></div>
+</div>
+
+<div id="log" hidden></div>
+
+<div id="spellbar" hidden>
+  <input id="incant" autocomplete="off" spellcheck="false" placeholder="Press Enter, then speak in the ancient language…">
+  <div id="preview" class="small"></div>
+</div>
+
+<div id="codex" class="panel" hidden>
+  <div class="codex-head"><h2>Codex Plinianus</h2><button id="codex-close">×</button></div>
+  <input id="codex-q" placeholder="Search a Latin word (any form) or Pliny's full text…" spellcheck="false">
+  <div id="codex-body"></div>
+</div>
+
+<div id="death" hidden><h2>Mortuus es</h2><p id="death-cause"></p></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
