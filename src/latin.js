@@ -634,18 +634,23 @@ export function parseSpell(lex, text, knownNames = []) {
   // left without a role) is weighed, and the best wins:
   //   1. a reading the grammar allows (the subject agrees with the verb, an object only where the verb takes one,
   //      every noun with a role) beats one that would call down lightning;
-  //   2. a reading in which the phrase has an object beats one without;
-  //   3. in a command, a noun that could be nominative or ablative, not set off by commas, is the means
+  //   2. a reading with no vocative beats one with: a word is the one addressed only if nothing else makes
+  //      sense (commas and "o" still mark it outright);
+  //   3. a reading in which the phrase has an object beats one without;
+  //   4. in a command, a noun that could be nominative or ablative, not set off by commas, is the means
   //      (outside a command it is the subject);
-  //   4. then the earlier noun is the subject.
+  //   5. then the earlier noun is the subject.
   const canObj = !!vA && !passive && !intrans && vA.lemma !== 'fio' && vA.lemma !== 'creo';
   const vForms = vA ? words[vIdx].analyses.filter(a => a.pos === 'verb' && a.lemma === vA.lemma && (a.mood === 'ind' || a.mood === 'subj')) : [];
   const agreesV = (a) => !vA || vA.mood === 'imp' || vA.mood === 'inf' || a.case === 'any' || a.pos === 'dem' ||
     vForms.some(f => (a.pos === 'pron' ? f.person === a.person : f.person === 3) && f.num === a.num);
   const options = (n) => {
     const marked = vocMarked.has(n.i), o = [];
-    const nom = pick(n, ['nom', 'voc']), acc = pick(n, ['acc']), abl = n.cands.find(a => a.case === 'abl');
-    if (nom) o.push({ r: 'subj', a: nom, bad: agreesV(nom) ? 0 : 1, impMeans: isImpAct && !marked && abl ? 1 : 0 });
+    const nom = pick(n, ['nom']) || pick(n, ['voc']), acc = pick(n, ['acc']), abl = n.cands.find(a => a.case === 'abl');
+    // in a command the "subject" is the one addressed: a vocative. That reading is the last resort, unless
+    // commas or "o" mark the word as addressed. Outside a command a word that is only vocative is no subject.
+    const command = vA?.mood === 'imp';
+    if (nom) o.push({ r: 'subj', a: nom, bad: (agreesV(nom) ? 0 : 1) + (!command && nom.case === 'voc' && !marked ? 1 : 0), voc: command && !marked ? 1 : 0, impMeans: isImpAct && !marked && abl ? 1 : 0 });
     if (acc && !marked) o.push({ r: 'obj', a: acc, bad: canObj ? 0 : 1 });
     if (abl && !marked) o.push({ r: 'means', a: abl, bad: !isImpAct && nom ? 1 : 0 });   // outside a command, a word that can be nominative is not the means
     o.push({ r: 'subj', a: n.cands[0], bad: 2, last: true });     // nothing fits: the checks below will say why
@@ -656,7 +661,7 @@ export function parseSpell(lex, text, knownNames = []) {
   const score = (as) => {
     const has = (r) => as.find(x => x.o.r === r);
     const s = has('subj');
-    return [as.reduce((t, x) => t + x.o.bad, 0), canObj && !has('obj') ? 1 : 0, as.reduce((t, x) => t + (x.o.r === 'subj' && x.o.impMeans ? 1 : 0), 0), s ? s.n.i : 1e9];
+    return [as.reduce((t, x) => t + x.o.bad, 0), as.reduce((t, x) => t + (x.o.voc || 0), 0), canObj && !has('obj') ? 1 : 0, as.reduce((t, x) => t + (x.o.r === 'subj' && x.o.impMeans ? 1 : 0), 0), s ? s.n.i : 1e9];
   };
   const better = (a, b) => { for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k]; return false; };
   const walkRoles = (k, as, used) => {

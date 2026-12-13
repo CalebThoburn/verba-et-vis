@@ -53,9 +53,10 @@ What Pliny does **not** provide, so it is authored by hand: grammar (declension 
 
 When the cases leave a choice (neuters are nominative and accusative alike), every way of giving the nouns their roles is weighed:
 1. A reading the grammar allows beats one that would call down lightning. The subject must agree with the verb, there is an object only where the verb takes one, and every noun has a role.
-2. A reading where the phrase has an object beats one without: `frangit cor` means "(it) breaks the heart".
-3. In a command, a noun that could be nominative or ablative, and isn't set off by commas, is the means (`frange ianuam terra`).
-4. Then the earlier noun is the subject: `saxum frangit cor` is "the stone breaks the heart", and `cor frangit saxum` is the reverse.
+2. A reading with no vocative beats one with one. In a command, a word is the one addressed only if nothing else makes sense: `frange cor` breaks the heart, and `lapis frange ianuam` has the stone as the doer only because *ianuam* already took the object. Commas and *o* still mark the one addressed outright (`cor, frange saxum`). Outside a command, a form that can only be vocative is never the subject.
+3. A reading where the phrase has an object beats one without: `frangit cor` means "(it) breaks the heart".
+4. In a command, a noun that could be nominative or ablative, and isn't set off by commas, is the means (`frange ianuam terra`).
+5. Then the earlier noun is the subject: `saxum frangit cor` is "the stone breaks the heart", and `cor frangit saxum` is the reverse.
 
 ### Commas and attachment
 
