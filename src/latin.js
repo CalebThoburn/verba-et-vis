@@ -738,6 +738,14 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     if (nomA.length || adjA.length) used.add(i);
   });
 
+  // a word that is an adjective and also a dictionary noun ("fortis": brave, or the genitive of fors) is the
+  // adjective when it agrees with the noun beside it: "fortis homo"
+  nominals.forEach((n, k) => {
+    if (!n.nounA || !n.adjA?.length || !n.nounA.every(a => lex.entries.get(a.lemma)?.wide)) return;
+    const near = [nominals[k - 1], nominals[k + 1]].filter(m => m?.nounA && !m.adjA?.length && grp[m.i] === grp[n.i]);
+    if (near.some(m => m.nounA.some(na => n.adjA.some(aa => agrees(aa, na))))) { n.adjOnly = n.adjA; delete n.nounA; }
+  });
+
   // attach prepositions to the following noun
   const nps = [];
   for (let k = 0; k < nominals.length; k++) {

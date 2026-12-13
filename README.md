@@ -162,6 +162,27 @@ A ward answers when its condition comes true. While the condition stays true, it
 - **Stopping blood:** `desinat sanguis fluere`, or `sanguis ne fluat`, closes every bleeding wound. It costs the bond energy of the opened tissue. A torn-off limb keeps bleeding until it is joined back.
 - **Blood flowing back:** `refluat sanguis meus (in corpus)` gathers the blood that has run out and returns it to its own body. Lifting it is cheap (mgh + ½mv²), but the wound stays open. It can flow back only into the body it came from.
 
+### Every word means something
+
+Every word of the wider vocabulary has a meaning for the magic, read from its English senses by `tools/meanings.mjs`. A sense is read whenever the vocabulary is imported.
+- **Verbs** do one of the magic's physical acts, such as moving, pulling, breaking, joining, flowing, lighting or darkening. If a verb's act is beyond the magic, casting it says which kind it is and why nothing happens:
+  - a working of the mind (*amare*)
+  - speech (*dicere*)
+  - a dealing between people (*dare*)
+  - a sense (*videre*), which a ward can still watch for
+  - something a body does of itself (*bibere*)
+  - a craft (*metiri*)
+  - a relation between things (*esse*)
+- **Nouns** name something in the world: people, plants, trees, water, earth, stone, wood, metals, gems, fire, light or a body part. If not, the magic says there is none in this world (*elephantus*), or that the word is not a body at all (*ignorantia*).
+- **Adjectives** do one of three things:
+  - name a state the world shows (dead, burning, open, broken, moving, still, lying)
+  - describe something the magic can check, which helps choose the target:
+    - material: *lapideus*
+    - colour: *ruber*
+    - size: *magnus* picks the biggest
+    - distance: *longinquus* picks the farthest
+  - name a quality the magic cannot see (*bonus*, *fortis*). That is said in the log, and it does not narrow the choice.
+
 ### What happens without any spell
 
 A ward also sees what people do with their own hands and feet. It watches the world every frame, for every player:
