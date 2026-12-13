@@ -206,6 +206,7 @@ function personFx(p, f, from) {
     case 'stun': p.stunT = f.t; break;
     case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
     case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; if (p.body.blood < 2.5) { p.body.dead = true; p.body.cause = 'bled white'; } break;
+    case 'reflow': p.body.blood = Math.min(5, p.body.blood + f.l); p.body.bloodLoss = 5 - p.body.blood; break;
     case 'mend': mend(p.body, f.paths.map(path => byPath(p.body, path)).filter(Boolean)); break;
     case 'rejoin': { const n = byPath(p.body, f.path); if (n && rejoin(p.body, n)) { const seg = REGION_SEG[n.path] || (n.path === 'homo/collum' ? 'caput' : null); if (seg) wreck.removeGroup(`limb:${p.id}:${p.deaths}:${seg}`); } break; }
     case 'lose': { const n = byPath(p.body, f.path); if (n) walk(n, x => { x.torn = false; }); break; }
@@ -216,7 +217,7 @@ function personFx(p, f, from) {
   if (f.op === 'stun') p.events.fall = time;
   if (f.op === 'detach' && !was) { const pose = poseOf(p, time), look = lookOf(p); f.paths.forEach(path => { const n = byPath(p.body, path); if (n) limbFalls(p, n, pose, look); }); }
   p.lastHitBy = from;
-  afterHarm(p, was, from, ['mend', 'rejoin', 'heal'].includes(f.op));
+  afterHarm(p, was, from, ['mend', 'rejoin', 'heal', 'reflow'].includes(f.op));
 }
 /** After anything happens to a body: wards that watch it fire first, then the body is judged dead or alive. */
 function afterHarm(p, was, by, mending) {
@@ -498,9 +499,10 @@ function describeCond(A, b) {
   return `${b.agent && b.cand ? b.agent.desc + ' does' : ''} "${lex.cite(A.verb)}"${g ? ` (${g})` : ''} ${b.cand ? 'to ' + b.cand.desc : 'by ' + b.desc}${b.neg ? ' (not)' : ''}`.trim();
 }
 /** Cast the main clause of a ward. Its dropped subject is the very thing the si-clause watches. */
-function fireThen(B, bound, text, why, wardId = null) {
+function fireThen(B, bound, text, why, wardId = null, onlyIfNeeded = false) {
   const sameThing = B.inherited || (B.patient && !B.patient.poss && B.patient.lemma === (bound.cand.nodes?.[0]?.n ?? null));
   const plan = castSpell(baseCtx(B, { presetTarget: sameThing ? bound.cand : null, rescue: true }));
+  if (onlyIfNeeded && (!plan.ok || !(plan.base > 0))) return null;     // the answer would change nothing: stay quiet
   const outcome = spend(plan, text);
   const report = buildReport(text, B, plan, outcome, why === 'once' ? me.name : `${me.name}'s ward`);
   if (wardId) report.wardId = wardId;           // a ward's own deed never sets it off again
@@ -513,12 +515,21 @@ function checkWards() {
   try {
     const ctx = baseCtx(null);
     // every ward sees the event as it happened, before any ward's answer changes it
-    const due = me.wards.filter(w => triggered(w, ctx));
-    for (const w of due) {
+    // "si" is "whenever": a ward answers when its condition comes true, and again (each second) while it stays
+    // true, if its answer would still change something ("si sanguis defluat, refluat": the blood keeps coming back)
+    const due = me.wards.map(w => {
+      const rising = triggered(w, ctx);
+      const holding = !rising && typeof w.prev === 'boolean' && (w.bound.neg ? !w.prev : w.prev) && w.firedAt != null && time - w.firedAt >= 1;
+      return rising ? [w, false] : holding ? [w, true] : null;
+    }).filter(Boolean);
+    for (const [w, again] of due) {
       me.wardSaved = true;
-      w.fired = (w.fired || 0) + 1; w.firedAt = time;
-      const res = fireThen(w.then, w.bound, w.text, 'ward', w.id);
+      const res = fireThen(w.then, w.bound, w.text, 'ward', w.id, again);
       me.wardSaved = false;
+      if (again) w.firedAt = time;
+      if (!res) continue;
+      w.fired = (w.fired || 0) + 1; w.firedAt = time; w.bound.firedAt = time;   // a deed already answered does not set it off again
+      if (again) res.report.notes.unshift('It still holds, so the ward answers again.');
       res.report.notes.unshift(`The ward fires: ${describeCond(w.cond, w.bound)}.`);
       addEntry(res.report, true);
       net.send({ t: 'say', id: myId, text: w.text, report: { ...res.report, mine: false } });

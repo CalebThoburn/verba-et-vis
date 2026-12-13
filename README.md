@@ -150,6 +150,18 @@ A ward can wait for any verb:
   - speaking (*loquatur*, *dicat*, *clamet*: the person speaks any spell).
 - **Every other verb** is watched through deeds. Every spell anyone speaks is logged with its verbs, who spoke it and what it touched. `si cor Simulacri tangatur, frangatur` fires when someone's spell touches that heart. `si hostis ianuam aperiat, …` fires when the enemy's spell opens the door.
 
+### "Si" means "whenever"
+
+A ward answers when its condition comes true. While the condition stays true, it checks again each second and answers again, but only if its answer would still change something. Each answer costs vis.
+- `si sanguis defluat, desinat fluere` closes the wound once: the blood stops, so the condition is no longer true.
+- `si sanguis defluat, refluat in corpus` keeps sending the spilled blood back while the wound stays open.
+
+### Flowing, stopping, flowing back
+
+- **Compound verbs:** a compound does what its simple verb does when the dictionary's sense agrees, as with *defluere*, *refluere*, *effluere*, *confluere* and *perfodere*. Its prefix says how: *re-* means back.
+- **Stopping blood:** `desinat sanguis fluere`, or `sanguis ne fluat`, closes every bleeding wound. It costs the bond energy of the opened tissue. A torn-off limb keeps bleeding until it is joined back.
+- **Blood flowing back:** `refluat sanguis meus (in corpus)` gathers the blood that has run out and returns it to its own body. Lifting it is cheap (mgh + ½mv²), but the wound stays open. It can flow back only into the body it came from.
+
 ### What happens without any spell
 
 A ward also sees what people do with their own hands and feet. It watches the world every frame, for every player:

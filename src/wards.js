@@ -242,7 +242,7 @@ export function conditionValue(b, ctx) {
   if (b.kind && !(b.kind === 'flow' && b.cand && !['part', 'person'].includes(b.cand.type))) {
     const v = kindValue(b, ctx);
     // a state the world shows: true while it holds; a spell that does the verb counts for a moment
-    if (v !== null) return typeof v === 'number' ? Math.max(v, d) : (!!v || (d > 0 && (ctx.time ?? 0) - d < 0.5));
+    if (v !== null) return typeof v === 'number' ? Math.max(v, d) : (!!v || (d > 0 && d > (b.firedAt ?? -1) && (ctx.time ?? 0) - d < 0.5));
   }
   const known = b.cand && b.act && SIMULATED.includes(b.act) ? stateValue(b, ctx) : null;
   if (known !== null && known !== false && known !== 0) return known;

@@ -69,7 +69,7 @@ export function castSpell(ctx) {
   const o = { strength, speed, instrument: I ? instrumentOf(ctx, I) : null };
   if (I && !o.instrument) { plan.base = 0; plan.ok = false; say(`${I.desc} cannot be used to do anything.`); return finish(plan, ctx); }
 
-  if (act === 'flow') { flowAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
+  if (act === 'flow' || act === 'stanch') { o.stanch = act === 'stanch'; flowAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
   if (act === 'join') { joinAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   const handler = { door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type];
   if (o.instrument) {
@@ -97,7 +97,8 @@ function flowAct(ctx, t, step, plan, o) {
   if (toward && toward.type === 'none') { plan.ok = false; plan.notes.push(toward.why); return; }
   if (t.type === 'tile' && w.mats[t.mat]?.fluid) {
     const aim = toward?.pos || ctx.cursor;
-    const back = ctx.intent.adverbs.includes('back');
+    const back = ctx.intent.adverbs.includes('back') || !!ctx.intent.re;
+    if (o.stanch) { plan.notes.push(`Standing ${t.mat} does not flow: there is nothing to stop.`); return; }
     const mass = w.mats[t.mat].density * TILE_VOL, v = 2;
     for (const q of t.tiles) {
       const from = { x: (q.x + .5) * TILE, y: (q.y + .5) * TILE }, dir = (back ? -1 : 1) * (Math.sign(aim.x - from.x) || 1);
@@ -108,8 +109,31 @@ function flowAct(ctx, t, step, plan, o) {
     return;
   }
   // blood flows when a vein is opened: the cheapest vein to reach
-  if (t.type === 'part' && t.nodes.some(n => n.n === 'sanguis' || n.n === 'vena')) {
+  if ((t.type === 'part' && t.nodes.some(n => n.n === 'sanguis' || n.n === 'vena')) || (t.type === 'person' && (o.stanch || ctx.intent.re))) {
     const p = t.p; plan.wardOf = p;
+    // stop the flow: close every wound that bleeds (a torn-off limb bleeds until it is joined back)
+    if (o.stanch) {
+      const open = []; walk(p.body.root, x => { if (x.broken && (x.bleed > 0 || x.n === 'caro') && !x.torn) open.push(x); });
+      const stumps = p.body.root.children.filter(r => r.detached);
+      if (!open.length && !stumps.length) { plan.notes.push('No blood is flowing.'); return; }
+      if (open.length) { const J = mendCost(p.body, open); step(`close ${open.length === 1 ? 'the open ' + open[0].n : open.length + ' bleeding wounds'}`, J, 'Σ bond energies of the opened tissue'); plan.fx.push({ k: 'person', id: p.id, op: 'mend', paths: open.map(x => x.path) }); }
+      if (stumps.length) plan.notes.push(`The ${stumps[0].n} is torn off: it bleeds until it is joined back ("reiungatur").`);
+      return;
+    }
+    // flow back: the blood that has run out is gathered and returned to the body it came from
+    const back = ctx.intent.adverbs.includes('back') || !!ctx.intent.re;
+    if (back) {
+      if (toward && toward.type === 'person' && toward.p.id !== p.id) { plan.ok = false; plan.notes.push(`Blood flows back only into the body it came from, not into ${toward.desc}.`); return; }
+      const lost = Math.max(0, 5 - p.body.blood);
+      if (lost < 0.01) { plan.notes.push('No blood has been lost: there is none to flow back.'); return; }
+      const kg = lost * 1.06;
+      step(`gather ${lost.toFixed(2)} L of spilled blood and send it back in (1 m up, 2 m/s)`, kg * G * 1 + 0.5 * kg * 4, 'mgh + ½mv²');
+      plan.fx.push({ k: 'person', id: p.id, op: 'reflow', l: lost });
+      let open = 0; walk(p.body.root, x => { if (x.broken && (x.bleed > 0 || x.n === 'caro') && !x.torn) open++; });
+      if (open || p.body.root.children.some(r => r.detached)) plan.notes.push('The wounds are still open: the blood keeps running out. Stop it with "desinat fluere".');
+      return;
+    }
+    if (t.type === 'person') { plan.ok = false; plan.notes.push('Say what flows: "fluat sanguis ...".'); return; }
     const veins = partsNamed(p.body, 'vena');
     if (!veins.length) { plan.notes.push('Every vein is already open: the blood is flowing.'); return; }
     const opts = veins.map(n => I ? { n, ...layeredCost(p.body, n) } : { n, J: n.brk, path: [n] }).sort((a, b) => a.J - b.J);
@@ -120,6 +144,7 @@ function flowAct(ctx, t, step, plan, o) {
   }
   // a tree's moisture flows out when it is cut round into the pith
   if (t.type === 'treepart' && ['sanguis', 'vena'].includes(t.sub) || t.type === 'tree') {
+    if (o.stanch) { plan.notes.push('The sap of a standing tree is not flowing out.'); return; }
     const tb = w.mats.arbor.break;
     step('cut a ring into the pith so the moisture runs out', 0.92 * tb / 12, 'Plin. 16.39.192: girdled into the pith, "ut omnis umor stantibus defluat"');
     plan.fx.push({ k: 'tree', id: t.tree.id, op: 'wither' });

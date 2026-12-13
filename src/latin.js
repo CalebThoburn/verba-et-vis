@@ -464,6 +464,23 @@ export class Lexicon {
         this.entries.set(l, { l, kind: 'verb', wide: true, intr: true, gloss: 'say' });
         fs.split(' ').forEach((f, i) => f !== '-' && M({ form: f, lemma: l, pos: 'verb', mood: 'ind', person: i % 3 + 1, num: i < 3 ? 'sg' : 'pl', voice: 'act', morphVoice: 'act', tense: 'pres' }));
       }
+      // a compound verb does what its simple verb does (de-fluo, re-fluo, ef-fluo flow as fluo does), when the
+      // dictionary's own sense says so; its prefix then says how (re-: back; de-: down ...)
+      const hand = new Map(src.verbs.filter(e => e.act).map(e => [norm(e.l), e]));
+      for (const e of src.extra.verbs || []) {
+        const x = this.entries.get(e.l);
+        if (!x?.wide || x.act || x.kind !== 'verb' || e.c === 'sumc') continue;
+        const w = norm(e.l);
+        for (const [p] of PREFIXES) {
+          if (!w.startsWith(p) || w.length - p.length < 3) continue;
+          const rest = w.slice(p.length);
+          const base = [rest, rest.replace(/^([^aeiou]*)[ei]/, '$1a'), rest.replace(/^e/, 'a'), rest.replace(/^i/, 'a')].map(r => hand.get(r)).find(Boolean);
+          if (!base) continue;
+          const sense = String(base.gloss || '').toLowerCase().split(/[;,/ ]/)[0];
+          if (sense && String(e.gloss || '').toLowerCase().includes(sense)) { x.act = base.act; x.prefix = p; x.simple = base.l; }
+          break;
+        }
+      }
       for (const [w, gov] of src.extra.prepositions || []) M({ form: norm(w), lemma: w, pos: 'prep', governs: gov, role: null });
       for (const w of src.extra.conjunctions || []) M({ form: norm(w), lemma: w, pos: 'conj' });
       for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!this.hand.map.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this.more.add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
@@ -626,7 +643,7 @@ function hint(lex, a, want) {
   }
   return '';
 }
-const INVERSE = { move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
+const INVERSE = { flow: 'stanch', stanch: 'flow', move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
 
 /**
  * Parse an incantation into an intent:
@@ -903,7 +920,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   const accSubj = !!(frame?.inf && subj && subj.a.case === 'acc');
   if (accSubj && vA) vA = { ...vA, person: 3 };
   const prefixMod = (verbA) => {
-    const p = verbA?.prefix;
+    const p = verbA?.prefix || lex.entries.get(verbA?.lemma)?.prefix;
     if (!p) return null;
     if (p === 're') { intent.re = true; return null; }      // re-: back to the way it was ("reiungatur": joined again to what it was joined to)
     if (['ex', 'e', 'ab', 'abs', 'a'].includes(p)) return 'detach';
