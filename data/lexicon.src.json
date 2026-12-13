@@ -1550,6 +1550,17 @@
     16,
     31
    ]
+  },
+  {
+   "l": "impedio",
+   "c": 4,
+   "pp": [
+    "impedio",
+    "impedire",
+    "impedivi",
+    "impeditum"
+   ],
+   "gloss": "hinder, prevent (frames a clause: what it governs does not happen)"
   }
  ],
  "particles": {
@@ -1616,7 +1627,11 @@
    "autem",
    "enim",
    "vero",
-   "igitur"
+   "igitur",
+   "ut",
+   "uti",
+   "quin",
+   "quominus"
   ],
   "self": {
    "ego": "nom",

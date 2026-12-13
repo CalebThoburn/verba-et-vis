@@ -168,6 +168,9 @@ export function verbForms(e) {
     const impSg = { 1: s, 2: s, 3: s + 'e', '3io': s + 'e', 4: s }[c];
     const impPl = { 1: s + 'te', 2: s + 'te', 3: s + 'ite', '3io': s + 'ite', 4: s + 'te' }[c];
     add(impSg, 'imp', 2, 'sg', 'act'); add(impPl, 'imp', 2, 'pl', 'act');
+    // the short imperatives: fac, dic, duc (and their compounds: effice keeps the long form)
+    const short = { facio: 'fac', dico: 'dic', duco: 'duc' }[bareLemma(e.l)];
+    if (short) add(short, 'imp', 2, 'sg', 'act');
     const impFut = { 1: s + 'to', 2: s + 'to', 3: s + 'ito', '3io': s + 'ito', 4: s + 'to' }[c];
     add(impFut, 'imp', 3, 'sg', 'act');
     add(inf, 'inf', 0, null, 'act');
@@ -212,6 +215,7 @@ export function verbForms(e) {
 // the rest of a verb's paradigm: imperfect, future, imperfect subjunctive, the whole perfect system,
 // gerund and gerundive, future participle (Pliny writes all of them; a spell may too)
 const A6 = ['m', 's', 't', 'mus', 'tis', 'nt'], PS6 = ['r', 'ris', 'tur', 'mur', 'mini', 'ntur'];
+function bareLemma(l) { return norm(String(l)).replace(/[²³⁴⁵⁶⁷⁸⁹]/g, ''); }
 function moreTenses(e, add, out, o) {
   const six = (stem, ends, mood, voice, tense) => ends.forEach((x, i) => add(stem + x, mood, ...P6[i], voice, tense));
   if (o.impf) { if (o.act) six(o.impf, A6, 'ind', 'act', 'impf'); if (o.pas) six(o.impf, PS6, 'ind', 'pas', 'impf'); }
@@ -495,13 +499,13 @@ function hint(lex, a, want) {
   }
   return '';
 }
-const INVERSE = { open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
+const INVERSE = { move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
 
 /**
  * Parse an incantation into an intent:
  * { action, patient:{lemma,num,poss,mods,self}, agent, goal, source, adverbs:[], neg, notes:[], words:[], fuzzy }
  */
-export function parseSpell(lex, text, knownNames = []) {
+function parseSimple(lex, text, knownNames = [], frame = null) {
   // commas matter: they set off the one you address ("lapis, frange ianuam")
   const raw = text.match(/[^\s,.;:!?"'()]+|,/g) || [];
   // commas trump every other way of grouping words: no phrase, modifier or attachment reaches across one
@@ -518,7 +522,11 @@ export function parseSpell(lex, text, knownNames = []) {
   const words = tokens.map(t => {
     const nt = norm(t);
     const name = knownNames.find(n => { const b = norm(n), st = b.replace(/(us|a|um)$/, ''); return [b, b + 'em', b + 'um', b + 'is', b + 'i', b + 'ae', st + 'um', st + 'i', st + 'ae', st + 'am', st + 'o'].includes(nt); });
-    if (name) return { word: t, analyses: [{ form: nt, lemma: name, pos: 'name', case: 'any', num: 'sg' }], via: 'exact', heard: nt };
+    if (name) {
+      // a name declines too: Simulacrum / Simulacri / Simulacro
+      const b = norm(name), cases = nt === b ? ['nom', 'voc', ...(/um$/.test(b) ? ['acc'] : [])] : /(em|um|am)$/.test(nt) ? ['acc'] : /(is|i|ae)$/.test(nt) ? ['gen', 'dat'] : /o$/.test(nt) ? ['abl', 'dat'] : ['any'];
+      return { word: t, analyses: cases.map(c => ({ form: nt, lemma: name, pos: 'name', case: c, num: 'sg' })), via: 'exact', heard: nt };
+    }
     return lex.analyze(t);
   });
   // the one addressed is a comma group of its own, with no verb in it ("lapis, frange ianuam"; "frange cor, hostis")
@@ -535,7 +543,7 @@ export function parseSpell(lex, text, knownNames = []) {
     if (w.via === 'unknown') errors.push({ i, word: w.word, kind: 'unknown', msg: `"${w.word}" is not a word of power: Pliny never wrote it, or it is not in the lexicon.` });
   });
   const has = (w, pos) => w.analyses.some(a => a.pos === pos);
-  const intent = { action: null, verb: null, patient: null, agent: null, goal: null, source: null, adverbs: [], neg: false, notes, words, fuzzy, errors, refuse: null, mood: null, voice: null };
+  const intent = { action: null, verb: null, patient: null, agent: null, goal: null, source: null, adverbs: [], neg: !!frame?.neg, notes, words, fuzzy, errors, refuse: null, mood: null, voice: null };
 
   // particles
   const used = new Set(), advs = [];
@@ -548,7 +556,16 @@ export function parseSpell(lex, text, knownNames = []) {
 
   // finite verb (prefer non-'sum' verbs; imperative/subjunctive/indicative)
   let vIdx = -1, vA = null, copula = null;
-  words.forEach((w, i) => {
+  // under a frame verb ("desine cor movere", "iube ianuam aperiri", "volo ianuam apertam esse") the infinitive
+  // is the act, and the frame's mood is the spell's
+  if (frame?.inf) words.forEach((w, i) => {
+    if (used.has(i) || vA || copula) return;
+    const a = w.analyses.find(x => x.pos === 'verb' && x.mood === 'inf');
+    if (!a) return;
+    const asFrame = { ...a, mood: frame.mood, person: frame.person, num: frame.num, inf: true };
+    if (a.lemma === 'sum') copula = { i, a: asFrame }; else { vIdx = i; vA = asFrame; }
+  });
+  if (!frame?.inf) words.forEach((w, i) => {
     if (used.has(i)) return;
     for (const a of w.analyses) {
       if (a.pos !== 'verb' || a.mood === 'inf') continue;
@@ -559,7 +576,7 @@ export function parseSpell(lex, text, knownNames = []) {
   if (vA) used.add(vIdx);
   if (copula) used.add(copula.i);
   used.forEach(i => role.add(i));
-  const finiteVerbs = words.filter((w, i) => w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf')).length;
+  const finiteVerbs = frame?.inf ? 1 : words.filter((w, i) => w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf')).length;
   if (copula && !vA) {
     // "fiat lux" goes through fio, but the plain "sit lux" means let there be light too.
   }
@@ -612,20 +629,17 @@ export function parseSpell(lex, text, knownNames = []) {
   const free = nps.filter(n => !n.role && n.cands);
   const adjs = nps.filter(n => n.adjOnly);
   const componentWords = new Set(['cardo', 'claustrum', 'lignum', 'ferrum', 'cor', 'cerebrum', 'os', 'sanguis', 'caro', 'cutis', 'nervus', 'pulmo', 'iecur', 'caput', 'pectus', 'venter', 'bracchium', 'crus', 'vestis', 'tunica', 'linum', 'lapis', 'folium', 'frons']);
-  // genitive possessors: a genitive belongs to the noun just before it ("membrana cerebri hostis"),
-  // or failing that to a part-noun elsewhere ("hostis cor")
+  // genitive possessors: a genitive belongs to the noun just before it ("membrana cerebri hostis") or to a
+  // part-noun elsewhere in its comma group ("hostis cor"). Whether a word is genitive at all is weighed along
+  // with the other roles below: it is genitive only where reading it as the subject would make no sense.
   const isPart = (m) => m.cands.some(a => /^part:/.test(lex.entries.get(a.lemma)?.ref || ''));
   const ordered = [...free].sort((x, y) => x.i - y.i);
   ordered.forEach((n, k) => {
-    const g = n.cands.find(a => a.case === 'gen' || a.pos === 'name' || (a.pos === 'dem' && /ius$/.test(a.form)));
-    if (!g || (n.cands.some(a => a.case === 'acc' || a.case === 'abl') && !n.cands.some(a => a.case === 'gen'))) return;
+    n.g = n.cands.find(a => a.case === 'gen' || a.pos === 'name' || (a.pos === 'dem' && /ius$/.test(a.form)));
+    if (!n.g) return;
     const prev = ordered[k - 1];
-    let head = prev && prev.i === n.i - 1 && !prev.possN && grp[prev.i] === grp[n.i] ? prev : null;
-    if (!head) head = ordered.find(m => m !== n && !m.isGen && !m.possN && isPart(m) && grp[m.i] === grp[n.i]);
-    if (!head || (n.cands.some(a => a.case === 'nom') && !isPart(head) && head.i > n.i)) return;
-    head.possN = n; n.isGen = true; n.gA = g;
+    n.heads = [prev && prev.i === n.i - 1 && grp[prev.i] === grp[n.i] ? prev : null, ...ordered.filter(m => m !== n && isPart(m) && grp[m.i] === grp[n.i])].filter((m, j, a) => m && a.indexOf(m) === j);
   });
-  const cores = free.filter(n => !n.isGen);
   const pick = (n, cases) => n.cands.find(a => cases.includes(a.case) || a.case === 'any');
   // roles are set on the noun-group objects themselves, so adjectives attached to them travel along
   let subj = null, obj = null, means = null;
@@ -637,20 +651,25 @@ export function parseSpell(lex, text, knownNames = []) {
   //   2. a reading with no vocative beats one with: a word is the one addressed only if nothing else makes
   //      sense (commas and "o" still mark it outright);
   //   3. a reading in which the phrase has an object beats one without;
-  //   4. in a command, a noun that could be nominative or ablative, not set off by commas, is the means
+  //   5. in a command, a noun that could be nominative or ablative, not set off by commas, is the means
   //      (outside a command it is the subject);
-  //   5. then the earlier noun is the subject.
+  //   4. a word that could be nominative is genitive only if the nominative reading loses on the points above;
+  //   6. then the earlier noun is the subject.
   const canObj = !!vA && !passive && !intrans && vA.lemma !== 'fio' && vA.lemma !== 'creo';
   const vForms = vA ? words[vIdx].analyses.filter(a => a.pos === 'verb' && a.lemma === vA.lemma && (a.mood === 'ind' || a.mood === 'subj')) : [];
-  const agreesV = (a) => !vA || vA.mood === 'imp' || vA.mood === 'inf' || a.case === 'any' || a.pos === 'dem' ||
+  const frameForms = frame?.forms || [];
+  const agreesV = (a) => (frame?.inf && a.case !== 'acc') ? (frame.mood === 'imp' || a.case === 'any' || a.pos === 'dem' || frameForms.some(f => (a.pos === 'pron' ? f.person === a.person : f.person === 3) && f.num === a.num)) : !vA || vA.mood === 'imp' || vA.mood === 'inf' || a.case === 'any' || a.pos === 'dem' ||
     vForms.some(f => (a.pos === 'pron' ? f.person === a.person : f.person === 3) && f.num === a.num);
   const options = (n) => {
     const marked = vocMarked.has(n.i), o = [];
+    for (const h of n.heads || []) o.push({ r: 'gen', a: n.g, head: h, bad: 0, genNom: n.cands.some(a => ['nom', 'any'].includes(a.case)) ? 1 : 0 });
     const nom = pick(n, ['nom']) || pick(n, ['voc']), acc = pick(n, ['acc']), abl = n.cands.find(a => a.case === 'abl');
     // in a command the "subject" is the one addressed: a vocative. That reading is the last resort, unless
     // commas or "o" mark the word as addressed. Outside a command a word that is only vocative is no subject.
     const command = vA?.mood === 'imp';
     if (nom) o.push({ r: 'subj', a: nom, bad: (agreesV(nom) ? 0 : 1) + (!command && nom.case === 'voc' && !marked ? 1 : 0), voc: command && !marked ? 1 : 0, impMeans: isImpAct && !marked && abl ? 1 : 0 });
+    // the subject of an infinitive under a frame verb is accusative ("iube hostem cadere")
+    if (frame?.inf && acc && !marked) o.push({ r: 'subj', a: acc, bad: 0, accSubj: true });
     if (acc && !marked) o.push({ r: 'obj', a: acc, bad: canObj ? 0 : 1 });
     if (abl && !marked) o.push({ r: 'means', a: abl, bad: !isImpAct && nom ? 1 : 0 });   // outside a command, a word that can be nominative is not the means
     o.push({ r: 'subj', a: n.cands[0], bad: 2, last: true });     // nothing fits: the checks below will say why
@@ -661,16 +680,20 @@ export function parseSpell(lex, text, knownNames = []) {
   const score = (as) => {
     const has = (r) => as.find(x => x.o.r === r);
     const s = has('subj');
-    return [as.reduce((t, x) => t + x.o.bad, 0), as.reduce((t, x) => t + (x.o.voc || 0), 0), canObj && !has('obj') ? 1 : 0, as.reduce((t, x) => t + (x.o.r === 'subj' && x.o.impMeans ? 1 : 0), 0), s ? s.n.i : 1e9];
+    // a word read as genitive must have a head that is itself in the sentence, and no circle of possessors
+    const roleOf = new Map(as.map(x => [x.n, x.o]));
+    const genBad = as.reduce((t, x) => t + (x.o.r === 'gen' && (!roleOf.get(x.o.head)?.r || roleOf.get(x.o.head).head === x.n) ? 3 : 0), 0)
+      + [...new Set(as.filter(x => x.o.r === 'gen').map(x => x.o.head))].reduce((t, h) => t + as.filter(x => x.o.r === 'gen' && x.o.head === h).length - 1, 0) * 3;
+    return [as.reduce((t, x) => t + x.o.bad, 0) + genBad, as.reduce((t, x) => t + (x.o.voc || 0), 0), canObj && !has('obj') ? 1 : 0, as.reduce((t, x) => t + (x.o.genNom || 0), 0), as.reduce((t, x) => t + (x.o.r === 'subj' && x.o.impMeans ? 1 : 0), 0), s ? s.n.i : 1e9];
   };
   const better = (a, b) => { for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k]; return false; };
   const walkRoles = (k, as, used) => {
-    if (k === cores.length) { const sc = score(as); if (!best || better(sc, best.sc)) best = { sc, as: [...as] }; return; }
-    for (const o of options(cores[k])) {
-      if (o.r && used.has(o.r)) continue;
-      as.push({ n: cores[k], o }); if (o.r) used.add(o.r);
+    if (k === free.length) { const sc = score(as); if (!best || better(sc, best.sc)) best = { sc, as: [...as] }; return; }
+    for (const o of options(free[k])) {
+      if (o.r && o.r !== 'gen' && used.has(o.r)) continue;
+      as.push({ n: free[k], o }); if (o.r && o.r !== 'gen') used.add(o.r);
       walkRoles(k + 1, as, used);
-      as.pop(); if (o.r) used.delete(o.r);
+      as.pop(); if (o.r && o.r !== 'gen') used.delete(o.r);
     }
   };
   walkRoles(0, [], new Set());
@@ -678,7 +701,9 @@ export function parseSpell(lex, text, knownNames = []) {
     if (o.r === 'subj') subj = take(n, o.a);
     else if (o.r === 'obj') obj = take(n, o.a);
     else if (o.r === 'means') means = take(n, o.a);
+    else if (o.r === 'gen') { o.head.possN = n; n.isGen = true; n.gA = o.a; }
   }
+  const cores = free.filter(n => !n.isGen);
 
   // adjectives: modifiers (totus, meus), descriptions that pick out a thing (ianuam clausam),
   // or the predicate of a copula (ianua clausa est)
@@ -741,6 +766,8 @@ export function parseSpell(lex, text, knownNames = []) {
 
   // decide action
   let action = null, patient = null, agent = null;
+  const accSubj = !!(frame?.inf && subj && subj.a.case === 'acc');
+  if (accSubj && vA) vA = { ...vA, person: 3 };
   const prefixMod = (verbA) => {
     const p = verbA?.prefix;
     if (!p) return null;
@@ -809,7 +836,7 @@ export function parseSpell(lex, text, knownNames = []) {
   if (usesPredicate) role.add(predicate.i);
   const spelled = new Set(errors.map(e => e.i));
   const formErr = (i, msg) => { if (!spelled.has(i)) { errors.push({ i, word: words[i].word, kind: 'form', msg }); spelled.add(i); } };
-  const subjNoms = subj ? subj.cands.filter(a => ['nom', 'voc', 'any'].includes(a.case) || a.pos === 'dem') : [];
+  const subjNoms = !subj ? [] : accSubj ? [subj.a] : subj.cands.filter(a => ['nom', 'voc', 'any'].includes(a.case) || a.pos === 'dem');
   if (subj && !subjNoms.length) {
     if (vA && !passive && !intrans && obj) formErr(subj.i, `"${subj.w.word}" has no place here: is it meant to be genitive${hint(lex, subj.cands[0], { case: 'gen' })}?`);
     else formErr(subj.i, `"${subj.w.word}" is the subject, so it must be nominative${hint(lex, subj.cands[0], { case: 'nom' })}.`);
@@ -826,6 +853,11 @@ export function parseSpell(lex, text, knownNames = []) {
   // subject and verb agree in person and number
   const finiteOf = (i, lemma) => words[i].analyses.filter(a => a.pos === 'verb' && a.lemma === lemma && (a.mood === 'ind' || a.mood === 'subj'));
   const checkVerb = (i, a) => {
+    if (accSubj) return;          // an infinitive's accusative subject agrees with nothing
+    if (a.inf && frame) {         // a nominative subject agrees with the frame verb ("cor desinat moveri")
+      if (!subjNoms.length || frame.mood === 'imp' || agreesV(subjNoms[0]) || subjNoms.some(agreesV)) return;
+      formErr(i, `"${frame.word}" does not agree with its subject "${subj.w.word}".`); return;
+    }
     if (!subjNoms.length || a.mood === 'imp' || a.mood === 'inf') return;
     const forms = finiteOf(i, a.lemma);
     const ok = subjNoms.some(n => forms.some(f => (n.pos === 'pron' ? f.person === n.person : f.person === 3) && (n.case === 'any' || f.num === n.num)));
@@ -834,7 +866,7 @@ export function parseSpell(lex, text, knownNames = []) {
   if (vA) checkVerb(vIdx, vA);
   if (copula && !vA) checkVerb(copula.i, copula.a);
   // a predicate adjective or participle agrees with its subject
-  if (usesPredicate && subjNoms.length && !predicate.all.some(aa => subjNoms.some(n => agrees(aa, { ...n, case: n.case === 'voc' ? 'nom' : n.case })))) {
+  if (usesPredicate && subjNoms.length && !predicate.all.some(aa => subjNoms.some(n => agrees(aa, { ...n, case: n.case === 'voc' ? 'nom' : n.case }) || (accSubj && agrees({ ...aa }, n))))) {
     formErr(predicate.i, `"${predicate.w.word}" does not agree with "${subj.w.word}"${hint(lex, predicate.a, pickAgree(subjNoms[0]))}.`);
   }
   if (finiteVerbs > 1) {
@@ -849,7 +881,96 @@ export function parseSpell(lex, text, knownNames = []) {
     else { notes.push(`"non ${action}" asks for nothing to happen.`); action = 'nothing'; }
   }
   intent.action = action; intent.patient = patient; intent.agent = agent;
+  intent.ownMood = intent.mood;
+  if (frame) {
+    intent.mood = frame.mood;
+    if (frame.inf && !accSubj) intent.person = frame.person;
+    intent.frame = frame.lemma;
+  }
   return intent;
+}
+
+// ---------- frames: a verb that governs another clause ----------
+// "desine cor movere", "cor desinat moveri", "iube ianuam aperiri", "volo ianuam apertam esse" (infinitives);
+// "fac ut ianua aperiatur", "cave ne cor moveatur", "fac aperiatur ianua" (subjunctivus substantivus).
+// The governed clause is what happens; the frame verb gives its mood (command, standing wish, statement),
+// and some frames turn it round: what one stops, refuses or forbids does not happen.
+const NEG_FRAME = new Set(['desino', 'desisto', 'cesso', 'omitto', 'nolo', 'ueto', 'prohibeo', 'recuso', 'caueo', 'parco', 'impedio']);
+const FEAR = new Set(['timeo', 'metuo', 'uereor']);
+const SUBJ_FRAME = new Set(['uolo', 'nolo', 'malo', 'facio', 'curo', 'sino', 'oro', 'rogo', 'licet', 'oportet', 'caueo', 'opto', 'precor', 'quaeso']);
+const SUBORD = new Set(['ut', 'uti', 'ne', 'quin', 'quominus']);
+const bareL = (l) => norm(String(l || '')).replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
+const finiteA = (w) => w.analyses.filter(a => a.pos === 'verb' && a.lemma !== 'sum' && ['ind', 'subj', 'imp'].includes(a.mood));
+function frameOf(w, prefer) {
+  const fs = finiteA(w);
+  const pick = fs.find(a => prefer.has(bareL(a.lemma))) || fs.find(a => a.mood === 'imp') || fs.find(a => a.mood === 'subj') || fs[0];
+  if (!pick) return null;
+  return { word: w.word, lemma: pick.lemma, mood: pick.mood, person: pick.person, num: pick.num, forms: fs.filter(a => a.lemma === pick.lemma) };
+}
+export function parseSpell(lex, text, knownNames = []) {
+  const raw = text.match(/[^\s,.;:!?"'()]+|,/g) || [];
+  const isName = (t) => knownNames.some(n => norm(t).startsWith(norm(n).replace(/(us|a|um)$/, '')));
+  const W = raw.map(t => t === ',' ? null : isName(t) ? { word: t, analyses: [] } : lex.analyze(t));
+  const idx = raw.map((t, i) => i).filter(i => W[i]);
+  const join = (is) => is.map(i => raw[i]).join(' ').replace(/ ,/g, ',').replace(/^,\s*|,\s*$/g, '');
+  const finish = (it, frame, frameIdx, extra) => {
+    // the whole sentence is shown in order; the frame's own words keep their analyses
+    const lead = (w) => w.word === frame.word ? { ...w, analyses: [...w.analyses.filter(a => a.lemma === frame.lemma && a.mood === frame.mood), ...w.analyses.filter(a => !(a.lemma === frame.lemma && a.mood === frame.mood))] } : w;
+    it.words = idx.map(i => frameIdx.includes(i) ? lead(W[i]) : null).filter(Boolean).concat(it.words);
+    it.notes.unshift(`"${frame.word}" frames the clause${frame.neg ? ': what it governs is not to happen' : ''}.`);
+    for (const i of extra) it.errors.push({ i: -1, word: raw[i], kind: 'form', msg: `"${raw[i]}" has no place in this sentence.` });
+    return it;
+  };
+  const polarity = (f, frameIs) => (NEG_FRAME.has(bareL(f.lemma)) ? 1 : 0) + frameIs.filter(i => W[i].analyses.some(a => a.pos === 'neg')).length;
+  const DROP = new Set(['mihi', 'tibi', 'sibi', 'nobis', 'uobis']);
+
+  // 1. ut / ne / quin / quominus + subjunctive
+  const s = raw.findIndex(t => SUBORD.has(norm(t)));
+  if (s >= 0) {
+    let frameIs, contentIs;
+    const c = raw.indexOf(',', s);
+    const all = raw.map((t, i) => i);
+    if (s > 0) { frameIs = idx.filter(i => i < s); contentIs = all.filter(i => i > s); }
+    else if (c > 0) { contentIs = all.filter(i => i > s && i < c); frameIs = idx.filter(i => i > c); }
+    const fv = frameIs?.filter(i => finiteA(W[i]).length) || [];
+    if (fv.length === 1) {
+      const f = frameOf(W[fv[0]], new Set()), sub = norm(raw[s]);
+      // verbs of caution and hindering put their "not" in the ne itself ("cave ne cor moveatur");
+      // what one fears ("timeo ne ...") is what the magic keeps from happening
+      const carriedByNe = ['caueo', 'impedio', 'prohibeo', 'ueto', 'parco', ...FEAR].includes(bareL(f.lemma));
+      let neg = polarity(f, frameIs) - (carriedByNe && NEG_FRAME.has(bareL(f.lemma)) ? 1 : 0) + (['ne', 'quominus'].includes(sub) ? 1 : 0);
+      f.neg = neg % 2 === 1;
+      const content = parseSimple(lex, join(contentIs), knownNames, { ...f, inf: false });
+      if (content.ownMood && content.ownMood !== 'subj') content.errors.push({ i: -1, word: raw[s], kind: 'form', msg: `After "${raw[s]}" the verb must be subjunctive.` });
+      const extra = frameIs.filter(i => i !== fv[0] && !W[i].analyses.some(a => a.pos === 'neg') && !DROP.has(norm(raw[i])));
+      const it = finish(content, f, [...frameIs.filter(i => !extra.includes(i))], extra);
+      it.words.splice(frameIs.length, 0, { word: raw[s], analyses: [{ lemma: norm(raw[s]), pos: 'conj' }], via: 'exact', heard: norm(raw[s]) });
+      return it;
+    }
+  }
+  // 2. a finite verb and an infinitive: the infinitive's clause is the act
+  const infAt = idx.filter(i => W[i].analyses.some(a => a.pos === 'verb' && a.mood === 'inf'));
+  const finAt = idx.filter(i => finiteA(W[i]).length && !W[i].analyses.some(a => a.pos === 'verb' && a.mood === 'inf'));
+  if (infAt.length && finAt.length === 1) {
+    const f = frameOf(W[finAt[0]], NEG_FRAME);
+    f.neg = polarity(f, [finAt[0], ...idx.filter(i => W[i].analyses.some(a => a.pos === 'neg') && i < finAt[0])]) % 2 === 1;
+    const negBefore = idx.filter(i => W[i].analyses.some(a => a.pos === 'neg') && i < finAt[0]);
+    const content = parseSimple(lex, join(idx.filter(i => i !== finAt[0] && !negBefore.includes(i)).flatMap(i => [i, raw[i + 1] === ',' ? i + 1 : null]).filter(x => x !== null)), knownNames, { ...f, inf: true });
+    return finish(content, f, [finAt[0], ...negBefore], []);
+  }
+  // 3. two finite verbs, one a frame and the other subjunctive, without ut: "fac aperiatur ianua", "cave cadas"
+  const fin2 = idx.filter(i => finiteA(W[i]).length);
+  if (fin2.length === 2) {
+    const fi = fin2.find(i => finiteA(W[i]).some(a => SUBJ_FRAME.has(bareL(a.lemma))));
+    const ci = fin2.find(i => i !== fi);
+    if (fi !== undefined && finiteA(W[ci]).some(a => a.mood === 'subj')) {
+      const f = frameOf(W[fi], SUBJ_FRAME);
+      f.neg = polarity(f, [fi]) % 2 === 1;
+      const content = parseSimple(lex, join(idx.filter(i => i !== fi).flatMap(i => [i, raw[i + 1] === ',' ? i + 1 : null]).filter(x => x !== null)), knownNames, { ...f, inf: false });
+      return finish(content, f, [fi], []);
+    }
+  }
+  return parseSimple(lex, text, knownNames);
 }
 
 

@@ -58,6 +58,21 @@ When the cases leave a choice (neuters are nominative and accusative alike), eve
 4. In a command, a noun that could be nominative or ablative, and isn't set off by commas, is the means (`frange ianuam terra`).
 5. Then the earlier noun is the subject: `saxum frangit cor` is "the stone breaks the heart", and `cor frangit saxum` is the reverse.
 
+Genitives are weighed with the other roles. A word that could be either genitive or nominative is read as genitive only when the nominative reading loses on the points above. So `ianuam hostis aperit` means "the enemy opens the door", while `cor hostis movetur` and `frange cor hostis` mean the enemy's heart. Names decline too: *Simulacri* is genitive.
+
+### Frames: infinitives and substantive clauses
+
+A verb can govern another clause. The governed clause is what happens, and the frame verb gives the spell its mood: a command, a standing wish (in a ward) or a statement.
+- **Infinitive with an accusative or nominative subject:** `iube ianuam aperiri`, `volo ianuam apertam esse`, `iube lapidem frangere ianuam` (the stone does it), `cor desinat moveri`.
+- **Subjunctivus substantivus:** `fac ut ianua claudatur`, `cura ut cor reiungatur ad venam`, `impero ut …`, and without *ut* after *fac*, *volo*, *cave* and the like: `fac aperiatur ianua`. After *ut* the verb must be subjunctive, or lightning strikes.
+
+Some frames turn the clause round, so what they govern does not happen:
+- **Infinitive frames:** *desino*, *desisto*, *cesso*, *omitto*, *nolo*, *veto*, *prohibeo*, *recuso*, *caveo*, *impedio*. For example, `desine cor movere` stops the heart, and `noli ianuam aperire` shuts the door.
+- ***ne* and *quominus*:** `cave ne cor moveatur`, `impedio quominus ianua aperiatur`.
+- **Fear verbs:** what you fear is what the magic prevents (`timeo ne ianua aperiatur`).
+
+Frames work inside wards: `si cor meum desinat moveri, sanetur` watches for your heart stopping.
+
 ### Commas and attachment
 
 Commas outrank every other way of grouping words:
