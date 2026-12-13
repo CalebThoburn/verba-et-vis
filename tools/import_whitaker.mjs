@@ -49,6 +49,7 @@ function convert(line) {
     else if (a === 2 && b === 3) e = { l: s1, d: 2, g, st: s2 };
     else if (a === 3 && (b === 1 || b === 3) && g !== 'n') e = !s2 ? { l: s1, d: 'fixed', g } : { l: s1, d: 3, g, gen: s2 + 'is', ...(b === 3 ? { i: true } : {}) };
     else if (a === 3 && (b === 2 || b === 4)) e = !s2 ? { l: s1, d: 'fixed', g: 'n' } : { l: s1, d: 3, g: 'n', gen: s2 + 'is', ...(b === 4 ? { i: true } : {}) };
+    else if (a === 3 && b === 6 && g !== 'n' && s2) e = { l: s1, d: 3, g, gen: s2 + 'is' };       // Greek: aer aeris, aether aetheris
     else if (a === 4 && b === 1) e = { l: s1 + 'us', d: 4, g };
     else if (a === 4 && b === 2) e = { l: s1 + 'u', d: '4n', g: 'n' };
     else if (a === 5 && b === 1) e = { l: s1 + 'es', d: 5, g: 'f' };

@@ -95,7 +95,7 @@ export function lookOf(p) {
     bald: any('homo/caput', x => x.n === 'capillus' && x.broken), hairBurning: any('homo/caput', x => x.n === 'capillus' && x.burning > 0),
     eyes: any('homo/caput', x => x.n === 'oculus' && x.broken) ? 'hurt' : 'ok',
     wound: { caput: any('homo/caput', x => x.broken && !x.side && x.n !== 'capillus') || any('homo/collum', x => x.broken), pectus: any('homo/pectus', x => x.broken && (x.n === 'cutis' || x.n === 'caro')), venter: any('homo/venter', x => x.broken) },
-    bone: { arm1: any('homo/bracchium', x => x.vital === 'arm' && x.broken), arm2: any('homo/bracchium2', x => x.vital === 'arm' && x.broken), leg1: any('homo/crus', x => x.vital === 'leg' && x.broken), leg2: any('homo/crus2', x => x.vital === 'leg' && x.broken) },
+    bone: { arm1: any('homo/bracchium', x => x.does?.includes('membrum') && x.broken), arm2: any('homo/bracchium2', x => x.does?.includes('membrum') && x.broken), leg1: any('homo/crus', x => x.does?.includes('membrum') && x.broken), leg2: any('homo/crus2', x => x.does?.includes('membrum') && x.broken) },
     detached: det, dead: !!b?.dead, laughing: !!b?.laughing, face: p.face || 1, casting: p.castT > 0,
   };
 }

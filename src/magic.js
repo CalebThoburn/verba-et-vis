@@ -3,7 +3,7 @@
 //   "ianua erepta est"      -> shear 2 hinges + the bolt, fling 31 kg  (~5.6 kJ of work)
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
-import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost } from './body.js';
+import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable } from './body.js';
 import { resolve as resolveNP, refOf, doorCenter, personPos } from './target.js';
 
 export const G = 9.81;
@@ -79,9 +79,11 @@ export function castSpell(ctx) {
   const o = { strength, speed, instrument: I ? instrumentOf(ctx, I) : null };
   if (I && !o.instrument) { plan.base = 0; plan.ok = false; say(`${I.desc} cannot be used to do anything.`); return finish(plan, ctx); }
 
+  // a broken part's work, done by the magic in its place: "sanguis meus fluat" when the heart is broken
+  if (!o.instrument && officiumAct(ctx, t, act, step, plan)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   if (act === 'flow' || act === 'stanch') { o.stanch = act === 'stanch'; flowAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
   if (act === 'join') { joinAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
-  const handler = { door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type];
+  const handler = { air: airAct, door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type];
   if (o.instrument) {
     instrumentCast(ctx, t, act, step, plan, o, handler);
   } else {
@@ -90,6 +92,54 @@ export function castSpell(ctx) {
   plan.base = plan.steps.reduce((s, x) => s + x.J, 0);
   if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.');
   return finish(plan, ctx);
+}
+
+// ------------------------------------------------------------ the work of the parts (body.js officia)
+// Each part of a body does something for it (Plin. NH 11.37ff). When the part is broken, a spell that does that
+// thing does it in the part's place, for a while, at the power the work takes: "sanguis meus fluat" drives the
+// blood as the heart did; "spiritus intret in pulmonem meum" breathes as the lung did; "claudatur membrana" holds
+// the brain's rent membrane shut. A ward ("si cor meum frangatur, sanguis meus fluat") keeps doing it.
+const SUPPLY_S = 10;
+function officiumAct(ctx, t, act, step, plan) {
+  let p = null, names = [], nodes = [];
+  if (t.type === 'part') { p = t.p; nodes = t.nodes; }
+  else if (t.type === 'air') {
+    const g = ctx.intent.goal ? resolve(ctx, ctx.intent.goal, act) : null;
+    if (!g || (g.type !== 'part' && g.type !== 'person')) return false;
+    p = g.p; nodes = g.nodes || []; names.push('aer');
+  } else return false;
+  names.push(...nodes.flatMap(n => [n.n, ...n.aka]));
+  if (p.body.dead && !ctx.rescue) return false;
+  const fails = failing(p.body).filter(o => o.def.magic && o.def.magic.acts.includes(act) && o.def.magic.what.some(w => names.includes(w))
+    && (!o.region || nodes.some(n => n === o.region || n.path.startsWith(o.region.path + '/'))));
+  if (!fails.length) return false;
+  plan.wardOf = p;
+  const now = ctx.time ?? 0;
+  for (const o of fails) {
+    const m = o.def.magic, who = (o.nodes.find(x => x.broken || x.torn) || o.nodes[0]).n;
+    const cite = o.def.cite ? `Plin. ${o.def.cite}: «${o.def.la}»` : '';
+    if (m.once) {
+      step(m.how, 0.05 * G * 0.5 + 0.5 * 0.05, 'mgh + ½mv²');
+      plan.fx.push({ k: 'person', id: p.id, op: 'purge' });
+      plan.notes.push(`The ${who} is broken: ${o.def.en} no longer. The magic draws it out of the body, once and for good.${cite ? ' ' + cite : ''}`);
+      continue;
+    }
+    const left = (p.body.supply[o.key] || 0) - now;
+    if (left > 2) { plan.notes.push(`The magic is already doing the ${who}'s work (${o.def.en}) for ${left.toFixed(0)} s more.`); continue; }
+    step(`do the broken ${who}'s work for ${SUPPLY_S} s: ${m.how}`, m.W * SUPPLY_S, `${m.W} W × ${SUPPLY_S} s`);
+    plan.fx.push({ k: 'person', id: p.id, op: 'supply', of: o.key, s: SUPPLY_S });
+    plan.notes.push(`The ${who} is broken, so ${o.def.en} no longer by itself: the magic does it instead${o.region ? ` for the ${o.region.n}` : ''}.${cite ? ' ' + cite : ''}`);
+  }
+  return true;
+}
+/** The air: what a spell does to it when it is not doing a lung's work. */
+function airAct(ctx, t, act, step, plan) {
+  const kg = 1.2;                                         // a cubic metre of air
+  if (['push', 'pull', 'move', 'raise', 'flow', 'throw'].includes(act)) { step('drive a cubic metre of air at 10 m/s', 0.5 * kg * 100, '½mv²'); plan.notes.push('A gust of wind blows, and nothing more: say where it goes ("in pulmonem meum") to breathe with it.'); return; }
+  if (act === 'heat') { step('warm a cubic metre of air by 30 °C', kg * 1005 * 30, 'm·c·ΔT'); return; }
+  if (act === 'cool' || act === 'freeze') { step('chill a cubic metre of air by 30 °C', kg * 1005 * 30, 'm·c·ΔT'); return; }
+  if (act === 'light') { lightOn(ctx, plan, step, t.pos); return; }
+  plan.ok = false; plan.notes.push(`The air cannot be made to "${act}".`);
 }
 
 /** A target bound earlier (by a ward) is looked at again as it is now: a part keeps its path, a person their id. */
@@ -503,7 +553,7 @@ function personAct(ctx, t, act, step, plan, o) {
       // every part whose breaking kills, by what it costs to reach it: a word reaches straight in,
       // a thing must break its way through skin, flesh and bone first
       const vit = [];
-      walk(p.body.root, x => { if (x.vital === 'death' && !x.broken) vit.push(x); });
+      walk(p.body.root, x => { if (!x.broken && x.does.some(of => p.body.O[of]?.mora === 0 && !p.body.O[of]?.present)) vit.push(x); });
       const opts = vit.map(n => I ? { node: n, ...layeredCost(p.body, n) } : { node: n, J: n.brk, path: [n] }).sort((a, b) => a.J - b.J);
       if (!opts.length) { plan.notes.push('Nothing in that body is left to break.'); plan.ok = false; return; }
       const c = opts[0];
@@ -537,6 +587,8 @@ function personAct(ctx, t, act, step, plan, o) {
     case 'cool': case 'freeze': step(`chill ${m} kg of body 12 °C`, m * 3500 * 12, 'm·c·ΔT'); fx('break', { paths: partsNamed(p.body, 'cor').map(c => c.path), cause: 'frozen' }); return;
     case 'heal': case 'repair': {
       const J = healCost(p.body);
+      const nk = unmendable(p.body);
+      if (nk.length) plan.notes.push(`The ${nk.map(x => x.n).join(', ')} will not knit, whatever is spent (Plin. 11.37.208, 218). Only magic can do ${nk.length > 1 ? 'their' : 'its'} work now: set a ward.`);
       if (!J && !p.body.dead) return;
       if (p.body.dead && !(p.deadT > 0) && !ctx.rescue) { plan.notes.push('The body is gone: there is nothing left to heal.'); plan.ok = false; return; }
       step('re-knit broken tissue and make new blood', J, 'Σ bond energies + 20 kJ per kg blood');
@@ -559,7 +611,8 @@ function partAct(ctx, t, act, step, plan, o) {
   const p = t.p, I = o.instrument; plan.wardOf = p;
   const fx = (op, extra = {}) => plan.fx.push({ k: 'person', id: p.id, op, ...extra });
   const cause = I ? `${ctx.caster.name} by the ${I.name}` : `${ctx.caster.name}'s word`;
-  const effect = (n) => ({ death: 'death', laugh: 'death by laughter', breathout: 'the breath runs out', suffocate: 'suffocation', blind: 'blindness in that eye', deaf: 'deafness in that ear', mute: 'no voice: no more spells', paralysis: 'paralysis', lame: 'the legs fail', arm: 'the arm hangs useless', leg: 'the leg fails', hand: 'the hand cannot grip', swift: 'running is easier', breath: 'no breath' }[n.vital] || null);
+  // what the body goes without when this part is lost (body.js officia), and how soon that kills
+  const effect = (n) => { const d = n.does.map(of => p.body.O[of]).filter(x => x?.en); return d.length ? d.map(x => `${x.en}: no more${x.mora === 0 ? ' — death at once' : x.mora ? ` — death in ${x.mora} s` : ''}`).join('; ') : null; };
   const inside = (n) => { const r = []; walk(n, x => { if (x !== n && !x.side && !x.fluid && !x.broken && x.brk > 0 && !x.children.length) r.push(x); }); return r.sort((a, b) => a.d - b.d); };
   const reach = (n) => n.children.length && !n.brk ? { J: 0, path: inside(n) } : I ? layeredCost(p.body, n) : { J: n.brk || 50, path: [n] };
   switch (act) {
@@ -603,6 +656,8 @@ function partAct(ctx, t, act, step, plan, o) {
     case 'heal': case 'repair': {
       const torn = t.nodes.filter(n => n.detached);
       if (torn.length) plan.notes.push(`The ${torn[0].n} is torn out: healing cannot put it back. Join it back: "reiungatur".`);
+      const nk = unmendable(p.body, t.nodes);
+      if (nk.length) plan.notes.push(`The ${nk[0].n} does not knit, whatever is spent (Plin. 11.37.208, 218). Only magic can do its work now: set a ward.`);
       const J = mendCost(p.body, t.nodes);
       if (!J) return;
       step(`mend the ${t.nodes.map(n => n.n).join(', ')}`, J, 'Σ bond energies of the broken tissue');

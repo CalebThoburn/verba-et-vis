@@ -773,7 +773,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
         const ok = (x) => x.case === n.prep.governs || x.case === 'any' || x.pos === 'dem' || (x.case === 'abl' && ['in', 'sub', 'super'].includes(n.prep.lemma));
         const a = nxt.nounA.find(ok);
         if (!a) errors.push({ i: nxt.i, word: nxt.w.word, kind: 'form', msg: `"${words[n.i].word}" takes the ${n.prep.governs === 'acc' ? 'accusative' : 'ablative'}, but "${nxt.w.word}" is not ${n.prep.governs === 'acc' ? 'accusative' : 'ablative'}${hint(lex, nxt.nounA[0], { case: n.prep.governs })}.` });
-        nps.push({ role: n.prep.role, prep: n.prep.lemma, a: a || nxt.nounA[0], i: nxt.i, w: nxt.w });
+        nps.push({ role: n.prep.role, prep: n.prep.lemma, a: a || nxt.nounA[0], i: nxt.i, w: nxt.w, pp: [a || nxt.nounA[0]] });
         role.add(nxt.i);
         k++;
       } else errors.push({ i: n.i, word: words[n.i].word, kind: 'form', msg: `"${words[n.i].word}" needs a noun after it.` });
@@ -876,8 +876,12 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   // or the predicate of a copula (ianua clausa est)
   let predicate = null;
   const copular = (!vA && copula) || (vA && (vA.lemma === 'fio' || vA.lemma === 'creo'));
-  const hosts = () => [subj, obj, means, ...cores, ...free.filter(n => n.isGen)].filter((x, k, arr) => x && arr.indexOf(x) === k);
-  const hostFor = (n) => hosts().find(c => grp[c.i] === grp[n.i] && c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
+  // the nouns an adjective may go with, the objects of prepositions too ("in pulmonem meum")
+  const ppHosts = nps.filter(n => n.pp).map(n => { n.cands = n.pp; return n; });
+  const hosts = () => [subj, obj, means, ...cores, ...free.filter(n => n.isGen), ...ppHosts].filter((x, k, arr) => x && arr.indexOf(x) === k);
+  // an adjective goes with the nearest noun it agrees with ("iace lapidem in hostem meum": my enemy, not my stone)
+  const hostFor = (n) => hosts().map((c, k) => ({ c, k })).filter(({ c }) => grp[c.i] === grp[n.i] && c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))))
+    .sort((x, y) => Math.abs(x.c.i - n.i) - Math.abs(y.c.i - n.i) || x.k - y.k)[0]?.c;
   // a nominative adjective with no noun of its own describes the subject the sentence leaves out
   // ("clausa aperiatur": the shut one, feminine, is to be opened)
   const dropped = { mods: [], desc: [], gen: null, num: null };
@@ -934,7 +938,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   for (const i of advs) { const ok = attach(i, words[i].word); if (ok && words[i].analyses[0].role) intent.adverbs.push(words[i].analyses[0].role); }
   const goalNP = nps.find(n => n.role === 'goal');
   const srcNP = nps.find(n => n.role === 'source');
-  const ppNP = (x) => ({ at: x.i, gen: genOf(x.a), lemma: x.a.lemma, self: x.a.lemma === 'ego', name: x.a.pos === 'name' ? x.a.lemma : null, pos: x.a.pos, num: x.a.num, mods: [], desc: [] });
+  const ppNP = (x) => ({ at: x.i, gen: genOf(x.a), lemma: x.a.lemma, self: x.a.lemma === 'ego', name: x.a.pos === 'name' ? x.a.lemma : null, pos: x.a.pos, num: x.a.num, mods: [...(x.mods || [])], desc: [...(x.desc || [])], poss: possOf(x.possN) });
   if (goalNP) intent.goal = ppNP(goalNP);
   if (srcNP) intent.source = ppNP(srcNP);
   intent.means = np(means);

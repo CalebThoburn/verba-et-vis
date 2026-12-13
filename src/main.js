@@ -4,7 +4,7 @@ import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKe
 import { resolve } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
 import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
-import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal } from './body.js';
+import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal, judge } from './body.js';
 import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION } from './sprites.js';
 import { Wreckage } from './debris.js';
 import { Net } from './net.js';
@@ -52,7 +52,7 @@ const net = new Net({
 
 function newPerson(id, name, color, x, y, extra = {}) {
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: VIS_MAX, ward: SPAWN_WARD, body: buildBody(comp.things), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
+  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: VIS_MAX, ward: SPAWN_WARD, body: buildBody(comp.things, comp.officia), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
 }
 
 // ------------------------------------------------------------------ start
@@ -209,6 +209,8 @@ function personFx(p, f, from) {
     case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
     case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; if (p.body.blood < 2.5) { p.body.dead = true; p.body.cause = 'bled white'; } break;
     case 'reflow': p.body.blood = Math.min(5, p.body.blood + f.l); p.body.bloodLoss = 5 - p.body.blood; break;
+    case 'supply': p.body.supply[f.of] = Math.max(p.body.supply[f.of] || 0, time) + f.s; delete p.body.since[f.of]; break;   // magic does a part's work
+    case 'purge': p.body.purged = true; break;
     case 'mend': mend(p.body, f.paths.map(path => byPath(p.body, path)).filter(Boolean)); break;
     case 'rejoin': { const n = byPath(p.body, f.path); if (n && rejoin(p.body, n)) { const seg = REGION_SEG[n.path] || (n.path === 'homo/collum' ? 'caput' : null); if (seg) wreck.removeGroup(`limb:${p.id}:${p.deaths}:${seg}`); } break; }
     case 'lose': { const n = byPath(p.body, f.path); if (n) walk(n, x => { x.torn = false; }); break; }
@@ -219,14 +221,15 @@ function personFx(p, f, from) {
   if (f.op === 'stun') p.events.fall = time;
   if (f.op === 'detach' && !was) { const pose = poseOf(p, time), look = lookOf(p); f.paths.forEach(path => { const n = byPath(p.body, path); if (n) limbFalls(p, n, pose, look); }); }
   p.lastHitBy = from;
-  afterHarm(p, was, from, ['mend', 'rejoin', 'heal', 'reflow'].includes(f.op));
+  afterHarm(p, was, from, ['mend', 'rejoin', 'heal', 'reflow', 'supply', 'purge'].includes(f.op));
 }
 /** After anything happens to a body: wards that watch it fire first, then the body is judged dead or alive. */
 function afterHarm(p, was, by, mending) {
-  if (authoritative(p)) checkWards();
-  if (p.body.dead && !lethal(p.body)) {
+  if (authoritative(p)) { checkWards(); judge(p.body, time); }
+  if (p.body.dead && !lethal(p.body, time)) {
     if (was && p.deadT > 0 && (mending || p.wardSaved)) revive(p, by);
     else if (!(p.deadT > 0)) { p.body.dead = false; p.body.cause = null; p.body.laughing = false; }
+    else if (mending) revive(p, by);
   }
   if (!was && p.body.dead) die(p, p.body.cause || 'slain', by);
 }
@@ -251,7 +254,7 @@ function die(p, cause, by) {
 }
 function respawn(p) {
   const sp = p.isDummy ? { x: world.spawns[1].x - 40, y: world.spawns[1].y } : world.spawns[p.id === 'host' || p.id === 'me' ? 0 : 1];
-  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: VIS_MAX, ward: 0, wards: [], events: {}, body: buildBody(comp.things), deadT: 0, stunT: 0, fallY: sp.y });
+  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: VIS_MAX, ward: 0, wards: [], events: {}, body: buildBody(comp.things, comp.officia), deadT: 0, stunT: 0, fallY: sp.y });
   if (p === me) $('death').hidden = true;
 }
 // ------------------------------------------------------------------ breaking into parts
@@ -350,7 +353,8 @@ function cast(text) {
   if (!text.trim() || !me || me.body.dead) return;
   if (me.stunT > 0) { logNote('You cannot speak: you are stunned.'); return; }
   const st0 = bodyStatus(me.body);
-  if (st0.mute) { logNote('You have no voice: the words of power need a tongue and a windpipe (Plin. 11.37.175-176).'); bubble(myId, '…'); return; }
+  if (st0.senseless) { logNote('Your brain is broken: the citadel of the senses and the governance of the mind (Plin. 11.37.135). You cannot speak a word of power. Only your wards act for you.'); return; }
+  if (st0.mute) { logNote('You have no voice: the words of power need a tongue and a windpipe (Plin. 11.37.175-176). Only your wards act for you.'); bubble(myId, '…'); return; }
   const intent = parseCast(lex, text, names());
   if (intent.errors.length) return smite(text, intent);
   if (intent.refuse) { logNote(intent.refuse); return; }
@@ -700,20 +704,21 @@ function updateMe(dt) {
   if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
   p.status = bodyStatus(p.body);
   const st = p.status;
-  if (bodyClock(p, dt)) return;
+  if (bodyClock(p)) return;
   if (glide(p)) return;
   // energy
-  p.vis = Math.min(VIS_MAX, p.vis + VIS_REGEN * (st.breath ? 1 : 0.3) * dt);
+  // strength comes from food ripened in the belly (Plin. 11.37.200): with the gullet, stomach or intestines broken it does not come back
+  p.vis = Math.min(VIS_MAX, p.vis + VIS_REGEN * (st.breath ? 1 : 0.3) * (st.nourished ? 1 : 0) * dt);
   p.castT = Math.max(0, p.castT - dt); p.stunT = Math.max(0, p.stunT - dt); p.knock = Math.max(0, (p.knock || 0) - dt);
   // movement
   const speed = 150 * (st.legs === 2 ? 1 : st.legs === 1 ? 0.55 : st.paralysed ? 0 : 0.25) * (p.vis < VIS_MAX * 0.1 ? 0.6 : 1) * (st.swift ? 1.25 : 1);   // Plin. 11.37.205: the spleen hinders running
   let ax = 0;
-  if (p.stunT <= 0) { if (keys.has('a') || keys.has('arrowleft')) ax -= 1; if (keys.has('d') || keys.has('arrowright')) ax += 1; }
+  if (p.stunT <= 0 && !st.senseless) { if (keys.has('a') || keys.has('arrowleft')) ax -= 1; if (keys.has('d') || keys.has('arrowright')) ax += 1; }
   if (p.knock > 0 && !p.onGround) { /* flying from a spell: keep momentum */ }
   else p.vx = ax * speed + (p.onGround ? 0 : p.vx * 0) ;
-  if (ax) p.face = ax;
+  if (ax && !st.stiff) p.face = ax;                 // Plin. 11.37.177: a broken neck no longer turns to look about
   const inWater = world.get(Math.floor((p.x + 6) / TILE), Math.floor((p.y + 30) / TILE)) === M.aqua;
-  if (p.stunT <= 0 && (keys.has('w') || keys.has(' ') || keys.has('arrowup'))) {
+  if (p.stunT <= 0 && !st.senseless && (keys.has('w') || keys.has(' ') || keys.has('arrowup'))) {
     if (p.onGround) { p.vy = -430 * (st.legs === 2 ? 1 : 0.6); p.onGround = false; }
     else if (inWater) p.vy = Math.max(p.vy - 1600 * dt, -180);
   }
@@ -776,13 +781,13 @@ function livingHazards(p, dt) {
   if (p.body.blood < 2.5 && !p.body.dead) die(p, 'bled to death', p.lastHitBy);
   if (p.body.dead && !p.deadT) die(p, p.body.cause || 'slain', p.lastHitBy);
 }
-/** Wounds that kill in their own time: a cut throat, a pierced knee (Plin. 11.45.250). */
-function bodyClock(p, dt) {
-  const tm = p.body.timer;
-  if (!tm || p.body.dead) return false;
-  tm.t -= dt;
-  if (Math.random() < dt * 3) bubble(p.id, '…');
-  if (tm.t <= 0) { p.body.timer = null; p.body.expired = true; p.body.dead = true; p.body.cause = tm.cause; afterHarm(p, false, p.lastHitBy); return p.body.dead; }
+/** The body goes without what its broken parts did (body.js officia): judge whether that has killed it yet. */
+function bodyClock(p) {
+  if (p.body.dead) return false;
+  judge(p.body, time);
+  const st = p.status = bodyStatus(p.body);
+  if (st.lacking.some(l => l.mora > 0) && Math.random() < 0.05) bubble(p.id, '…');
+  if (p.body.dead) { afterHarm(p, false, p.lastHitBy); return p.body.dead; }
   return false;
 }
 function glide(p) {
@@ -795,7 +800,7 @@ function glide(p) {
 }
 function updateDummy(p, dt) {
   if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
-  if (bodyClock(p, dt) || glide(p)) return;
+  if (bodyClock(p) || glide(p)) return;
   p.castT = 0; p.vx *= p.onGround ? 0.8 : 1;
   if (p.onGround) p.fallY = p.y;
   const { landed } = moveBody(p, dt);
@@ -1107,6 +1112,11 @@ function hud(dt) {
   const broken = []; walk(me.body.root, n => { if (n.broken && n.n !== 'homo') broken.push(n.path.split('/').slice(1).join(' › ').replace(/\d/g, '')); });
   const st = me.status || {};
   $('bodystat').textContent = (st.burning ? '🔥 Your tunic is burning! (say "ignis exstinguatur" or jump in water) · ' : '') + (broken.length ? 'Broken: ' + broken.join(', ') : '') + (me.stunT > 0 ? ' · stunned' : '');
+  // what the body goes without, and what magic is doing in a broken part's place (body.js officia)
+  const sup = Object.entries(me.body.supply).filter(([, t]) => t > time).map(([k, t]) => `✦ magic does ${k.split(':')[0]} (${(t - time).toFixed(0)} s)`);
+  const lack = (st.lacking || []).map(l => `⚠ no ${l.of}: ${l.en}${l.left != null ? ` — ${l.left.toFixed(0)} s` : ''}`);
+  $('officia').innerHTML = [...lack, ...sup].map(x => `<div>${esc(x)}</div>`).join('');
+  $('game')?.style && ($('game').style.filter = st.colourless ? 'grayscale(1)' : '');
   $('players').innerHTML = [...persons.values()].filter(p => !p.isDummy).map(p => `<div style="color:${p.color}">${p.name}${p === me ? ' (you)' : ''}: ${p.kills || 0} kills / ${p.deaths || 0} deaths</div>`).join('');
 }
 
@@ -1129,7 +1139,7 @@ function codexHome() {
   $('codex-body').querySelectorAll('.lemma').forEach(el => el.onclick = () => { $('codex-q').value = el.textContent; codexSearch(el.dataset.l); });
 }
 function tree(node, pad) {
-  let s = `${node.n}${node.count ? ' ×' + node.count : ''}${node.mass ? ` — ${node.mass} kg` : ''}${node.break ? `, breaks at ${node.break} J` : ''}${node.bond ? `, held by ${node.bond} J` : ''}${node.vital ? ` [${node.vital}]` : ''}\n`;
+  let s = `${node.n}${node.count ? ' ×' + node.count : ''}${node.mass ? ` — ${node.mass} kg` : ''}${node.break ? `, breaks at ${node.break} J` : ''}${node.bond ? `, held by ${node.bond} J` : ''}${node.does?.length ? ` [does: ${node.does.join(', ')}]` : ''}${node.nomend ? ' [does not knit]' : ''}\n`;
   (node.parts || []).forEach((p, i, a) => { s += pad + (i === a.length - 1 ? '└─ ' : '├─ ') + tree(p, pad + (i === a.length - 1 ? '   ' : '│  ')); });
   return s;
 }

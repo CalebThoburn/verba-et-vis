@@ -11,7 +11,7 @@ A peer-to-peer 2D PvP sandbox (Terraria-style tiles and pixel sprites) whose onl
 |---|---|---|
 | `ianua erepta est` / `exrapta est ianua` (*the door has been torn away*) | shears 2 iron hinges and the iron bolt, flings 31 kg of door | **≈ 23 kJ** |
 | `ianua clausa non est` (*the door is not shut*) | slides the bolt 3 cm and swings the door | **≈ 25 J** |
-| `hostis mortuus sit` (*let the enemy be dead*) | stops the heart: 60 J, after first overcoming their ward | 60 J + ward, ×4, × distance |
+| `hostis mortuus sit` (*let the enemy be dead*) | pierces the praecordia, the cheapest part whose loss kills at once: 40 J, after first overcoming their ward | 40 J + ward, ×4, × distance |
 | `saxum levetur` (*let the rock be lifted*) | frees 562 kg of stone and lifts it 1.8 m | ≈ 70 kJ, more than you have, so you die |
 | `fiat saxum` (*let there be rock*) | E = mc² | ≈ 10²⁰ J |
 
@@ -260,18 +260,29 @@ Every noun is matched against everything in the world. The best fit wins: what t
   - `arbor cadat` severs the trunk.
   - `eripe corticem arboris` strips the bark.
   - `frange radices arboris` brings the tree down.
-- **homo**: built from NH 11.37ff. Each part does when broken what Pliny says it does:
-  - `cor`: instant death (11.37.182).
-  - `membrana cerebri`: fatal (11.37.133). The skull bones are not fatal (11.37.132).
-  - `praecordia`: death by laughter (11.37.198).
-  - `iugulum` or `genu`: "the breath flows out" (11.45.250). You die after a few seconds.
-  - `arteria`: suffocation, and no voice.
-  - `lingua`: you cannot cast.
-  - `oculus`: blindness.
-  - `cervix`: paralysis.
-  - `lien`: you run faster (11.37.205).
-  - `manus`: you cannot dig.
-  - `vena`: bleeding.
+- **homo**: built from NH 11.37ff. A part does not kill by being broken. Each part *does something* for the body, as Pliny says (`officia` in `data/compositions.src.json`). When no whole part does it, the body goes without it, and that costs what Pliny says it costs:
+
+  | Work | Done by | Without it | Magic can do it by |
+  |---|---|---|---|
+  | the blood driven through the veins (11.37.182) | `cor` | death at once: "laesum mortem ilico adfert" | `sanguis meus fluat` (1.1 W) |
+  | the blood poured into the veins (11.37.192) | `iecur` | death in 40 s | `sanguis meus fluat` (0.5 W) |
+  | breath drawn in and given back (11.37.188) | `pulmo`, `arteria` | suffocation in 30 s | `spiritus fluat in pulmonem meum`, `moveatur pulmo meus` (0.5 W) |
+  | the breath held in (11.45.250) | `iugulum`, `genu` | "the breath flows out": death in 5 s | `claudatur iugulum meum` (0.3 W) |
+  | the brain veiled (11.37.133) | `membrana` | death in 3 s: "rumpi mortiferum est" | `claudatur membrana mea` (0.3 W) |
+  | the viscera parted from the belly (11.37.198) | `praecordia` | death at once, laughing | `claudantur praecordia mea` (0.3 W) |
+  | the bile kept from the blood (11.37.192-193) | `fel` | colour leaves the eyes; death in 120 s | `fel effluat`, once |
+  | the limb moved and borne (11.37.218) | `nervus`, `umerus`, `femur`, `pes` | that arm or leg hangs useless | `moveatur crus meum` (15 W) |
+  | the hand grasps | `manus`, `digitus` | the hand cannot dig | `moveatur manus mea` (3 W) |
+  | the mind housed (11.37.182: "ibi mens habitat") | `cor`, in the body | death once the heart leaves the body | nothing: the magic does not reach the mind |
+  | the senses and the mind governed (11.37.135) | `cerebrum` | senseless: blind, deaf, unable to move or speak a spell | nothing: the magic does not sense for anyone |
+  | the voice (11.37.176) | `lingua`, `arteria` | you cannot cast | nothing |
+  | food ripened into strength (11.37.176, 200) | `gula`, `stomachus`, `intestinum` | your Vis no longer comes back | nothing: energy is not made from words |
+  | the head turned to look about (11.37.177) | `cervix` | you cannot turn round | nothing |
+  | the spleen hinders running (11.37.205) | `lien` | you run faster | — |
+
+  Sight and hearing go with the eyes and ears. The magic does a part's work for 10 s at a time, at the power that work takes, so a spoken spell only buys seconds. A ward keeps doing it: `si cor meum frangatur, sanguis meus fluat` answers the moment the heart breaks, and again whenever the magic is about to run out. The HUD lists what your body goes without and what the magic is doing for it.
+
+  Some parts never knit, whatever is spent: a membrane (11.37.208) and a cut sinew (11.37.218). Healing leaves them broken and says so. From then on, only a ward can do their work.
 
   A spell reaches straight to the part. A thing used as the means must break through skin, flesh and bone first.
 

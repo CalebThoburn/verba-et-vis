@@ -178,6 +178,8 @@ function candidates(ctx, np, act) {
     const part = ref === 'material:linum' || ref === 'part:vestis' ? 'tunica' : ref.slice(5);
     for (const p of persons) {
       let nodes = partsNamed(p.body, part).filter(n => !regionOf(p.body, n)?.detached);
+      // a broken part is still there, and still named: "cor meum" is your heart, broken or not
+      if (!nodes.length) { nodes = []; walk(p.body.root, x => { if ((x.n === part || x.aka.includes(part)) && x.broken && !x.detached && !regionOf(p.body, x)?.detached) nodes.push(x); }); }
       if (!nodes.length) continue;
       if (np.num !== 'pl') nodes = [nodes[0]];
       add({ type: 'part', p, ownerP: p, nodes, tier: EXACT + (p.body.dead ? -1 : 0), desc: `${label(ctx, p)} ${lemma}${np.num === 'pl' && nodes.length > 1 ? ` (${nodes.length})` : ''}`, pos: personPos(ctx, p) });
@@ -231,6 +233,7 @@ function candidates(ctx, np, act) {
   }
 
   if (ref === 'fire') add(fireCand(ctx, np));
+  if (ref === 'air') add({ type: 'air', tier: EXACT, desc: 'the air', pos: ctx.cursor });
   if (ref === 'light') add({ type: 'light', tier: EXACT, desc: 'light', pos: ctx.cursor });
   if (ref === 'energy') add({ type: 'energy', tier: EXACT, desc: 'your strength', pos: center(caster) });
   return all;

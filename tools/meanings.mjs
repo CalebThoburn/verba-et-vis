@@ -95,6 +95,7 @@ const NOUN = [
   ['tile:terra', W('earth|soil|ground|clay|loam|mud|mire|dirt|dust|filth|silt|marl|chalk|potter.s clay|turf|sod|clod|field|fields|land|plain|meadow|tilth|arable land|hill|mound|heap of earth|mountain|ridge|valley|slope|bank|shore|coast|beach|island|continent|country|region|territory|district|world|globe|ruins')],
   ['tile:aqua', W('water|waters|sea|ocean|the deep|river|stream|brook|creek|torrent|spring|fountain|well|source|lake|pond|pool|marsh|swamp|bog|fen|wave|waves|billow|flood|deluge|tide|current|rain|shower|dew|drop|brine|sea-water|bath|gulf|bay|strait|channel|canal|cistern|aqueduct|snow|ice|hail|frost')],
   ['fire', W('fire|fires|flame|flames|blaze|conflagration|bonfire|pyre|ember|embers|spark|sparks|torch|lamp|brand|firebrand|lightning|thunderbolt')],
+  ['air', W('air|breath|breathing|wind|winds|breeze|gale|gust|blast|atmosphere|vapour|vapor')],
   ['light', W('light|daylight|sunlight|moonlight|ray|rays|gleam|glow|brightness|radiance|brilliance|lustre|luster|day|dawn|sun|moon|star|stars|planet|comet|heaven|heavens|sky|lightning-flash')],
   ['tile:lignum', W('wood|woods timber|timber|log|logs|beam|beams|plank|planks|board|boards|post|posts|stake|stakes|pole|poles|rafter|rafters|stick|sticks|staff|club|cudgel|rod|firewood|kindling|faggot|faggots|wall|walls|fence|hut|house|building|roof|floor|ship|boat|raft|cart|wagon|chair|bench|table|bed|couch|box|chest|coffer|casket|cask|barrel|tub|basket|wicker')],
   ['thing:arbor', ANY('tree|trees|oak|ilex|holm-oak|pine|fir|cedar|cypress|larch|spruce|yew|juniper|beech|ash|elm|poplar|willow|alder|birch|maple|plane|plane-tree|lime-tree|linden|chestnut|walnut|hazel|olive-tree|fig-tree|palm|palm-tree|date-palm|laurel|bay-tree|myrtle|box-tree|terebinth|tamarisk|apple-tree|pear-tree|cherry-tree|plum-tree|almond-tree|citron-tree|mulberry-tree|ebony|shrub|bush|thicket|vine|vines|grapevine|orchard|grove|forest')],
@@ -109,7 +110,7 @@ const ABSTRACT = W('act|action|deed|state|condition|quality|nature|kind|sort|typ
 // the head of a noun's sense: "kind of small fig" -> "small fig" -> fig; "disease of pepper tree" -> disease;
 // "wood-pigeon" -> pigeon; "cloud/mist/smoke" -> the phrase as it is, its last word deciding
 function headOf(s) {
-  let p = s.replace(/^(?:a|an|the) /, '').replace(/^(?:(?:a )?(?:kind|species|sort|type|variety|genus|class|form) of (?:a |an |the )?)+/, '');
+  let p = s.replace(/\s*\([^)]*\)?/g, ' ').trim().replace(/^(?:a|an|the) /, '').replace(/^(?:(?:a )?(?:kind|species|sort|type|variety|genus|class|form) of (?:a |an |the )?)+/, '');
   p = p.split(/ (?:of|which|that|who|found|from|used|grown|growing|with|in|on|for|by|at|to|made|called|resembling|like|esp\.?|especially|or|and) /)[0];
   return p.trim();
 }

@@ -1,12 +1,15 @@
 // A person is a tree of parts built from data/compositions.src.json, following Pliny's anatomy (NH 11.37ff).
-// Damage is not hit points: it is energy breaking bonds, layer by layer, and what a part does when it breaks
-// is what Pliny says it does (the heart kills at once, the pierced praecordia kill with laughter, ...).
+// Damage is not hit points: it is energy breaking bonds, layer by layer. A part does not kill by being broken:
+// each part does something for the body (data "officia": the heart drives the blood through the veins, the lung
+// draws breath, the sinews move the limbs ...). When no whole part does it, the body goes without, and what that
+// costs is what Pliny says it costs, at once or in its own time. Magic may do a part's work in its place
+// (magic.js: "sanguis meus fluat" when the heart is broken), for a while, at the power that work takes.
 
-export function buildBody(things) {
+export function buildBody(things, officia = {}) {
   const make = (spec, path) => {
     const node = {
       n: spec.n, path, mass: spec.mass || 0, brk: spec.break || 0, bond: spec.bond || 0, d: spec.d ?? 0,
-      vital: spec.vital || null, offpath: !!spec.offpath, bleed: spec.bleed || 0, side: !!spec.side, fluid: !!spec.fluid, aka: spec.aka || [], note: spec.note || null,
+      does: spec.does || [], nomend: !!spec.nomend, offpath: !!spec.offpath, bleed: spec.bleed || 0, side: !!spec.side, fluid: !!spec.fluid, aka: spec.aka || [], note: spec.note || null,
       material: spec.material || null, kindling: spec.kindling || 0, ignite: spec.ignite || 0,
       broken: false, burning: 0, detached: false, children: [],
     };
@@ -17,7 +20,7 @@ export function buildBody(things) {
     return node;
   };
   const root = make({ n: 'homo', parts: things.homo.parts, mass: things.homo.mass }, 'homo');
-  return { root, blood: 5, bloodLoss: 0, dead: false, cause: null, timer: null };
+  return { root, blood: 5, bloodLoss: 0, dead: false, cause: null, O: officia, supply: {}, since: {}, purged: false, now: 0 };
 }
 
 export function walk(node, f) { f(node); node.children.forEach(c => walk(c, f)); }
@@ -27,50 +30,99 @@ export function byPath(body, path) { let r = null; walk(body.root, x => { if (x.
 /** The top-level region (caput, pectus, bracchium2...) a node belongs to. */
 export function regionOf(body, node) { return body.root.children.find(r => node.path === r.path || node.path.startsWith(r.path + '/')) || null; }
 
+// ------------------------------------------------------------ what the parts do (officia)
+/** Is this part out of the work: broken, or no longer in the body? ("present": only leaving the body counts) */
+function ruined(body, x, presentOnly) { return presentOnly ? (x.torn || detachedAbove(body, x)) : (x.broken || detachedAbove(body, x)); }
+/** Every officium the body has, each with the parts that do it: [{ key, of, def, region, nodes }]. Limb-scoped
+ *  officia are kept apart for each arm and leg ("membrum:homo/crus2"). */
+export function officia(body) {
+  const out = new Map();
+  for (const reg of body.root.children) walk(reg, x => {
+    for (const of of x.does) {
+      const def = body.O[of]; if (!def) continue;
+      const key = def.scope === 'limb' ? `${of}:${reg.path}` : of;
+      if (!out.has(key)) out.set(key, { key, of, def, region: def.scope === 'limb' ? reg : null, nodes: [] });
+      out.get(key).nodes.push(x);
+    }
+  });
+  return [...out.values()];
+}
+/** Does the body go without this officium now (no whole part does it, and no magic does it for them)? */
+export function lacks(body, o, now = body.now) {
+  const bad = o.nodes.filter(x => ruined(body, x, o.def.present));
+  let lack = o.def.need === 'any' ? bad.length === o.nodes.length : bad.length > 0;
+  if (o.of === 'purgare' && body.purged) lack = false;       // the spilled bile has been drawn out
+  return lack && !supplied(body, o.key, now);
+}
+export function supplied(body, key, now = body.now) { return (body.supply[key] || 0) > now; }
+/** The officia the parts no longer do, magic or not: what a spell could stand in for. */
+export function failing(body) { return officia(body).filter(o => { const bad = o.nodes.filter(x => ruined(body, x, o.def.present)); return (o.def.need === 'any' ? bad.length === o.nodes.length : bad.length > 0) && !(o.of === 'purgare' && body.purged); }); }
+
 export function status(body) {
-  const s = { arms: 0, legs: 0, hands: 0, breath: true, bleeding: 0, burning: false, mute: false, blind: 0, deaf: 0, swift: false, paralysed: false, lame: false };
+  const s = { arms: 0, legs: 0, hands: 0, breath: true, bleeding: 0, burning: false, mute: false, blind: 0, deaf: 0, swift: false, paralysed: false, lame: false, senseless: false, stiff: false, nourished: true, colourless: false, lacking: [] };
+  const O = officia(body), lack = new Set(O.filter(o => lacks(body, o)).map(o => o.key));
   for (const r of body.root.children) {
-    const bad = (v) => r.detached || r.children.some(c => c.vital === v && c.broken);
-    if (r.n === 'bracchium') { if (!bad('arm')) s.arms++; const m = r.children.find(c => c.n === 'manus'); if (m && !m.broken && !r.detached) s.hands++; }
-    if (r.n === 'crus' && !bad('leg')) s.legs++;
+    if (r.n === 'bracchium') { if (!r.detached && !lack.has(`membrum:${r.path}`)) { s.arms++; if (!lack.has(`prehendere:${r.path}`)) s.hands++; } }
+    if (r.n === 'crus' && !r.detached && !lack.has(`membrum:${r.path}`)) s.legs++;
     if (r.detached) s.bleeding += 0.3;
   }
   walk(body.root, x => {
     if (x.burning > 0 && !x.broken) s.burning = true;
     if (!x.broken) return;
     s.bleeding += x.bleed + (x.n === 'caro' ? 0.03 : 0);
-    if (x.vital === 'breath') s.breath = false;
-    if (x.vital === 'mute' || x.vital === 'suffocate') s.mute = true;
-    if (x.vital === 'blind') s.blind++;
-    if (x.vital === 'deaf') s.deaf++;
-    if (x.vital === 'swift') s.swift = true;
-    if (x.vital === 'lame') s.lame = true;
-    if (x.vital === 'paralysis') s.paralysed = true;
+    if (x.n === 'oculus') s.blind++;
+    if (x.n === 'auris') s.deaf++;
   });
-  if (s.lame || s.paralysed) s.legs = 0;
-  if (s.paralysed) { s.arms = 0; s.hands = 0; }
+  if (lack.has('spirare') || lack.has('continere')) s.breath = false;
+  if (lack.has('loqui')) s.mute = true;
+  if (lack.has('regere')) { s.senseless = true; s.blind = 2; s.deaf = 2; s.mute = true; s.arms = 0; s.hands = 0; s.legs = 0; }
+  if (lack.has('impedire')) s.swift = true;                 // Plin. 11.37.205: without the spleen one runs the better
+  if (lack.has('stare')) s.lame = true;
+  if (lack.has('circumspicere')) s.stiff = true;
+  if (lack.has('concoquere')) s.nourished = false;
+  if (lack.has('purgare')) s.colourless = true;               // Plin. 11.37.193: the bile takes the colour from the eyes
+  if (s.lame) s.legs = 0;
+  s.lacking = O.filter(o => lack.has(o.key)).map(o => ({ key: o.key, of: o.of, en: o.def.en, mora: o.def.mora, left: o.def.mora != null && body.since[o.key] != null ? Math.max(0, o.def.mora - (body.now - body.since[o.key])) : o.def.mora ?? null }));
   return s;
+}
+
+/** Judge the body at this moment: what it goes without, and whether that has killed it yet. */
+export function judge(body, now) {
+  body.now = now;
+  if (body.dead) return body;
+  if (body.blood < 2.5) { body.dead = true; body.cause = 'bled white'; return body; }
+  if (body.root.children.some(r => r.detached && (r.n === 'caput' || r.n === 'collum'))) { body.dead = true; body.cause = 'beheaded'; return body; }
+  for (const o of officia(body)) {
+    if (o.def.mora == null) continue;
+    if (!lacks(body, o, now)) { delete body.since[o.key]; continue; }
+    body.since[o.key] ??= now;
+    if (now - body.since[o.key] >= o.def.mora) {
+      body.dead = true; body.laughing = !!o.def.laugh;
+      body.cause = `${o.def.die}${o.def.cite ? ` (Plin. ${o.def.cite}: «${o.def.la}»)` : ''}`;
+      return body;
+    }
+  }
+  return body;
+}
+/** Would this body be dead as it is now? (Used to undo a death that a ward answered.) */
+export function lethal(body, now = body.now) {
+  if (body.blood < 2.5) return true;
+  if (body.root.children.some(r => r.detached && (r.n === 'caput' || r.n === 'collum'))) return true;
+  return officia(body).some(o => o.def.mora != null && lacks(body, o, now) && now - (body.since[o.key] ?? now) >= o.def.mora);
 }
 
 /** Break one part. What happens next is the part's own nature. */
 export function breakPart(body, node, cause) {
   if (node.broken) { node.torn = false; return node; }      // a torn-out part smashed is now truly broken
   node.broken = true;
-  if (body.dead) return node;
-  const why = (txt) => `${txt}${node.note ? ` — ${node.note}` : ''}`;
-  if (node.vital === 'death') { body.dead = true; body.cause = why(`${cause || 'struck'}: the ${node.n} destroyed`); }
-  if (node.vital === 'laugh') { body.dead = true; body.laughing = true; body.cause = why(`died laughing (${cause || 'struck'}), the praecordia pierced`); }
-  if (node.vital === 'breathout') setTimer(body, 5, why(`the breath flowed out through the ${node.n} (${cause || 'struck'})`));
-  if (node.vital === 'suffocate') setTimer(body, 10, why(`suffocated, the windpipe cut (${cause || 'struck'})`));
-  return node;
+  node.cause = cause || null;
+  return node;                     // what its loss costs the body is judged by its officia (judge)
 }
-function setTimer(body, t, cause) { if (!body.timer || body.timer.t > t) body.timer = { t, cause }; }
 
 /** Tear a part loose. Its tissue is whole, only its joining is gone ("torn"), so it can be joined back. */
 export function detachPart(body, node, cause) {
   walk(node, x => { if (!x.broken) { x.torn = true; breakPart(body, x, cause ? `${cause}, torn out` : 'torn out'); } });
   node.detached = true;
-  if (node.n === 'caput' || node.n === 'collum') { body.dead = true; body.cause = `beheaded (${cause || 'torn away'})`; }
 }
 
 /** Kinetic impact: energy spends itself breaking layers from the outside in (depth 0 skin … 4 heart). */
@@ -107,24 +159,26 @@ export function layeredCost(body, node) {
 function detachedAbove(body, x) { let hit = false; walk(body.root, y => { if (y.detached && (x === y || x.path.startsWith(y.path + '/'))) hit = true; }); return hit; }
 export function heal(body) {
   let cost = 0;
-  walk(body.root, x => { if (x.broken && !detachedAbove(body, x)) { cost += x.brk + x.bond; x.broken = false; x.torn = false; } x.burning = 0; });
+  walk(body.root, x => { if (x.broken && !x.nomend && !detachedAbove(body, x)) { cost += x.brk + x.bond; x.broken = false; x.torn = false; } x.burning = 0; });
   cost += body.bloodLoss * 20000;
-  body.blood = 5; body.bloodLoss = 0; body.timer = null;
+  body.blood = 5; body.bloodLoss = 0; body.since = {}; body.purged = false;
   return cost;
 }
 export function healCost(body) {
   let cost = 0;
-  walk(body.root, x => { if (x.broken && !detachedAbove(body, x)) cost += x.brk + x.bond; });
+  walk(body.root, x => { if (x.broken && !x.nomend && !detachedAbove(body, x)) cost += x.brk + x.bond; });
   return cost + body.bloodLoss * 20000;
 }
 
 /** Mend only these parts (and what is inside them), unless they are torn loose. */
 export function mend(body, nodes) {
   let cost = 0;
-  for (const n of nodes) walk(n, x => { if (x.broken && !detachedAbove(body, x)) { cost += x.brk + (x.bond || 0); x.broken = false; x.torn = false; } x.burning = 0; });
+  for (const n of nodes) walk(n, x => { if (x.broken && !x.nomend && !detachedAbove(body, x)) { cost += x.brk + (x.bond || 0); x.broken = false; x.torn = false; } x.burning = 0; });
   return cost;
 }
-export function mendCost(body, nodes) { let c = 0; for (const n of nodes) walk(n, x => { if (x.broken && !detachedAbove(body, x)) c += x.brk + (x.bond || 0); }); return c; }
+export function mendCost(body, nodes) { let c = 0; for (const n of nodes) walk(n, x => { if (x.broken && !x.nomend && !detachedAbove(body, x)) c += x.brk + (x.bond || 0); }); return c; }
+/** Broken parts that will not knit, whatever is spent (Plin. 11.37.208, 216, 218: membranes, sinews). */
+export function unmendable(body, nodes = [body.root]) { const r = []; for (const n of nodes) walk(n, x => { if (x.broken && x.nomend && !detachedAbove(body, x)) r.push(x); }); return r; }
 /** Join a torn-out part back where it was: its tissue was whole, so it lives again. */
 export function rejoin(body, node) {
   if (!node.detached) return false;
@@ -132,21 +186,12 @@ export function rejoin(body, node) {
   node.detached = false;
   return true;
 }
-/** Is this body dead, by its state? (Used to undo a death a ward prevented.) */
-export function lethal(body) {
-  let dead = !!body.expired || body.blood < 2.5;
-  walk(body.root, x => {
-    if (x.broken && (x.vital === 'death' || x.vital === 'laugh')) dead = true;
-    if (x.detached && (x.n === 'caput' || x.n === 'collum')) dead = true;
-  });
-  return dead;
-}
-
 export function serialize(body) {
   const b = [], f = [], dt = [];
   const tn = [];
   walk(body.root, x => { if (x.broken) b.push(x.path); if (x.torn) tn.push(x.path); if (x.burning > 0) f.push(x.path); if (x.detached) dt.push(x.path); });
-  return { b, f, dt, tn, bl: +body.blood.toFixed(2), d: body.dead ? 1 : 0, l: body.laughing ? 1 : 0 };
+  const sp = {}; for (const [k, t] of Object.entries(body.supply)) if (t > body.now) sp[k] = +(t - body.now).toFixed(1);
+  return { b, f, dt, tn, bl: +body.blood.toFixed(2), d: body.dead ? 1 : 0, l: body.laughing ? 1 : 0, sp, pg: body.purged ? 1 : 0 };
 }
 /** Apply a remote body state; reports what newly happened so the observer can show it. */
 export function deserialize(body, s) {
@@ -158,6 +203,7 @@ export function deserialize(body, s) {
     if (dt && !x.detached) newlyDetached.push(x);
     x.detached = dt;
   });
-  body.blood = s.bl; body.dead = !!s.d; body.laughing = !!s.l;
+  body.blood = s.bl; body.dead = !!s.d; body.laughing = !!s.l; body.purged = !!s.pg;
+  body.supply = {}; for (const [k, t] of Object.entries(s.sp || {})) body.supply[k] = body.now + t;
   return { newlyDetached, died, revived };
 }
