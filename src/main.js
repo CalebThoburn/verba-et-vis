@@ -10,10 +10,11 @@ import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
-const [lexSrc, codex, comp, book1, ls] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json', 'data/lexicon.ls.json'].map(u => fetch(u).then(r => r.json())));
+const [lexSrc, codex, comp, book1, ls, DEFS] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json', 'data/lexicon.ls.json', 'data/definitiones.json'].map(u => fetch(u).then(r => r.json())));
 lexSrc.extra = book1;     // every word of Pliny's volumes 1-2, books 1-7 (Whitaker's dictionary); hand-made entries take precedence
 lexSrc.ls = ls.words;
 lexSrc.plinyOf = (l) => codex.lemmas[l]?.passages?.[0];     // what Lewis & Short says of each in Latin (CC BY-SA 4.0, Perseus Digital Library)
+lexSrc.defs = DEFS;       // the magic's own dictionary: what each word means, in Latin, down to a few basic words
 const attested = new Set(Object.keys(codex.lemmas));
 const lex = new Lexicon(lexSrc, attested);
 
@@ -21,7 +22,7 @@ const lex = new Lexicon(lexSrc, attested);
 const GAME_G = 1400;                         // px/s² for walking and jumping (Terraria-like feel)
 const VSCALE = Math.sqrt(GAME_G / (G * PXM)); // converts real vertical speeds so heights come out right
 const PROJ_G = G * PXM;                      // projectiles fly under real gravity
-const VIS_MAX = 30000, VIS_REGEN = 250, SPAWN_WARD = 0;   // no one is born warded: wards are spells you write ("si ..., ...")
+const VIS_DEFAULT = 30000, VIS_REGEN = 250, SPAWN_WARD = 0;   // no one is born warded: wards are spells you write ("si ..., ...")
 const WARD_BIND = 50, MAX_WARDS = 6;                    // J of work to set a ward watching; how many one person can hold
 const LIGHTNING_J = 900;                      // per mistake: the ancient language punishes the careless
 const $ = (id) => document.getElementById(id);
@@ -30,7 +31,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game'), g = canvas.getContext('2d');
 const ov = $('overlay'), og = ov.getContext('2d');
 let ZOOM = 2, VW = 0, VH = 0;
-let world, atlas, me, myId = 'me', room = { lenient: false, code: null };
+let world, atlas, me, myId = 'me', room = { lenient: false, code: null, vis: VIS_DEFAULT };   // vis: the energy each player starts with (and can hold), set by whoever opens the room
 const persons = new Map();      // id -> person (me, remote players, dummy)
 const projs = [], blocks = [], lights = [], particles = [], bubbles = [], bolts = [];
 const carriers = [], timeline = [];   // things being carried by a spell, and what they do when they arrive
@@ -45,14 +46,14 @@ const uid = () => `${myId}:${++uidN}`;
 
 const net = new Net({
   onMessage: (m, from) => onNet(m, from),
-  onPeerJoin: (peer) => { if (net.isHost) net.sendTo(peer, { t: 'welcome', seed: world.seed, edits: [...world.edits], doors: world.doors, deadTrees: world.trees.filter(t => t.dead).map(t => t.id), lenient: room.lenient, persons: [...persons.values()].map(snap) }); },
+  onPeerJoin: (peer) => { if (net.isHost) net.sendTo(peer, { t: 'welcome', seed: world.seed, edits: [...world.edits], doors: world.doors, deadTrees: world.trees.filter(t => t.dead).map(t => t.id), lenient: room.lenient, vis: room.vis, persons: [...persons.values()].map(snap) }); },
   onPeerLeave: (peer) => { if (net.isHost) { persons.delete(peer); net.send({ t: 'leave', id: peer }); } else if (peer === 'host') logNote('The host has left. You are alone.'); },
   onStatus: (s) => { $('lobby-status').textContent = s; $('room').textContent = s; },
 });
 
 function newPerson(id, name, color, x, y, extra = {}) {
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
-  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: VIS_MAX, ward: SPAWN_WARD, body: buildBody(comp.things, comp.officia), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
+  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: room.vis, ward: SPAWN_WARD, body: buildBody(comp.things, DEFS), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
 }
 
 // ------------------------------------------------------------------ start
@@ -75,9 +76,10 @@ function start(seed, mode) {
   requestAnimationFrame(loop);
 }
 
-$('btn-practice').onclick = () => { room.lenient = $('lenient').checked; start(Math.floor(Math.random() * 1e9), 'practice'); };
+const readVis = () => { const kJ = parseFloat($('vis-start').value); room.vis = isFinite(kJ) && kJ > 0 ? Math.round(kJ * 1000) : VIS_DEFAULT; };
+$('btn-practice').onclick = () => { room.lenient = $('lenient').checked; readVis(); start(Math.floor(Math.random() * 1e9), 'practice'); };
 $('btn-host').onclick = async () => {
-  room.lenient = $('lenient').checked;
+  room.lenient = $('lenient').checked; readVis();
   const code = Net.code();
   try { $('lobby-status').textContent = 'Opening a room…'; myId = 'host'; await net.host(code); room.code = code; start(Math.floor(Math.random() * 1e9), 'host'); $('room').textContent = `Room code: ${code} (share it)`; }
   catch (e) { $('lobby-status').textContent = 'Could not host: ' + (e.message || e.type); myId = 'me'; }
@@ -107,7 +109,7 @@ function onNet(m, from) {
   if (net.isHost && from !== 'host') net.relay(m, from);
   switch (m.t) {
     case 'welcome':
-      room.lenient = m.lenient;
+      room.lenient = m.lenient; room.vis = m.vis || VIS_DEFAULT;
       start(m.seed, 'guest');
       for (const [i, mat] of m.edits) { world.t[i] = mat; world.updateSky(i % W); }
       m.doors.forEach(d => { const o = world.doors.find(x => x.id === d.id); if (o) Object.assign(o, d); });
@@ -260,7 +262,7 @@ function die(p, cause, by) {
 }
 function respawn(p) {
   const sp = p.isDummy ? { x: world.spawns[1].x - 40, y: world.spawns[1].y } : world.spawns[p.id === 'host' || p.id === 'me' ? 0 : 1];
-  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: VIS_MAX, ward: 0, wards: [], events: {}, body: buildBody(comp.things, comp.officia), deadT: 0, stunT: 0, fallY: sp.y });
+  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: room.vis, ward: 0, wards: [], events: {}, body: buildBody(comp.things, DEFS), deadT: 0, stunT: 0, fallY: sp.y });
   if (p === me) $('death').hidden = true;
 }
 // ------------------------------------------------------------------ breaking into parts
@@ -714,10 +716,10 @@ function updateMe(dt) {
   if (glide(p)) return;
   // energy
   // strength comes from food ripened in the belly (Plin. 11.37.200): with the gullet, stomach or intestines broken it does not come back
-  p.vis = Math.min(VIS_MAX, p.vis + VIS_REGEN * (st.breath ? 1 : 0.3) * (st.nourished ? 1 : 0) * dt);
+  p.vis = Math.min(room.vis, p.vis + VIS_REGEN * (st.breath ? 1 : 0.3) * (st.nourished ? 1 : 0) * dt);
   p.castT = Math.max(0, p.castT - dt); p.stunT = Math.max(0, p.stunT - dt); p.knock = Math.max(0, (p.knock || 0) - dt);
   // movement
-  const speed = 150 * (st.legs === 2 ? 1 : st.legs === 1 ? 0.55 : st.paralysed ? 0 : 0.25) * (p.vis < VIS_MAX * 0.1 ? 0.6 : 1) * (st.swift ? 1.25 : 1);   // Plin. 11.37.205: the spleen hinders running
+  const speed = 150 * (st.legs === 2 ? 1 : st.legs === 1 ? 0.55 : st.paralysed ? 0 : 0.25) * (p.vis < room.vis * 0.1 ? 0.6 : 1) * (st.swift ? 1.25 : 1);   // Plin. 11.37.205: the spleen hinders running
   let ax = 0;
   if (p.stunT <= 0 && !st.senseless) { if (keys.has('a') || keys.has('arrowleft')) ax -= 1; if (keys.has('d') || keys.has('arrowright')) ax += 1; }
   if (p.knock > 0 && !p.onGround) { /* flying from a spell: keep momentum */ }
@@ -1112,7 +1114,7 @@ let hudT = 0;
 function hud(dt) {
   hudT += dt; if (hudT < 0.1) return; hudT = 0;
   wardsPanel();
-  $('vis-bar').style.width = (100 * me.vis / VIS_MAX) + '%'; $('vis-txt').textContent = fmtJ(me.vis);
+  $('vis-bar').style.width = (100 * me.vis / room.vis) + '%'; $('vis-txt').textContent = fmtJ(me.vis);
   $('ward-bar').style.width = Math.min(100, 100 * me.wards.length / MAX_WARDS) + '%'; $('ward-txt').textContent = `${me.wards.length}`; $('ward-bar').parentElement.parentElement.title = me.wards.map(w => w.text).join('\n') || 'No wards. Write one: si cor meum moveatur, reiungatur ad venam';
   $('blood-bar').style.width = (100 * me.body.blood / 5) + '%'; $('blood-txt').textContent = me.body.blood.toFixed(2) + ' kg';
   const broken = []; walk(me.body.root, n => { if (n.broken && n.n !== 'homo') broken.push(n.path.split('/').slice(1).join(' › ').replace(/\d/g, '')); });
@@ -1136,6 +1138,7 @@ function codexHome() {
   let h = `<p class="small">The words of power are the lemmas below, and each one is attested in Pliny's text (${codex.source}). Pliny's text supplies the definitions and the composition of things; grammar is generated, so every form of a word works. Click a word, or search any word to find it in all 37 books.</p>`;
   for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(lex.brief(e.l))}">${esc(lex.cite(e.l))}</span>`).join('');
   if (codex.dropped.length) h += `<p class="small">Cut from the magic because Pliny never uses them: ${codex.dropped.join(', ')}.</p>`;
+  h += `<h3>Basic words</h3><p class="small">Every definition comes down, without a circle, to these: the magic does the verbs itself, and finds the nouns in the world.</p>` + Object.entries(DEFS.basic).map(([w, b]) => `<span class="lemma" data-l="${lex.lemmaOf(w, b.kind) || w}" title="${esc(b.why)}">${esc(lex.cite(lex.lemmaOf(w, b.kind) || w))}</span>`).join('');
   h += '<h3>How things are built</h3>';
   for (const [k, th] of Object.entries(comp.things)) {
     const c = codex.compositions[k];
@@ -1144,8 +1147,9 @@ function codexHome() {
   $('codex-body').innerHTML = h;
   $('codex-body').querySelectorAll('.lemma').forEach(el => el.onclick = () => { $('codex-q').value = el.textContent; codexSearch(el.dataset.l); });
 }
+const bareL = (l) => norm(String(l));
 function tree(node, pad) {
-  let s = `${node.n}${node.count ? ' ×' + node.count : ''}${node.mass ? ` — ${node.mass} kg` : ''}${node.break ? `, breaks at ${node.break} J` : ''}${node.bond ? `, held by ${node.bond} J` : ''}${node.does?.length ? ` [does: ${node.does.join(', ')}]` : ''}${node.nomend ? ' [does not knit]' : ''}\n`;
+  let s = `${node.n}${node.count ? ' ×' + node.count : ''}${node.mass ? ` — ${node.mass} kg` : ''}${node.break ? `, breaks at ${node.break} J` : ''}${node.bond ? `, held by ${node.bond} J` : ''}${DEFS.does[bareL(node.n)]?.length ? ` [does: ${DEFS.does[bareL(node.n)].join(', ')}]` : ''}${DEFS.nomend?.[bareL(node.n)] ? ' [does not knit]' : ''}\n`;
   (node.parts || []).forEach((p, i, a) => { s += pad + (i === a.length - 1 ? '└─ ' : '├─ ') + tree(p, pad + (i === a.length - 1 ? '   ' : '│  ')); });
   return s;
 }
@@ -1157,16 +1161,20 @@ async function loadPliny() {
   plinyText = texts.join('\n').split('\n').filter(Boolean).map(l => { const [ref, text] = l.split('\t'); return { ref, text, n: norm(text) }; });
   return plinyText;
 }
-/** A word's definition in the codex: Lewis & Short's Latin (its comparisons, its opposites, the sentences of
- *  Pliny's it quotes); its English only where it gives no Latin. */
+/** A word's definition in the codex: the magic's own (data/definitiones.json), the one it acts on. Each is said in
+ *  words lower than itself, down to the basic words the magic does in the world; every word in it can be clicked. */
 function defHtml(l) {
-  const d = lex.def(l), e = lex.entries.get(l), cite = (w) => `<span class="lemma">${esc(lex.cite(lex.lemmaOf(w, e?.kind)))}</span>`;
-  let h = '';
-  if (d?.syn?.length) h += `<div>cf. ${d.syn.map(cite).join(', ')}</div>`;
-  if (d?.opp?.length) h += `<div>opp. ${d.opp.map(cite).join(', ')}</div>`;
-  if (d?.pliny?.length) h += d.pliny.map(([ref, q, full]) => `<blockquote><span class="ref">Plin. NH ${ref}</span> ${esc(full || q)}</blockquote>`).join('');
-  if (!h) { const en = d?.en || e?.gloss; if (en) h = `<div class="small">Eng. “${esc(en)}”${d?.en ? '' : ' (Whitaker)'}: Lewis &amp; Short gives no Latin for it</div>`; }
-  return h ? `<div class="def">${h}<div class="small">Lewis &amp; Short, CC BY-SA 4.0</div></div>` : '';
+  const o = lex.official(l), e = lex.entries.get(l);
+  const words = (t) => esc(t).replace(/[A-Za-zĀ-ž]+/g, (w) => `<span class="lemma">${w}</span>`);
+  if (o?.basic) return `<div class="def"><div><b>verbum primitivum</b>: the magic does this itself, in the world (${esc(o.why)}).</div></div>`;
+  if (o) {
+    let h = o.d.length > 1 ? `<ol>${o.d.map(x => `<li>${words(x)}</li>`).join('')}</ol><div class="small">Said in ${o.d.length} ways: the magic does the one that can happen most easily.</div>` : o.d.length ? `<div>${words(o.d[0])}</div>` : '';
+    if (o.note) h += `<div class="small">${esc(o.note)}</div>`;
+    if (o.plin) h += `<div class="small">Plin. NH ${esc(o.plin)}</div>`;
+    return `<div class="def">${h}<div class="small">definitio magica, gradus ${o.level}</div></div>`;
+  }
+  if (e && ['verb', 'noun', 'adj'].includes(e.kind) && !e.mod) return `<div class="def"><div class="small">Nondum definitum: the magic has no definition of this word yet, and a spell that uses it fizzles.${e.gloss ? ` (Whitaker: “${esc(e.gloss)}”)` : ''}</div></div>`;
+  return '';
 }
 async function codexSearch(q) {
   q = q.trim(); if (!q) return codexHome();

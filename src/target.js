@@ -156,8 +156,16 @@ function candidates(ctx, np, act) {
   if (np.name) { const p = persons.find(q => q.name.toLowerCase() === np.name.toLowerCase()); return p ? [asPerson(p, EXACT)] : []; }
   if (np.pos === 'dem') return underCursor(ctx);
 
-  const ref = refOf(ctx, np.lemma);
-  if (!ref) return [];
+  const ref = np._ref || refOf(ctx, np.lemma);
+  if (!ref) {
+    // a noun whose definition makes it a genus finds every kind of thing under it: "pars" any part, "corpus" any body,
+    // "metallum" iron, gold and silver, "res" anything at all (data/definitiones.json)
+    const ks = ctx.lex.entries.get(np.lemma)?.kinds;
+    if (!ks) return [];
+    const name = (k) => ({ person: 'homo', enemy: 'hostis', dummy: 'simulacrum', door: 'ianua', stone: 'lapis', fire: 'ignis', light: 'lux', air: 'aer', energy: 'uis' })[k] || k.split(':')[1] || k;
+    for (const k of ks) for (const c of candidates(ctx, { ...np, _ref: k, lemma: name(k) }, act)) all.push(c);
+    return all;
+  }
   const lemma = np.lemma;
 
   // people

@@ -197,10 +197,7 @@
        "n": "cutis",
        "mass": 0.3,
        "break": 200,
-       "d": 0,
-       "does": [
-        "tegere"
-       ]
+       "d": 0
       },
       {
        "n": "calvaria",
@@ -210,31 +207,21 @@
        "aka": [
         "os"
        ],
-       "note": "Plin. 11.37.132: broken skull bones are not fatal",
-       "does": [
-        "munire"
-       ]
+       "note": "Plin. 11.37.132: broken skull bones are not fatal"
       },
       {
        "n": "membrana",
        "mass": 0.05,
        "break": 30,
        "d": 2,
-       "note": "Plin. 11.37.133: rupture of either membrane of the brain is fatal; 11.37.208: a membrane does not knit",
-       "does": [
-        "velare"
-       ],
-       "nomend": true
+       "note": "Plin. 11.37.133: rupture of either membrane of the brain is fatal; 11.37.208: a membrane does not knit"
       },
       {
        "n": "cerebrum",
        "mass": 1.4,
        "break": 80,
        "d": 3,
-       "note": "Plin. 11.37.135: the citadel of the senses, the governance of the mind",
-       "does": [
-        "regere"
-       ]
+       "note": "Plin. 11.37.135: the citadel of the senses, the governance of the mind"
       },
       {
        "n": "oculus",
@@ -242,10 +229,7 @@
        "break": 20,
        "d": 0,
        "count": 2,
-       "side": true,
-       "does": [
-        "videre"
-       ]
+       "side": true
       },
       {
        "n": "auris",
@@ -253,20 +237,14 @@
        "break": 15,
        "d": 0,
        "count": 2,
-       "side": true,
-       "does": [
-        "audire"
-       ]
+       "side": true
       },
       {
        "n": "lingua",
        "mass": 0.07,
        "break": 40,
        "d": 0,
-       "side": true,
-       "does": [
-        "loqui"
-       ]
+       "side": true
       },
       {
        "n": "dens",
@@ -286,31 +264,21 @@
        "n": "cutis",
        "mass": 0.2,
        "break": 150,
-       "d": 0,
-       "does": [
-        "tegere"
-       ]
+       "d": 0
       },
       {
        "n": "iugulum",
        "mass": 0.1,
        "break": 120,
        "d": 1,
-       "note": "Plin. 11.45.250: pierced, the breath flows out",
-       "does": [
-        "continere"
-       ]
+       "note": "Plin. 11.45.250: pierced, the breath flows out"
       },
       {
        "n": "arteria",
        "mass": 0.05,
        "break": 60,
        "d": 2,
-       "note": "Plin. 11.37.175-176: the windpipe carries breath and voice to lung and heart",
-       "does": [
-        "spirare",
-        "loqui"
-       ]
+       "note": "Plin. 11.37.175-176: the windpipe carries breath and voice to lung and heart"
       },
       {
        "n": "gula",
@@ -318,9 +286,6 @@
        "break": 50,
        "d": 2,
        "bleed": 0.02,
-       "does": [
-        "concoquere"
-       ],
        "note": "Plin. 11.37.176: food and drink fall through it to the stomach and the belly"
       },
       {
@@ -340,10 +305,7 @@
         "os",
         "spina"
        ],
-       "note": "Plin. 11.37.177: many round jointed bones, flexible for looking about",
-       "does": [
-        "circumspicere"
-       ]
+       "note": "Plin. 11.37.177: many round jointed bones, flexible for looking about"
       }
      ]
     },
@@ -356,10 +318,7 @@
        "n": "cutis",
        "mass": 1.0,
        "break": 200,
-       "d": 0,
-       "does": [
-        "tegere"
-       ]
+       "d": 0
       },
       {
        "n": "caro",
@@ -375,19 +334,13 @@
        "aka": [
         "os"
        ],
-       "note": "Plin. 11.37.207: the breast, that is, bones, girds the praecordia and the vitals",
-       "does": [
-        "munire"
-       ]
+       "note": "Plin. 11.37.207: the breast, that is, bones, girds the praecordia and the vitals"
       },
       {
        "n": "pulmo",
        "mass": 1.2,
        "break": 150,
        "d": 3,
-       "does": [
-        "spirare"
-       ],
        "note": "Plin. 11.37.188: the workshop of breathing, drawing in and giving back the breath"
       },
       {
@@ -396,10 +349,7 @@
        "break": 40,
        "d": 3,
        "note": "Plin. 11.37.197-198: parts the viscera from the belly so the mind is not oppressed by food; the seat of mirth: pierced, gladiators died laughing",
-       "offpath": true,
-       "does": [
-        "separare"
-       ]
+       "offpath": true
       },
       {
        "n": "vena",
@@ -416,21 +366,14 @@
        "aka": [
         "os"
        ],
-       "offpath": true,
-       "does": [
-        "stare"
-       ]
+       "offpath": true
       },
       {
        "n": "cor",
        "mass": 0.3,
        "break": 60,
        "d": 4,
-       "note": "Plin. 11.37.181-182: the mind dwells in it; from this spring two great veins water every limb with vital blood; wounded, it brings death at once",
-       "does": [
-        "rigare",
-        "mens"
-       ]
+       "note": "Plin. 11.37.181-182: the mind dwells in it; from this spring two great veins water every limb with vital blood; wounded, it brings death at once"
       },
       {
        "n": "sanguis",
@@ -450,10 +393,7 @@
        "n": "cutis",
        "mass": 0.6,
        "break": 200,
-       "d": 0,
-       "does": [
-        "tegere"
-       ]
+       "d": 0
       },
       {
        "n": "caro",
@@ -467,9 +407,6 @@
        "break": 100,
        "d": 2,
        "bleed": 0.03,
-       "does": [
-        "concoquere"
-       ],
        "note": "Plin. 11.37.179: the end of the gullet, a fleshy hollow by the spine"
       },
       {
@@ -478,19 +415,13 @@
        "break": 200,
        "d": 2,
        "bleed": 0.12,
-       "note": "Plin. 11.37.192: takes the blood from the heart and pours it into the veins",
-       "does": [
-        "fundere"
-       ]
+       "note": "Plin. 11.37.192: takes the blood from the heart and pours it into the veins"
       },
       {
        "n": "fel",
        "mass": 0.05,
        "break": 30,
        "d": 2,
-       "does": [
-        "purgare"
-       ],
        "note": "Plin. 11.37.192-193: the purging of the worst of the blood; spilled, it takes the colour from the eyes, and death follows"
       },
       {
@@ -498,10 +429,7 @@
        "mass": 0.15,
        "break": 50,
        "d": 2,
-       "note": "Plin. 11.37.205: a hindrance to running; animals live with it cut out",
-       "does": [
-        "impedire"
-       ]
+       "note": "Plin. 11.37.205: a hindrance to running; animals live with it cut out"
       },
       {
        "n": "ren",
@@ -517,9 +445,6 @@
        "break": 150,
        "d": 2,
        "bleed": 0.04,
-       "does": [
-        "concoquere"
-       ],
        "note": "Plin. 11.37.200: through them the food passes, ripened by concoction"
       },
       {
@@ -527,8 +452,7 @@
        "mass": 0.1,
        "break": 40,
        "d": 2,
-       "note": "Plin. 11.37.208: the bladder is a membrane: wounded, it does not knit",
-       "nomend": true
+       "note": "Plin. 11.37.208: the bladder is a membrane: wounded, it does not knit"
       }
      ]
     },
@@ -542,10 +466,7 @@
        "n": "cutis",
        "mass": 0.3,
        "break": 200,
-       "d": 0,
-       "does": [
-        "tegere"
-       ]
+       "d": 0
       },
       {
        "n": "caro",
@@ -567,9 +488,6 @@
        "d": 2,
        "aka": [
         "os"
-       ],
-       "does": [
-        "membrum"
        ]
       },
       {
@@ -577,11 +495,7 @@
        "mass": 0.1,
        "break": 120,
        "d": 2,
-       "does": [
-        "membrum"
-       ],
-       "note": "Plin. 11.37.217-218: the sinews bind the joints and move the limbs; cut, they do not knit",
-       "nomend": true
+       "note": "Plin. 11.37.217-218: the sinews bind the joints and move the limbs; cut, they do not knit"
       },
       {
        "n": "manus",
@@ -597,14 +511,8 @@
          "mass": 0.05,
          "break": 50,
          "d": 0,
-         "side": true,
-         "does": [
-          "prehendere"
-         ]
+         "side": true
         }
-       ],
-       "does": [
-        "prehendere"
        ]
       }
      ]
@@ -619,10 +527,7 @@
        "n": "cutis",
        "mass": 0.6,
        "break": 200,
-       "d": 0,
-       "does": [
-        "tegere"
-       ]
+       "d": 0
       },
       {
        "n": "caro",
@@ -644,9 +549,6 @@
        "d": 2,
        "aka": [
         "os"
-       ],
-       "does": [
-        "membrum"
        ]
       },
       {
@@ -654,31 +556,21 @@
        "mass": 0.3,
        "break": 150,
        "d": 2,
-       "note": "Plin. 11.45.250: a hollow in each knee which, pierced like the throat, lets the breath flow out",
-       "does": [
-        "continere"
-       ]
+       "note": "Plin. 11.45.250: a hollow in each knee which, pierced like the throat, lets the breath flow out"
       },
       {
        "n": "nervus",
        "mass": 0.2,
        "break": 150,
        "d": 2,
-       "does": [
-        "membrum"
-       ],
-       "note": "Plin. 11.37.217-218: the sinews bind the joints and move the limbs; cut, they do not knit",
-       "nomend": true
+       "note": "Plin. 11.37.217-218: the sinews bind the joints and move the limbs; cut, they do not knit"
       },
       {
        "n": "pes",
        "mass": 0.9,
        "break": 300,
        "d": 0,
-       "side": true,
-       "does": [
-        "membrum"
-       ]
+       "side": true
       }
      ]
     },
@@ -971,265 +863,6 @@
      "n": "arbor"
     }
    ]
-  }
- },
- "officia": {
-  "_comment": "What each part does for the body (Plin. NH 11.37ff). need 'all': every part that does it must be whole (a chain); 'any': one whole part is enough. scope 'limb': judged for each arm and leg apart. present: only taking the part out of the body ends it. mora: seconds the body lasts without it (absent: it does not kill). magic: what a spell may do in the part's place, on which things, and the power it takes (W); 'once' = done once for good. Without magic, nothing can stand in for it.",
-  "rigare": {
-   "need": "all",
-   "mora": 0,
-   "cite": "11.37.182",
-   "la": "ex hoc fonte duae grandes venae ... omnibus membris vitalem sanguinem rigant; laesum mortem ilico adfert",
-   "en": "the blood is driven through the veins",
-   "die": "the heart failed and the blood stood still in the veins",
-   "magic": {
-    "acts": [
-     "flow",
-     "move",
-     "push"
-    ],
-    "what": [
-     "sanguis",
-     "vena",
-     "cor"
-    ],
-    "W": 1.1,
-    "how": "the heart's own work: 5 L a minute against 13 kPa"
-   }
-  },
-  "fundere": {
-   "need": "all",
-   "mora": 40,
-   "cite": "11.37.192",
-   "la": "accipit hoc a corde ... funditque in venas",
-   "en": "the liver pours the blood into the veins",
-   "die": "the liver failed and the veins starved of blood",
-   "magic": {
-    "acts": [
-     "flow",
-     "move",
-     "push"
-    ],
-    "what": [
-     "sanguis",
-     "vena",
-     "iecur"
-    ],
-    "W": 0.5,
-    "how": "pouring the heart's blood into the veins"
-   }
-  },
-  "spirare": {
-   "need": "all",
-   "mora": 30,
-   "cite": "11.37.188",
-   "la": "pulmo ... spirandi officina attrahens ac reddens animam",
-   "en": "breath is drawn in and given back",
-   "die": "suffocated: no breath came into the lungs",
-   "magic": {
-    "acts": [
-     "flow",
-     "move",
-     "push",
-     "pull",
-     "raise"
-    ],
-    "what": [
-     "aer",
-     "spiritus",
-     "anima",
-     "pulmo",
-     "pectus"
-    ],
-    "W": 0.5,
-    "how": "the work of breathing: 0.5 L a breath, 12 breaths a minute"
-   }
-  },
-  "continere": {
-   "need": "all",
-   "mora": 5,
-   "cite": "11.45.250",
-   "la": "qua perfossa ceu iugulo spiritus fluit",
-   "en": "the breath is held in",
-   "die": "the breath flowed out through the wound",
-   "magic": {
-    "acts": [
-     "close",
-     "join",
-     "stop"
-    ],
-    "what": [
-     "iugulum",
-     "genu",
-     "spiritus",
-     "vulnus"
-    ],
-    "W": 0.3,
-    "how": "holding the wound shut against the breath"
-   }
-  },
-  "velare": {
-   "need": "all",
-   "mora": 3,
-   "cite": "11.37.133",
-   "la": "duabus supra subterque membranis velatum, quarum alterutram rumpi mortiferum est",
-   "en": "the brain is veiled by its membranes",
-   "die": "a membrane of the brain was rent",
-   "magic": {
-    "acts": [
-     "close",
-     "join"
-    ],
-    "what": [
-     "membrana",
-     "cerebrum",
-     "caput",
-     "calvaria"
-    ],
-    "W": 0.3,
-    "how": "holding the rent membrane shut"
-   }
-  },
-  "separare": {
-   "need": "all",
-   "mora": 0,
-   "cite": "11.37.198",
-   "la": "ne cibo supprimeretur animus ... mortem cum risu traiecta praecordia attulerunt",
-   "en": "the viscera are parted from the belly",
-   "die": "died laughing, the praecordia pierced",
-   "laugh": true,
-   "magic": {
-    "acts": [
-     "close",
-     "join",
-     "detach"
-    ],
-    "what": [
-     "praecordia"
-    ],
-    "W": 0.3,
-    "how": "holding the praecordia shut between viscera and belly"
-   }
-  },
-  "purgare": {
-   "need": "all",
-   "mora": 120,
-   "cite": "11.37.192-193",
-   "la": "nihil aliud quam purgamentum, pessimumque sanguinis ... colorem oculis quoque aufert",
-   "en": "the bile is kept apart from the blood",
-   "die": "the gall spilled through the body",
-   "magic": {
-    "acts": [
-     "flow",
-     "move",
-     "pull",
-     "detach"
-    ],
-    "what": [
-     "fel",
-     "bilis"
-    ],
-    "once": true,
-    "W": 0,
-    "how": "drawing 50 g of spilled bile out of the body"
-   }
-  },
-  "membrum": {
-   "need": "all",
-   "scope": "limb",
-   "cite": "11.37.218",
-   "la": "interiores conducunt membra, superiores revocant",
-   "en": "the limb is moved by its sinews and borne by its bones",
-   "magic": {
-    "acts": [
-     "move",
-     "raise",
-     "pull",
-     "push"
-    ],
-    "what": [
-     "bracchium",
-     "crus",
-     "manus",
-     "pes",
-     "nervus",
-     "umerus",
-     "femur",
-     "membrum"
-    ],
-    "W": 15,
-    "how": "moving a limb as its sinews would"
-   }
-  },
-  "prehendere": {
-   "need": "all",
-   "scope": "limb",
-   "en": "the hand grasps",
-   "magic": {
-    "acts": [
-     "move",
-     "raise",
-     "pull",
-     "push"
-    ],
-    "what": [
-     "manus",
-     "digitus"
-    ],
-    "W": 3,
-    "how": "closing the fingers as the sinews would"
-   }
-  },
-  "mens": {
-   "need": "all",
-   "present": true,
-   "mora": 0,
-   "cite": "11.37.182",
-   "la": "prima domicilia intra se animo et sanguini praebet ... ibi mens habitat",
-   "en": "the mind dwells in the heart",
-   "die": "the heart was taken out of the body, and the mind that dwells in it went with it"
-  },
-  "regere": {
-   "need": "all",
-   "cite": "11.37.135",
-   "la": "hanc habent sensus arcem ... hic mentis est regimen",
-   "en": "the senses and the mind are governed"
-  },
-  "videre": {
-   "need": "any",
-   "en": "sight"
-  },
-  "audire": {
-   "need": "any",
-   "en": "hearing"
-  },
-  "loqui": {
-   "need": "all",
-   "cite": "11.37.176",
-   "la": "spiritu et voce in illa meante",
-   "en": "the voice"
-  },
-  "concoquere": {
-   "need": "all",
-   "cite": "11.37.176, 200",
-   "la": "qua cibus atque potus devolant ... concoctione maturata",
-   "en": "food is ripened into strength"
-  },
-  "circumspicere": {
-   "need": "all",
-   "cite": "11.37.177",
-   "la": "flexilis ad circumspectum",
-   "en": "the head turns to look about"
-  },
-  "stare": {
-   "need": "all",
-   "en": "the back holds the body upright"
-  },
-  "impedire": {
-   "need": "all",
-   "cite": "11.37.205",
-   "la": "peculiare cursus inpedimentum",
-   "en": "the spleen hinders running (without it, one runs the better)"
   }
  },
  "animalia": {

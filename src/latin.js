@@ -469,12 +469,59 @@ export class Lexicon {
       for (const w of src.extra.conjunctions || []) M({ form: norm(w), lemma: w, pos: 'conj' });
       for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!this.hand.map.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this.more.add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
     }
+    if (src.defs) this.applyDefs(src.defs);
+  }
+  /** The magic's own dictionary (data/definitiones.json) decides what every word does: a verb's act (and the other
+   *  ways it may happen), a noun's place in the world, an adjective's state. A word it does not define means nothing
+   *  to the magic: its old English-derived meaning is dropped, and a spell that leans on it fizzles. */
+  applyDefs(D) {
+    this.D = D;
+    const B = (l) => norm(String(l)).replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
+    const BASIC_ACT = { moueo: 'move', diuido: 'break', iungo: 'join', facio: 'create', dico: 'speak', sentio: 'sense' };
+    for (const [l, e] of this.entries) {
+      const b = B(l), basic = D.basic[b];
+      if (e.kind === 'verb') {
+        if (b === 'sum' || b === 'fio' || b === 'possum') { e.defd = true; continue; }
+        const d = D.verba[b];
+        if (basic) { e.defd = true; e.basic = true; e.act = BASIC_ACT[b] || null; e.acts = e.act ? [[e.act]] : null; continue; }
+        if (d) { e.defd = true; const acts = D.acts[b]; e.acts = Array.isArray(acts) ? acts.filter(o => o.every(Boolean)) : null; e.act = e.acts?.[0]?.[0] || null; if (!e.act) { delete e.act; e.realm = e.realm || 'relation'; } continue; }
+        if (e.act || e.state) { e.undefined = true; delete e.act; delete e.state; }
+        else e.undefined = true;
+      } else if (e.kind === 'noun') {
+        const d = D.nomina[b];
+        if (d || (basic && basic.kind === 'noun')) {
+          e.defd = true; e.basic = !!basic;
+          e.ref = D.refs[b] || null; e.kinds = D.kinds[b] || null;
+          if (!e.ref) delete e.ref;
+          if (e.ref || e.kinds) delete e.absent; else e.absent = D.physical[b] ? 'thing' : 'abstract';
+          continue;
+        }
+        e.undefined = true; delete e.ref; delete e.kinds; e.absent = e.absent || 'abstract';
+      } else if (e.kind === 'adj') {
+        const d = D.adiectiva[b];
+        if (basic) { e.defd = true; e.basic = true; if (b === 'calidus') e.state = 'heat'; if (b === 'frigidus') e.state = 'cool'; continue; }
+        if (d) { e.defd = true; if (d.state) e.state = d.state; else delete e.state; e.made = d.made || null; continue; }
+        if (!e.mod) { e.undefined = true; delete e.state; delete e.desc; }
+      }
+    }
+  }
+  /** The magic's own definition of a word, in Latin: { d: [...], basic, why, level, plin } or null. */
+  official(l) {
+    const D = this.D; if (!D) return null;
+    const b = norm(String(l)).replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
+    if (D.basic[b]) return { basic: true, why: D.basic[b].why, level: 0 };
+    const e = D.verba[b] || D.nomina[b] || D.adiectiva[b];
+    if (!e) return null;
+    return { d: e.d.filter(x => !x.startsWith('@')), note: e.note, plin: e.plin, level: D.level[b] ?? 0 };
   }
   /** What Lewis & Short says of a word in Latin: {syn, opp, pliny: [[ref, sentence]], en}, or null. */
   def(l) { return this.src.ls?.[l] || null; }
   /** A word's meaning, said briefly and in Latin where the dictionary gives any: "cf. mano, labor", "opp. orior",
    *  or Pliny's own words with it; L&S's English only where there is no Latin, and Whitaker's after that. */
   brief(l) {
+    const o = this.official(l);
+    if (o) return o.basic ? `verbum primitivum` : o.d.length ? o.d[0] + (o.d.length > 1 ? ` (vel: ${o.d.slice(1).join('; ')})` : '') : (o.note || '');
+    if (this.D) return 'nondum definitum';
     const d = this.def(l), k = this.entries.get(l)?.kind, cite = (w) => this.cite(this.lemmaOf(w, k));
     if (d?.syn?.length) return `cf. ${d.syn.slice(0, 3).map(cite).join(', ')}${d.opp?.length ? `; opp. ${cite(d.opp[0])}` : ''}`;
     if (d?.opp?.length) return `opp. ${d.opp.slice(0, 2).map(cite).join(', ')}`;
@@ -527,6 +574,18 @@ export class Lexicon {
     return [...out].sort((a, b) => a - b);
   }
   /** Every reading of an exact (normalized) form, or undefined. */
+  /** Every reading of a form, the wider vocabulary's too, even where a hand-made form shadows it ("motum": moveo's
+   *  participle, and the noun motus). The magic's own definitions are read this way. */
+  allReadings(w) {
+    const out = [...(this.hand.map.get(w) || [])];
+    for (const n of this._candidates(w)) {
+      const { e, kind } = this.wide[n];
+      let list; try { list = GEN[kind](e); } catch { list = []; }
+      for (const x of list) if (x.form === w && !out.some(y => y.lemma === x.lemma && keyOf(y) === keyOf(x))) out.push(x);
+    }
+    out.push(...(this.more.map.get(w) || []));
+    return out.length ? out : undefined;
+  }
   readings(w) {
     if (this.hand.map.has(w)) return this.hand.map.get(w);
     if (this.found.has(w)) { const r = this.found.get(w); this.found.delete(w); this.found.set(w, r); return r || undefined; }
@@ -1071,6 +1130,10 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     else { notes.push(`"non ${action}" asks for nothing to happen.`); action = 'nothing'; }
   }
   intent.action = action; intent.patient = patient; intent.agent = agent;
+  // the other ways the verb's definitions say it may happen: the magic does the one that can happen most easily
+  const ve = intent.verb && lex.entries.get(intent.verb);
+  if (ve?.acts?.length && intent.baseAction === ve.act && action && action !== 'nothing' && intent.baseAction !== 'throw')
+    intent.options = ve.acts.map(seq => seq.map(a => intent.neg ? (INVERSE[a] || 'nothing') : a));
   intent.ownMood = intent.mood;
   if (frame) {
     intent.mood = frame.mood;

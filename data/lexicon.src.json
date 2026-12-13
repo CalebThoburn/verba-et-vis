@@ -921,6 +921,13 @@
     11
    ],
    "gen": "pedis"
+  },
+  {
+   "l": "locutor",
+   "d": 3,
+   "gen": "locutoris",
+   "g": "m",
+   "gloss": "speaker"
   }
  ],
  "adjectives": [

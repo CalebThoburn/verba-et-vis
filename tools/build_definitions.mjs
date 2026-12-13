@@ -1,0 +1,224 @@
+// Compile the magic's own dictionary: data/definitiones.src.json -> data/definitiones.json
+//   node tools/build_definitions.mjs
+// Every definition is read with the game's own Latin morphology. The build fails if a definition uses a word
+// that has no definition and is not basic, or if any word is defined, however indirectly, by itself.
+// Each word gets its level: basic words are 0; a word is one more than the highest word in its definitions.
+// Nouns that are parts of a body give the body's officia: what each part does, and what its loss costs.
+import fs from 'fs';
+import { Lexicon } from '../src/latin.js';
+import { parseDef, wordsOf, isGrammar, bare, PRIM_V, expand, actOf, clauseAct, stateActOf, NUM, setKnown } from '../src/defs.js';
+
+const R = new URL('..', import.meta.url).pathname;
+const S = JSON.parse(fs.readFileSync(R + 'data/definitiones.src.json'));
+const src = JSON.parse(fs.readFileSync(R + 'data/lexicon.src.json'));
+src.extra = JSON.parse(fs.readFileSync(R + 'data/lexicon.wide.json'));
+const comp = JSON.parse(fs.readFileSync(R + 'data/compositions.src.json'));
+const lex = new Lexicon(src);
+const errors = [];
+const lemmaFor = (w, kind) => { const l = lex.lemmaOf(w, kind); if (!l) errors.push(`${w}: not in the lexicon`); return l ? bare(l) : bare(w); };
+
+// basic words
+const basic = new Set();
+for (const g of ['verba', 'nomina', 'adiectiva']) for (const w of Object.keys(S.primitiva[g])) basic.add(bare(w));
+const D = { verba: {}, nomina: {}, adiectiva: {}, basic: {}, level: {}, officia: {}, does: {}, nomend: [], refs: {}, kinds: {} };
+for (const [g, k] of [['verba', 'verb'], ['nomina', 'noun'], ['adiectiva', 'adj']]) for (const [w, why] of Object.entries(S.primitiva[g])) D.basic[bare(w)] = { kind: k, why };
+
+// parse every definition (a reading of a word the dictionary has is preferred)
+const KN = new Set([...basic, ...['verba', 'nomina', 'adiectiva'].flatMap(g => Object.keys(S[g]).map(bare)), 'aliquis', 'alius', 'sui', 'suus', 'qui', 'is']);
+setKnown((l) => KN.has(l));
+for (const [g, kind] of [['verba', 'verb'], ['nomina', 'noun'], ['adiectiva', 'adj']]) {
+  for (const [w, e] of Object.entries(S[g])) {
+    const l = bare(w);
+    if (!lex.entries.has(w) && !lex.lemmaOf(w)) errors.push(`${w}: defined, but not in the lexicon (no one could say it)`);
+    const entry = { d: e.d, plin: e.plin || null, W: e.W ? Object.fromEntries(Object.entries(e.W).map(([k, v]) => [bare(k), v])) : null, semel: (e.semel || []).map(bare), note: e.note || null, ast: [] };
+    for (const text of e.d) {
+      if (text.startsWith('@')) { entry.alias = text.slice(1) ? bare(text.slice(1)) : null; continue; }
+      try { entry.ast.push(parseDef(lex, text, kind)); }
+      catch (err) { errors.push(`${w}: "${text}": ${err.message}`); }
+    }
+    D[g][l] = entry;
+  }
+}
+
+// a compound of a defined verb is defined by its prefix, said in Latin, and the base word's definitions:
+// "effluo" = "ex aliquo" + "sicut aqua moveri". Only prefixes that say where, and only bases that do something.
+const PREFIX = [['circum', 'circa aliquid'], ['trans', 'trans aliquid'], ['inter', 'inter alia'], ['super', 'supra aliquid'], ['ex', 'ex aliquo'], ['ef', 'ex aliquo'], ['e', 'ex aliquo'],
+  ['abs', 'ab aliquo'], ['ab', 'ab aliquo'], ['de', 'deorsum'], ['dis', 'in partes'], ['dif', 'in partes'], ['di', 'in partes'], ['red', 'retro'], ['re', 'retro'],
+  ['per', 'per aliquid'], ['sub', 'sursum'], ['suf', 'sursum'], ['sus', 'sursum'], ['ad', 'ad aliquid'], ['af', 'ad aliquid'], ['ac', 'ad aliquid'], ['ap', 'ad aliquid'], ['ar', 'ad aliquid'], ['at', 'ad aliquid'],
+  ['in', 'in aliquid'], ['im', 'in aliquid'], ['ob', 'contra aliquid'], ['of', 'contra aliquid'], ['pro', 'ante']];
+// bases whose compounds keep the physical sense of their parts (ad-fluo, ef-fringo, ex-traho); "-cedo" is not "cado",
+// "dirigo" is from "rego", and "prohibeo", "invenio", "intueor" long ago stopped meaning what their parts say
+const DOES = new Set(['fluo', 'fundo', 'rumpo', 'frango', 'uro', 'mitto', 'pello', 'traho', 'duco', 'pono', 'moueo', 'tollo', 'iacio', 'fodio', 'curro', 'soluo', 'aperio', 'uolo', 'neco', 'morior', 'loquor', 'luceo', 'leuo', 'spiro', 'edo', 'flecto', 'rapio', 'cado']);
+const UENIO_OK = new Set(['ad', 'per', 'trans', 'circum', 'super', 're']);
+const compounds = [];
+for (const e of src.extra.verbs) {
+  const l = bare(e.l);
+  if (D.verba[l] || basic.has(l)) continue;
+  for (const [p, phrase] of PREFIX) {
+    if (!l.startsWith(p) || l.length - p.length < 3) continue;
+    const rest = l.slice(p.length);
+    const cands = [rest, rest.replace(/^fring/, 'frang'), rest.replace(/^rip/, 'rap')];
+    let base = cands.find(r => DOES.has(r) || (basic.has(r) && D.basic[r]?.kind === 'verb'));
+    if (!base && rest === 'uenio' && UENIO_OK.has(p)) base = 'uenio';
+    if (!base) continue;
+    const baseDefs = basic.has(base) ? [`aliquid ${bare(base) === 'moueo' ? 'movere' : null}`] : S.verba[Object.keys(S.verba).find(w => bare(w) === base)].d;
+    if (baseDefs.some(d => !d || d.includes('null'))) continue;
+    const entry = { d: baseDefs.map(d => `${phrase} ${d}`), plin: null, W: null, semel: [], note: `ex compositione: ${p}- + ${lex.cite(lex.lemmaOf(base, 'verb') || base)}`, ast: [], compound: { p, base } };
+    try { for (const t of entry.d) entry.ast.push(parseDef(lex, t, 'verb')); }
+    catch (err) { break; }                      // a compound that will not read as its parts is left undefined
+    D.verba[l] = entry; compounds.push(l);
+    break;
+  }
+}
+
+// every word a definition uses must be basic, grammar, or defined
+const defined = (l) => basic.has(l) || D.verba[l] || D.nomina[l] || D.adiectiva[l];
+const uses = {};
+for (const g of ['verba', 'nomina', 'adiectiva']) for (const [l, e] of Object.entries(D[g])) {
+  const s = new Set();
+  for (const a of e.ast) for (const x of wordsOf(a)) if (x && x !== l) s.add(x);
+  if (e.alias) s.add(e.alias);
+  uses[l] = [...s].filter(x => !isGrammar(lex, x) || defined(x));
+  for (const x of s) if (!defined(x) && !isGrammar(lex, x)) errors.push(`${l}: uses "${x}", which has no definition`);
+}
+// no circles; levels
+const level = {}, state = {};
+function lv(l, path) {
+  if (basic.has(l) || !uses[l]) return 0;
+  if (state[l] === 'done') return level[l];
+  if (state[l] === 'open') { errors.push(`circular: ${[...path, l].join(' -> ')}`); return 0; }
+  state[l] = 'open';
+  let m = 0;
+  for (const x of uses[l]) if (x !== l) m = Math.max(m, lv(x, [...path, l]));
+  state[l] = 'done';
+  return (level[l] = m + 1);
+}
+for (const l of Object.keys(uses)) lv(l, []);
+D.level = level;
+
+// ---------- nouns: what in the world each one finds (the engine's world kinds; others find what falls under them)
+const WORLD = {
+  ianua: 'door', cardo: 'part:cardo', claustrum: 'part:claustrum', saxum: 'tile:saxum', lapis: 'stone', terra: 'tile:terra', harena: 'tile:harena',
+  herba: 'tile:herba', lignum: 'tile:lignum', paries: 'tile:lignum', arbor: 'thing:arbor', folium: 'part:frons', aqua: 'tile:aqua', ignis: 'fire', lux: 'light',
+  ferrum: 'tile:ferrum', aurum: 'tile:aurum', argentum: 'tile:argentum', gemma: 'tile:gemma', homo: 'person', hostis: 'enemy', simulacrum: 'dummy',
+  uestis: 'part:uestis', linum: 'material:linum', uis: 'energy', silua: 'group:silua', aer: 'air', truncus: 'part:truncus', radix: 'part:radix', ramus: 'part:ramus',
+  cortex: 'part:cortex', alburnum: 'part:alburnum', adeps: 'part:alburnum', medulla: 'part:medulla', umor: 'part:sanguis', sucus: 'part:sanguis',
+};
+const bodyParts = new Set(), partName = {};
+(function w(s) { for (const q of s.parts || []) { bodyParts.add(bare(q.n)); partName[bare(q.n)] = q.n; w(q); } })(comp.things.homo);
+for (const p of bodyParts) if (!WORLD[p]) WORLD[p] = `part:${partName[p]}`;
+// where the old hand lexicon named a world kind, keep its name for it (the engine's own spelling)
+for (const e of src.nouns) if (e.ref && WORLD[bare(e.l)]) WORLD[bare(e.l)] = e.ref;
+WORLD.silua = 'group:silva';
+const genusOf = (l) => { const e = D.nomina[l]; if (!e || !e.ast[0]) return null; return e.ast[0].genus; };
+const ABSTRACT = new Set(['locus', 'tempus', 'uerbum', 'motus', 'sensus', 'anima', 'is', 'sonus', 'color', 'momentum', 'materia']);
+for (const l of Object.keys(D.nomina).concat([...basic].filter(b => D.basic[b]?.kind === 'noun'))) {
+  if (WORLD[l]) { D.refs[l] = WORLD[l]; continue; }
+  // a bare synonym or a narrowing of one ("fores: ianua", "porta: ianua magna") finds what its genus finds
+  const a = D.nomina[l]?.ast[0];
+  if (a && a.genus && WORLD[a.genus] && !a.does.length && !(a.of || []).length) { D.refs[l] = WORLD[a.genus]; continue; }
+}
+// a genus finds every kind under it ("pars" any part, "corpus" any body, "metallum" iron, gold, silver)
+const under = {};
+for (const l of Object.keys(D.nomina)) { let g = genusOf(l), seen = new Set([l]); while (g && !seen.has(g)) { (under[g] ||= new Set()).add(l); seen.add(g); g = genusOf(g); } }
+for (const [g, set] of Object.entries(under)) {
+  if (D.refs[g] || isGrammar(lex, g)) continue;
+  const kinds = [...new Set([...set].map(x => D.refs[x]).filter(Boolean))];
+  if (kinds.length) D.kinds[g] = kinds;
+}
+// "res" finds anything
+D.kinds.res = [...new Set(Object.values(WORLD))];
+// a narrowing of a world kind ("spiritus: aer qui in corpus animalis movetur") finds what its genus finds
+for (const l of Object.keys(D.nomina)) {
+  if (D.refs[l] || D.kinds[l]) continue;
+  const g = genusOf(l);
+  if (g && D.refs[g] && !(D.nomina[l].ast[0]?.of || []).length) D.refs[l] = D.refs[g];
+}
+// is it a body at all? (what is not cannot be made)
+const physical = (l, seen = new Set()) => { if (seen.has(l)) return false; seen.add(l); if (ABSTRACT.has(l)) return false; if (['res', 'corpus', 'terra', 'aqua', 'aer', 'ignis', 'lux'].includes(l)) return true; const g = genusOf(l); return g ? physical(g, seen) : false; };
+D.physical = Object.fromEntries(Object.keys(D.nomina).map(l => [l, physical(l)]));
+
+// ---------- verbs and states: what each comes to in the world
+D.acts = {};
+for (const [l, e] of Object.entries(D.verba)) {
+  if (e.alias !== undefined) { D.acts[l] = e.alias ? 'alias' : null; continue; }
+  const ex = expand(D, l, { O: { slot: 'O' }, S: { slot: 'S' } });
+  if (!ex) continue;
+  e.opts = ex.map(seq => seq.map(op => ({ act: actOf(op), op })));
+  D.acts[l] = e.opts.map(seq => seq.map(x => x.act));
+}
+for (const [l, e] of Object.entries(D.adiectiva)) { const a = e.ast[0]; if (a) { e.state = stateActOf(D, a); e.made = a.made || null; } }
+
+// ---------- the body's officia, from what each part of it does
+const NUMW = (c) => { for (const pp of c.pps) if (pp.p === 'intra' && pp.np.nums?.length) return pp.np.nums.reduce((s, x) => s + x, 0); return c.advs.includes('statim') ? 0 : null; };
+const limbOf = {};
+(function w(s, limb) { for (const q of s.parts || []) { const n = bare(q.n); const L = ['bracchium', 'crus'].includes(n) ? n : limb; if (limb) limbOf[n] = (limbOf[n] || new Set()).add(limb); else if (!L) limbOf[n] = (limbOf[n] || new Set()).add('trunk'); w(q, L); } })(comp.things.homo, null);
+const countOf = {};
+(function w(s, k) { for (const q of s.parts || []) { const n = bare(q.n); countOf[n] = (countOf[n] || 0) + (q.count || 1) * k; w(q, (q.count || 1) * k); } })(comp.things.homo, 1);
+const effectsOf = (cost) => {
+  const ef = { mora: null, laugh: false, effects: [] };
+  for (const c of cost.clauses) {
+    const v = c.v, neg = c.neg, subj = c.subj?.head;
+    if (v === 'morior') { ef.mora = NUMW(c); ef.laugh = !!c.laugh || (c.subj?.adjs || []).some(a => a.l === 'rideo'); continue; }
+    if (neg && v === 'sentio') ef.effects.push('senseless');
+    else if (neg && v === 'loquor') ef.effects.push('mute');
+    else if (neg && v === 'uideo') ef.effects.push('blind');
+    else if (neg && v === 'audio') ef.effects.push('deaf');
+    else if (neg && v === 'alo') ef.effects.push('unnourished');
+    else if (neg && v === 'circumago') ef.effects.push('stiff');
+    else if (neg && v === 'sto') ef.effects.push('lame');
+    else if (neg && v === 'moueo' && subj === 'membrum') ef.effects.push('limb');
+    else if (neg && v === 'prehendo') ef.effects.push('grasp');
+    else if (v === 'curro' && c.advs.includes('celeriter')) ef.effects.push('swift');
+    else if (v === 'amitto' && c.obj[0]?.head === 'color') ef.effects.push('colourless');
+    else if (v === 'fluo' && subj === 'spiritus') ef.effects.push('breathless');
+    else errors.push(`a cost the body does not know how to bear: "${cost.text}"`);
+  }
+  return ef;
+};
+const keyOf = (c) => { const thing = c.obj?.[0]?.head || (c.role !== 'subj' ? c.subj?.head : null); return thing && thing !== 'animal' && thing !== 'corpus' ? `${c.v}:${thing}` : c.v; };
+const costly = new Set();
+for (const part of bodyParts) { const a = D.nomina[part]?.ast[0]; for (const c of a?.does || []) if (c.cost?.length || D.nomina[part].W?.[c.v] != null) costly.add(keyOf(c)); }
+for (const part of bodyParts) {
+  const e = D.nomina[part]; if (!e || !e.ast[0]) continue;
+  const a = e.ast[0];
+  if (a.nomend) D.nomend.push(part);
+  for (const c of a.does) {
+    const key = keyOf(c);
+    if (!c.cost?.length && !(e.W && e.W[c.v] != null) && !costly.has(key)) continue;      // a work whose loss costs the body nothing
+    (D.does[part] ||= []).push(key);
+    const O = D.officia[key] ||= { key, parts: [], fn: [], cite: [], mora: null, laugh: false, effects: [], present: false, die: [], magic: null };
+    O.parts.push(part);
+    O.fn.push(`${part}: ${c.text}`);
+    (O.fnOf ||= {})[part] = c.text;
+    if (e.plin && !O.cite.includes(e.plin)) O.cite.push(e.plin);
+    if (c.v === 'habito') O.present = true;
+    for (const k of c.cost || []) {
+      const ef = effectsOf(k);
+      if (ef.mora != null) O.mora = O.mora == null ? ef.mora : Math.min(O.mora, ef.mora);
+      O.laugh ||= ef.laugh;
+      for (const x of ef.effects) if (!O.effects.includes(x)) O.effects.push(x);
+      if (k.removed) O.present = true;
+      O.die.push(`${part}: ${k.text}`);
+    }
+    // what the magic must do to do this work instead: the basic acts the work comes to
+    const W = e.W?.[c.v];
+    if (W != null) {
+      const ex = PRIM_V.includes(c.v) ? [[{ v: c.v, obj: { l: c.obj?.[0]?.head || c.subj?.head } }]] : expand(D, c.v, { O: { l: c.obj?.[0]?.head || (c.voice === 'pas' ? c.subj?.head : null) || part } });
+      const ops = (ex?.[0] || []).filter(op => op.v !== 'sum').map(op => ({ v: op.v, obj: op.obj?.l || null }));
+      O.magic = { W, once: e.semel.includes(c.v), match: ops };
+    }
+  }
+}
+for (const O of Object.values(D.officia)) {
+  const same = new Set(O.parts).size === 1;
+  O.need = same && countOf[O.parts[0]] > 1 && !O.parts.every(p => [...(limbOf[p] || [])].some(x => x !== 'trunk')) ? 'any' : 'all';
+  O.scope = O.parts.every(p => [...(limbOf[p] || [])].every(x => x === 'bracchium' || x === 'crus')) ? 'limb' : null;
+}
+
+if (errors.length) { console.error(errors.join('\n')); console.error(`\n${errors.length} problem(s): nothing written.`); process.exit(1); }
+D.genus = Object.fromEntries(Object.keys(D.nomina).map(l => [l, genusOf(l)]).filter(([, g]) => g));
+for (const g of ['verba', 'nomina', 'adiectiva']) for (const e of Object.values(D[g])) delete e.ast;
+fs.writeFileSync(R + 'data/definitiones.json', JSON.stringify(D));
+const n = Object.keys(D.verba).length + Object.keys(D.nomina).length + Object.keys(D.adiectiva).length;
+console.log(`${n} words defined (${compounds.length} of them compounds) over ${basic.size} basic words; deepest level ${Math.max(...Object.values(level))}; ${Object.keys(D.officia).length} officia.`);

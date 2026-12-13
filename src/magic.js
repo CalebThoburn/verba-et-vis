@@ -28,11 +28,84 @@ export { fmtJ };
 const center = (p) => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
 const distM = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / PXM;
 
+/** The words, made true. The verb's definitions are tried in their order, and the magic does the one that costs
+ *  least of those that can happen (data/definitiones.json: "aperire: aliquid ex ostio movere | aliquid in partes
+ *  dividere" opens a door on its hinges, and cuts a stone open). A definition of several acts does them in turn. */
 export function castSpell(ctx) {
+  const { intent, lex } = ctx;
+  // a word the magic's own dictionary does not define: it will not guess
+  const lemmas = [];
+  const np = (n) => { for (let k = 0; n && k < 6; k++, n = n.poss) if (n.lemma && !n.self && !n.name && !n.you) lemmas.push(n.lemma); };
+  [intent.patient, intent.agent, intent.means, intent.goal, intent.projectile, intent.source].forEach(np);
+  if (intent.verb) lemmas.push(intent.verb);
+  const undef = lemmas.find(l => lex.entries.get(l)?.undefined);
+  if (undef) {
+    const plan = { steps: [], fx: [], notes: [...intent.notes], targetDesc: '', targetPos: null, wardOf: null, ok: false, base: 0 };
+    plan.notes.push(`"${lex.cite(undef)}" has no definition yet in the magic's own dictionary, so the magic will not guess what it means: the spell fizzles.`);
+    return finish(plan, ctx);
+  }
+  const opts = intent.options;
+  if (!opts || opts.length === 0 || intent.action === 'throw' || (opts.length === 1 && opts[0].length === 1)) return castAct(ctx);
+  let best = null, first = null;
+  for (const seq of opts) {
+    const plan = castSeq(ctx, seq);
+    first ||= plan;
+    if (plan.ok && (!best || plan.total < best.total)) best = plan;
+  }
+  const pick = best || first;
+  if (opts.length > 1) {
+    const d = lex.official(intent.verb)?.d || [];
+    const which = d[pick._opt];
+    if (which) pick.notes.unshift(`"${lex.cite(intent.verb)}" is said ${d.length} ways: the magic does the one that can happen most easily: «${which}».`);
+  }
+  return pick;
+}
+function castSeq(ctx, seq) {
+  const k = ctx.intent.options.indexOf(seq);
+  const one = (act, extra = {}) => castAct({ ...ctx, optIndex: k, ...extra, intent: { ...ctx.intent, action: act } });
+  const plan = one(seq[0]);
+  // what follows is done to the same thing, already freed or broken: only its motion is paid again
+  // a part of a body or a tree the first act tore loose is already gone with it: what follows would move the whole
+  const t0 = resolve(ctx, ctx.intent.patient, seq[0]);
+  if (t0 && ['part', 'treepart', 'tree', 'person'].includes(t0.type)) { plan._opt = k; return plan; }
+  for (const act of seq.slice(1)) {
+    if (!plan.ok) break;
+    const p2 = one(act, { noWard: true });
+    if (!p2.ok) continue;
+    const moving = p2.steps.filter(x => /½mv²|mgh/.test(x.how || ''));
+    if (!moving.length) continue;
+    const J = moving.reduce((s, x) => s + x.J, 0);
+    plan.steps.push(...moving);
+    plan.base += J; plan.work += J;
+    plan.total += (J / ETA) * plan.range * plan.fuzz;
+    plan.fx.push(...p2.fx.filter(f => f.k === 'debris' || f.k === 'block' || (f.k === 'person' && f.op === 'vel')));
+  }
+  plan._opt = k;
+  return plan;
+}
+
+function castAct(ctx) {
   const { intent, lex } = ctx;
   const plan = { steps: [], fx: [], notes: [...intent.notes], targetDesc: '', targetPos: null, wardOf: null, ok: true };
   const say = (m) => plan.notes.push(m);
   if (intent.words.some(w => w.via === 'unknown')) { plan.ok = false; plan.base = 0; say('The magic will not act on a word it does not know: the spell fizzles.'); return finish(plan, ctx); }
+  // "dicere" and "sentire" are basic acts: the magic gives the doer what it needs to do them (a tongue, an eye)
+  if (intent.action === 'speak' || intent.action === 'sense') {
+    const doerNp = intent.agent || intent.patient || { self: true, lemma: 'ego' };
+    const doer = doerNp.self && !intent.agent && !intent.patient ? { type: 'person', p: ctx.caster, desc: 'you' } : resolve(ctx, doerNp, 'use');
+    const step = (what, J, how) => plan.steps.push({ what, J, how });
+    if (doer.type === 'none') createThing(ctx, doerNp, 'create', step, plan);
+    const d = doer.type === 'none' ? { type: 'piece', desc: `the new ${doerNp.lemma}` } : doer;
+    const realm = intent.action === 'speak' ? 'speech' : 'sense';
+    if (plan.ok && enableDoer(ctx, d, DOER_KIND[intent.verb] || null, realm, step, plan)) {
+      plan.targetDesc = d.desc; plan.targetPos = d.pos || plan.targetPos;
+      if (intent.action === 'speak') step(`shake the air as a voice does, for a breath`, 2, '≈ 1 W of sound and breath × 2 s');
+      plan.base = plan.steps.reduce((s, x) => s + x.J, 0);
+      return finish(plan, ctx);
+    }
+    plan.ok = false; plan.base = 0; say(`${cap(d.desc || 'it')} cannot be made able to ${intent.action === 'speak' ? 'speak' : 'sense'}.`);
+    return finish(plan, ctx);
+  }
   if (!intent.action) {
     plan.ok = false; plan.base = 0;
     const v = intent.verb && lex.entries.get(intent.verb);
@@ -137,35 +210,51 @@ export function castSpell(ctx) {
 // the brain's rent membrane shut. A ward ("si cor meum frangatur, sanguis meus fluat") keeps doing it.
 const SUPPLY_S = 10;
 const DOER_KIND = { uideo: 'see', aspicio: 'see', specto: 'see', cerno: 'see', audio: 'hear', loquor: 'speak', dico: 'speak', clamo: 'speak', canto: 'speak', cano: 'speak', spiro: 'breathe', respiro: 'breathe', uiuo: 'live', rideo: 'laugh', dormio: 'sleep', uigilo: 'wake', expergiscor: 'wake' };
+/** What the spell's words come to in basic acts (data/definitiones.json), with "aliquid" made the thing named. */
+function spellOps(ctx) {
+  const D = ctx.lex.D, v = ctx.intent.verb && bareL(ctx.intent.verb);
+  if (!D || !v) return [];
+  const opts = D.basic[v] ? [[{ op: { v, obj: { slot: 'O' } } }]] : D.verba[v]?.opts || [];
+  const O = ctx.intent.patient?.lemma ? bareL(ctx.intent.patient.lemma) : null;
+  return (opts[ctx.optIndex || 0] || opts[0] || []).map(x => ({ v: x.op.v, obj: x.op.obj?.slot ? O : x.op.obj?.l || null, to: (x.op.pps || []).map(p => p.a?.l).filter(Boolean) }));
+}
+const bareL = (l) => String(l || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/j/g, 'i').replace(/v/g, 'u').replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
+/** Is this lemma the thing named, or a kind of it (spiritus is aer)? */
+function isA(D, l, want) { for (let k = 0, x = l; x && k < 20; k++, x = D?.genus?.[x]) if (x === want) return true; return false; }
 function officiumAct(ctx, t, act, step, plan) {
-  let p = null, names = [], nodes = [];
+  let p = null, nodes = [];
   if (t.type === 'part') { p = t.p; nodes = t.nodes; }
   else if (t.type === 'air') {
     const g = ctx.intent.goal ? resolve(ctx, ctx.intent.goal, act) : null;
     if (!g || (g.type !== 'part' && g.type !== 'person')) return false;
-    p = g.p; nodes = g.nodes || []; names.push('aer');
+    p = g.p; nodes = g.nodes || [];
   } else return false;
-  names.push(...nodes.flatMap(n => [n.n, ...n.aka]));
   if (p.body.dead && !ctx.rescue) return false;
-  const fails = failing(p.body).filter(o => o.def.magic && o.def.magic.acts.includes(act) && o.def.magic.what.some(w => names.includes(w))
-    && (!o.region || nodes.some(n => n === o.region || n.path.startsWith(o.region.path + '/'))));
+  const D = ctx.lex.D, ops = spellOps(ctx);
+  const within = (o) => nodes.some(n => o.nodes.includes(n) || (o.region && (n === o.region || n.path.startsWith(o.region.path + '/'))));
+  // a broken part's work is done by the magic when the spell does that work (its definition comes to the same basic
+  // act: "sanguis meus fluat" moves the blood as the heart's "sanguinem per venas rigat" does), or when the spell
+  // moves or holds together the broken part itself ("claudatur membrana mea", "moveatur crus meum")
+  const fails = failing(p.body).filter(o => o.def.magic && (
+    o.def.magic.match.some(m => ops.some(op => op.v === m.v && op.obj && m.obj && isA(D, op.obj, m.obj)) && (!o.region || within(o)))
+    || (ops.some(op => op.v === 'iungo' || (op.v === 'moueo' && !op.to.includes('ostium'))) && within(o))));
   if (!fails.length) return false;
   plan.wardOf = p;
   const now = ctx.time ?? 0;
   for (const o of fails) {
-    const m = o.def.magic, who = (o.nodes.find(x => x.broken || x.torn) || o.nodes[0]).n;
-    const cite = o.def.cite ? `Plin. ${o.def.cite}: «${o.def.la}»` : '';
+    const m = o.def.magic, who = (o.nodes.find(x => x.broken || x.torn) || o.nodes[0]).n, fn = o.def.fnOf?.[bareL(who)] || o.def.en;
+    const cite = o.def.cite ? `(Plin. ${o.def.cite})` : '';
     if (m.once) {
-      step(m.how, 0.05 * G * 0.5 + 0.5 * 0.05, 'mgh + ½mv²');
+      step(`draw it out of the body, once: ${o.def.en}`, 0.05 * G * 0.5 + 0.5 * 0.05, 'mgh + ½mv²');
       plan.fx.push({ k: 'person', id: p.id, op: 'purge' });
-      plan.notes.push(`The ${who} is broken: ${o.def.en} no longer. The magic draws it out of the body, once and for good.${cite ? ' ' + cite : ''}`);
+      plan.notes.push(`The ${who} is broken: no longer «${fn}». The magic draws it out of the body, once and for good.${cite ? ' ' + cite : ''}`);
       continue;
     }
     const left = (p.body.supply[o.key] || 0) - now;
-    if (left > 2) { plan.notes.push(`The magic is already doing the ${who}'s work (${o.def.en}) for ${left.toFixed(0)} s more.`); continue; }
-    step(`do the broken ${who}'s work for ${SUPPLY_S} s: ${m.how}`, m.W * SUPPLY_S, `${m.W} W × ${SUPPLY_S} s`);
+    if (left > 2) { plan.notes.push(`The magic is already doing the ${who}'s work («${fn}») for ${left.toFixed(0)} s more.`); continue; }
+    step(`do the broken ${who}'s work for ${SUPPLY_S} s: «${fn}»`, m.W * SUPPLY_S, `${m.W} W × ${SUPPLY_S} s`);
     plan.fx.push({ k: 'person', id: p.id, op: 'supply', of: o.key, s: SUPPLY_S });
-    plan.notes.push(`The ${who} is broken, so ${o.def.en} no longer by itself: the magic does it instead${o.region ? ` for the ${o.region.n}` : ''}.${cite ? ' ' + cite : ''}`);
+    plan.notes.push(`The ${who} is broken, so no longer by itself «${fn}»: the magic does it instead${o.region ? ` for the ${o.region.n}` : ''}.${cite ? ' ' + cite : ''}`);
   }
   return true;
 }
@@ -309,7 +398,7 @@ function finish(plan, ctx) {
   const { intent, caster } = ctx;
   const base = plan.base || 0;
   // every ward the act must break through: the patient's, and an agent's own if a person is made to act
-  const wards = [...new Set([plan.wardOf, ...(plan.wards || [])].filter(p => p && p.id !== caster.id && p.ward > 0))];
+  const wards = ctx.noWard ? [] : [...new Set([plan.wardOf, ...(plan.wards || [])].filter(p => p && p.id !== caster.id && p.ward > 0))];
   const ward = base > 0 ? wards.reduce((s, p) => s + p.ward, 0) : 0;
   const work = base + ward;
   const dist = Math.max(plan.targetPos ? distM(center(caster), plan.targetPos) : 0, plan.instrPos ? distM(center(caster), plan.instrPos) : 0);
@@ -948,6 +1037,13 @@ export function physical(ctx, t, act, step, plan, o = {}) {
       step(`split ${name}`, breakJ(ctx, t, v) / 2, 'fracture energy of one cut through it'); fx(breakFx(ctx, t)); return;
     }
     case 'close': {
+      // a rent part is open: to close it is to join its edges, and some parts never knit (membrana, nervus)
+      if (t.type === 'part') {
+        const rent = []; t.nodes.forEach(n => walk(n, x => { if (x.broken && !x.torn) rent.push(x); }));
+        const never = rent.filter(x => x.nomend);
+        if (never.length) { plan.ok = false; say(`${cap(name)} is rent, and a ${never[0].n} does not knit: its edges cannot be joined to close it.`); return; }
+        if (rent.length) { step(`join the edges of the ${rent.map(x => x.n).join(', ')}`, mendCost(t.p.body, rent), 'Σ bond energies'); fx([{ k: 'person', id: t.p.id, op: 'mend', paths: rent.map(x => x.path) }]); return; }
+      }
       if (t.type === 'person' || t.type === 'part') { const p = t.p, open = []; walk(p.body.root, x => { if (x.broken && !x.torn && (x.n === 'cutis' || x.n === 'caro')) open.push(x); }); if (open.length) { step(`close ${open.length} open wound${open.length > 1 ? 's' : ''}`, mendCost(p.body, open), 'Σ bond energies'); fx([{ k: 'person', id: p.id, op: 'mend', paths: open.map(x => x.path) }]); return; } }
       say(`${cap(name)} has no opening: it is shut already.`); return;
     }

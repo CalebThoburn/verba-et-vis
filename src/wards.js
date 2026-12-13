@@ -211,7 +211,7 @@ function kindValue(b, ctx) {
     case 'dry': return p ? !inTile(p, 26, 'aqua') : null;
     case 'ill': { if (!p) return null; let hurt = st.bleeding > 0; (function walk(n) { if (n.broken && !n.torn && n.n !== 'tunica' && n.n !== 'capillus') hurt = true; n.children.forEach(walk); })(p.body.root); return hurt; }
     case 'fly': return p ? !p.body.dead && !p.onGround : null;
-    case 'laugh': { if (!p) return null; let l = !!p.body.laughing; (function walk(n) { if (n.does?.includes('separare') && n.broken) l = true; n.children.forEach(walk); })(p.body.root); return l; }
+    case 'laugh': { if (!p) return null; let l = !!p.body.laughing; (function walk(n) { if (n.does?.some(k => p.body.O[k]?.laugh) && n.broken) l = true; n.children.forEach(walk); })(p.body.root); return l; }
     case 'blind': return p ? st.blind >= 2 : null;
     case 'turn': return p ? (p.events?.turn || 0) : null;
     case 'rot': {

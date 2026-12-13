@@ -28,6 +28,31 @@ The vocabulary of power is drawn from the literal text of **Pliny the Elder's *N
 
 What Pliny does **not** provide, so it is authored by hand: grammar (declension and principal parts, from which every form is generated), the game meaning of each verb (*frango* → break), and the physical numbers (densities, specific heats, fracture and bond energies).
 
+## The magic's own dictionary
+
+Every word does what its official Latin definition says, and those definitions are what the codex (F2) shows. The source is `data/definitiones.src.json`, and `node tools/build_definitions.mjs` compiles it to `data/definitiones.json`.
+
+- **Basic words** are the only ones the engine itself knows:
+  - Verbs: *movere, mutare, dividere, iungere, facere, dicere, sentire, esse*.
+  - Nouns: *res* (anything at all), *terra, aqua, aer, ignis, anima, lux, locus, pars, verbum*, and a few more.
+  - Adjectives for qualities: *calidus, durus, ruber*, and others.
+- **Every other word is defined in lower words**, with no circles. For example:
+  - *venire* = "ad locutorem huius verbi moveri"
+  - *locutor* = "is qui loquitur"
+  - *loqui* = "verba dicere"
+
+  The build refuses a cycle, and refuses a word used but never defined. Grammar words need no definition.
+- **A word can be defined in several ways, in order.** The magic does the one that can happen most easily. *aperire* = "aliquid ex ostio movere" or "aliquid in partes dividere", so a door swings on its hinges and a stone is cut open. A definition of several acts does them in turn. For example, *fodere* is "dividere et ex loco suo movere".
+- **Compound verbs are defined by their parts.** *effluere* = "ex aliquo" plus the definition of *fluere*. The prefixes that say where are applied this way, to bases whose compounds keep their physical sense.
+- **Nouns say what they are and what they do.** The genus tells the magic what to look for: *pars* finds any part, and *res* finds anything. The relative clauses are the thing's work, each followed by what happens when it fails. For example:
+
+  > cor: "pars pectoris quae sanguinem per venas rigat, qua fracta animal statim moritur; in qua anima habitat, qua ex corpore mota animal statim moritur" (Plin. 11.37.182)
+
+  A body's organs carry out exactly those works. When an organ is broken, the magic can do its work for it in either of two cases:
+  - a spell comes down to the same basic act. "sanguis meus fluat" moves blood, as *rigare* does.
+  - a spell moves the broken part or joins it shut.
+- **A word with no definition yet means nothing to the magic.** A spell that uses it fizzles and says so. The codex marks such words *nondum definitum*.
+
 ## The grammar
 
 [`src/latin.js`](src/latin.js) is a small morphological engine plus a semantic parser:
@@ -323,6 +348,8 @@ When something breaks, it falls apart into the pieces it was already drawn from:
 - Trees fall as their own sections.
 
 ## Peer to peer
+
+When hosting (or practising), set **Energy each player starts with** (kJ, default 30). The host's number is sent to the guest on joining, so both duel on the same store.
 
 [`src/net.js`](src/net.js): WebRTC data channels via [PeerJS](https://peerjs.com). The host's browser is the hub. Guests connect directly to it and it relays their messages. The public PeerJS broker only introduces peers, and there is no game server. The world is generated from a shared seed, so only edits travel. Each player's client is authoritative for its own body, and the host simulates fire, sand and the practice effigy. There is no anti-cheat: play with friends.
 

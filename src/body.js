@@ -1,15 +1,29 @@
 // A person is a tree of parts built from data/compositions.src.json, following Pliny's anatomy (NH 11.37ff).
 // Damage is not hit points: it is energy breaking bonds, layer by layer. A part does not kill by being broken:
-// each part does something for the body (data "officia": the heart drives the blood through the veins, the lung
-// draws breath, the sinews move the limbs ...). When no whole part does it, the body goes without, and what that
-// costs is what Pliny says it costs, at once or in its own time. Magic may do a part's work in its place
-// (magic.js: "sanguis meus fluat" when the heart is broken), for a while, at the power that work takes.
+// each part does what its definition says it does (data/definitiones.src.json: "cor: pars pectoris quae sanguinem
+// per venas rigat, qua fracta animal statim moritur ..."). When no whole part does a work, the body goes without,
+// and what that costs is what the definition says, at once or in its own time. Magic may do a part's work in its
+// place (magic.js: "sanguis meus fluat" when the heart is broken), for a while, at the power that work takes.
+import { bare } from './defs.js';
 
-export function buildBody(things, officia = {}) {
+/** The body's officia, from the compiled dictionary: one for each work whose loss costs the body something. */
+export function officiaFrom(D) {
+  const O = {};
+  for (const [key, o] of Object.entries(D?.officia || {})) {
+    O[key] = {
+      key, need: o.need, scope: o.scope, present: o.present, mora: o.mora, laugh: o.laugh, effects: o.effects,
+      en: o.fn.map(f => f.replace(/^[^:]+: /, '')).join('; '),        // the work, in the definition's own words
+      fnOf: o.fnOf || {}, die: o.die[0] || null, cite: o.cite.join(', ') || null, magic: o.magic,
+    };
+  }
+  return O;
+}
+export function buildBody(things, D = null) {
+  const O = officiaFrom(D), does = D?.does || {}, nomend = new Set(D?.nomend || []);
   const make = (spec, path) => {
     const node = {
       n: spec.n, path, mass: spec.mass || 0, brk: spec.break || 0, bond: spec.bond || 0, d: spec.d ?? 0,
-      does: spec.does || [], nomend: !!spec.nomend, offpath: !!spec.offpath, bleed: spec.bleed || 0, side: !!spec.side, fluid: !!spec.fluid, aka: spec.aka || [], note: spec.note || null,
+      does: (does[bare(spec.n)] || []).filter(k => O[k]), nomend: nomend.has(bare(spec.n)), offpath: !!spec.offpath, bleed: spec.bleed || 0, side: !!spec.side, fluid: !!spec.fluid, aka: spec.aka || [], note: spec.note || null,
       material: spec.material || null, kindling: spec.kindling || 0, ignite: spec.ignite || 0,
       broken: false, burning: 0, detached: false, children: [],
     };
@@ -20,7 +34,7 @@ export function buildBody(things, officia = {}) {
     return node;
   };
   const root = make({ n: 'homo', parts: things.homo.parts, mass: things.homo.mass }, 'homo');
-  return { root, blood: 5, bloodLoss: 0, dead: false, cause: null, O: officia, supply: {}, since: {}, purged: false, now: 0 };
+  return { root, blood: 5, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0 };
 }
 
 export function walk(node, f) { f(node); node.children.forEach(c => walk(c, f)); }
@@ -51,19 +65,20 @@ export function officia(body) {
 export function lacks(body, o, now = body.now) {
   const bad = o.nodes.filter(x => ruined(body, x, o.def.present));
   let lack = o.def.need === 'any' ? bad.length === o.nodes.length : bad.length > 0;
-  if (o.of === 'purgare' && body.purged) lack = false;       // the spilled bile has been drawn out
+  if (o.def.magic?.once && body.purged) lack = false;       // the spilled bile has been drawn out, once for good
   return lack && !supplied(body, o.key, now);
 }
 export function supplied(body, key, now = body.now) { return (body.supply[key] || 0) > now; }
 /** The officia the parts no longer do, magic or not: what a spell could stand in for. */
-export function failing(body) { return officia(body).filter(o => { const bad = o.nodes.filter(x => ruined(body, x, o.def.present)); return (o.def.need === 'any' ? bad.length === o.nodes.length : bad.length > 0) && !(o.of === 'purgare' && body.purged); }); }
+export function failing(body) { return officia(body).filter(o => { const bad = o.nodes.filter(x => ruined(body, x, o.def.present)); return (o.def.need === 'any' ? bad.length === o.nodes.length : bad.length > 0) && !(o.def.magic?.once && body.purged); }); }
 
 export function status(body) {
   const s = { arms: 0, legs: 0, hands: 0, breath: true, bleeding: 0, burning: false, mute: false, blind: 0, deaf: 0, swift: false, paralysed: false, lame: false, senseless: false, stiff: false, nourished: true, colourless: false, lacking: [] };
   const O = officia(body), lack = new Set(O.filter(o => lacks(body, o)).map(o => o.key));
   for (const r of body.root.children) {
-    if (r.n === 'bracchium') { if (!r.detached && !lack.has(`membrum:${r.path}`)) { s.arms++; if (!lack.has(`prehendere:${r.path}`)) s.hands++; } }
-    if (r.n === 'crus' && !r.detached && !lack.has(`membrum:${r.path}`)) s.legs++;
+    const limbLacks = (eff) => O.some(o => o.region === r && lack.has(o.key) && o.def.effects?.includes(eff));
+    if (r.n === 'bracchium') { if (!r.detached && !limbLacks('limb')) { s.arms++; if (!limbLacks('grasp')) s.hands++; } }
+    if (r.n === 'crus' && !r.detached && !limbLacks('limb')) s.legs++;
     if (r.detached) s.bleeding += 0.3;
   }
   walk(body.root, x => {
@@ -73,14 +88,16 @@ export function status(body) {
     if (x.n === 'oculus') s.blind++;
     if (x.n === 'auris') s.deaf++;
   });
-  if (lack.has('spirare') || lack.has('continere')) s.breath = false;
-  if (lack.has('loqui')) s.mute = true;
-  if (lack.has('regere')) { s.senseless = true; s.blind = 2; s.deaf = 2; s.mute = true; s.arms = 0; s.hands = 0; s.legs = 0; }
-  if (lack.has('impedire')) s.swift = true;                 // Plin. 11.37.205: without the spleen one runs the better
-  if (lack.has('stare')) s.lame = true;
-  if (lack.has('circumspicere')) s.stiff = true;
-  if (lack.has('concoquere')) s.nourished = false;
-  if (lack.has('purgare')) s.colourless = true;               // Plin. 11.37.193: the bile takes the colour from the eyes
+  // what the body cannot do: the costs its parts' definitions name ("qua fracta animal loqui non potest")
+  const ef = new Set(O.filter(o => lack.has(o.key)).flatMap(o => o.def.effects || []));
+  if (ef.has('breathless') || O.some(o => lack.has(o.key) && o.of === 'spiro')) s.breath = false;
+  if (ef.has('mute')) s.mute = true;
+  if (ef.has('senseless')) { s.senseless = true; s.blind = 2; s.deaf = 2; s.mute = true; s.arms = 0; s.hands = 0; s.legs = 0; }
+  if (ef.has('swift')) s.swift = true;
+  if (ef.has('lame')) s.lame = true;
+  if (ef.has('stiff')) s.stiff = true;
+  if (ef.has('unnourished')) s.nourished = false;
+  if (ef.has('colourless')) s.colourless = true;
   if (s.lame) s.legs = 0;
   s.lacking = O.filter(o => lack.has(o.key)).map(o => ({ key: o.key, of: o.of, en: o.def.en, mora: o.def.mora, left: o.def.mora != null && body.since[o.key] != null ? Math.max(0, o.def.mora - (body.now - body.since[o.key])) : o.def.mora ?? null }));
   return s;
@@ -98,7 +115,7 @@ export function judge(body, now) {
     body.since[o.key] ??= now;
     if (now - body.since[o.key] >= o.def.mora) {
       body.dead = true; body.laughing = !!o.def.laugh;
-      body.cause = `${o.def.die}${o.def.cite ? ` (Plin. ${o.def.cite}: «${o.def.la}»)` : ''}`;
+      body.cause = `${o.def.die}${o.def.cite ? ` (Plin. ${o.def.cite})` : ''}`;
       return body;
     }
   }
