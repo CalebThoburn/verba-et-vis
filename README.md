@@ -49,6 +49,18 @@ What Pliny does **not** provide, so it is authored by hand: grammar (declension 
 
   Valid Latin the magic can't act on is refused without lightning, e.g. two commands joined by *et*. In a lenient (training) room the bolt only stuns you, and the spell bar warns of mistakes before you speak. In a real duel there is no warning.
 
+### Commas and attachment
+
+Commas outrank every other way of grouping words:
+- A preposition takes its noun only from its own comma group.
+- An adjective agrees only with a noun in its own comma group.
+- A genitive belongs only to a noun in its own comma group.
+- The one addressed (the agent) is a comma group with no verb in it: `lapis, frange ianuam`, `frange cor, hostis`, `frange, lapis, ianuam`, or anything after *o*.
+
+Every prepositional phrase and every adverb must go with a verb in its own comma group. It attaches to the nearest verb there; participles count as verbs.
+- If there is no verb in its group, that is a wrong form, and lightning strikes. For example, `in hostem, iace lapidem` gives: "in hostem" goes with no verb: a comma cuts it off from "iace".
+- Only phrases that go with the main verb (or with the copula and its predicate) shape the spell. A phrase that goes with a participle is noted but changes nothing.
+
 ## The magic engine
 
 [`src/magic.js`](src/magic.js) resolves the words against the world (the noun nearest your cursor: *the magic looks where you look*), then finds the **cheapest physical event that makes the sentence true**:

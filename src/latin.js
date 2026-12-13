@@ -316,11 +316,14 @@ const INVERSE = { open: 'close', close: 'open', burn: 'extinguish', extinguish: 
 export function parseSpell(lex, text, knownNames = []) {
   // commas matter: they set off the one you address ("lapis, frange ianuam")
   const raw = text.match(/[^\s,.;:!?"'()]+|,/g) || [];
-  const tokens = [], vocMarked = new Set();
+  // commas trump every other way of grouping words: no phrase, modifier or attachment reaches across one
+  const tokens = [], vocMarked = new Set(), grp = [];
+  let g = 0;
   raw.forEach((t, k) => {
-    if (t === ',') return;
+    if (t === ',') { g++; return; }
     const i = tokens.length;
-    if (raw[k + 1] === ',' || raw[k - 1] === ',' || norm(raw[k - 1] || '') === 'o') vocMarked.add(i);
+    grp[i] = g;
+    if (norm(raw[k - 1] || '') === 'o') vocMarked.add(i);
     tokens.push(t);
   });
   const notes = [];
@@ -330,6 +333,12 @@ export function parseSpell(lex, text, knownNames = []) {
     if (name) return { word: t, analyses: [{ form: nt, lemma: name, pos: 'name', case: 'any', num: 'sg' }], via: 'exact', heard: nt };
     return lex.analyze(t);
   });
+  // the one addressed is a comma group of its own, with no verb in it ("lapis, frange ianuam"; "frange cor, hostis")
+  if (g > 0) {
+    const verbGroup = new Set();
+    words.forEach((w, i) => { if (w.analyses.some(a => a.pos === 'verb' || a.pos === 'part')) verbGroup.add(grp[i]); });
+    words.forEach((w, i) => { if (!verbGroup.has(grp[i])) vocMarked.add(i); });
+  }
   let fuzzy = 0;
   const errors = [];   // every mistake here calls down lightning on the speaker
   words.forEach((w, i) => {
@@ -341,11 +350,11 @@ export function parseSpell(lex, text, knownNames = []) {
   const intent = { action: null, verb: null, patient: null, agent: null, goal: null, source: null, adverbs: [], neg: false, notes, words, fuzzy, errors, refuse: null, mood: null, voice: null };
 
   // particles
-  const used = new Set();
+  const used = new Set(), advs = [];
   const role = new Set();      // word indices that found a place in the sentence
   words.forEach((w, i) => {
     if (has(w, 'neg')) { intent.neg = !intent.neg; used.add(i); }
-    else if (has(w, 'adv') && w.analyses.length === 1) { if (w.analyses[0].role) intent.adverbs.push(w.analyses[0].role); used.add(i); }
+    else if (has(w, 'adv') && w.analyses.length === 1) { advs.push(i); used.add(i); }
     else if (has(w, 'conj') && w.analyses.length === 1) used.add(i);
   });
 
@@ -387,6 +396,7 @@ export function parseSpell(lex, text, knownNames = []) {
     if (n.prep) {
       const nxt = nominals[k + 1];
       role.add(n.i);
+      if (nxt && nxt.nounA && grp[nxt.i] !== grp[n.i]) { errors.push({ i: n.i, word: words[n.i].word, kind: 'form', msg: `"${words[n.i].word}" needs a noun after it: a comma cuts it off from "${nxt.w.word}".` }); continue; }
       if (nxt && nxt.nounA) {
         const ok = (x) => x.case === n.prep.governs || x.case === 'any' || x.pos === 'dem' || (x.case === 'abl' && ['in', 'sub', 'super'].includes(n.prep.lemma));
         const a = nxt.nounA.find(ok);
@@ -422,8 +432,8 @@ export function parseSpell(lex, text, knownNames = []) {
     const g = n.cands.find(a => a.case === 'gen' || a.pos === 'name' || (a.pos === 'dem' && /ius$/.test(a.form)));
     if (!g || (n.cands.some(a => a.case === 'acc' || a.case === 'abl') && !n.cands.some(a => a.case === 'gen'))) return;
     const prev = ordered[k - 1];
-    let head = prev && prev.i === n.i - 1 && !prev.possN ? prev : null;
-    if (!head) head = ordered.find(m => m !== n && !m.isGen && !m.possN && isPart(m));
+    let head = prev && prev.i === n.i - 1 && !prev.possN && grp[prev.i] === grp[n.i] ? prev : null;
+    if (!head) head = ordered.find(m => m !== n && !m.isGen && !m.possN && isPart(m) && grp[m.i] === grp[n.i]);
     if (!head || (n.cands.some(a => a.case === 'nom') && !isPart(head) && head.i > n.i)) return;
     head.possN = n; n.isGen = true; n.gA = g;
   });
@@ -455,9 +465,11 @@ export function parseSpell(lex, text, knownNames = []) {
   let predicate = null;
   const copular = (!vA && copula) || (vA && (vA.lemma === 'fio' || vA.lemma === 'creo'));
   const hosts = () => [subj, obj, means, ...cores, ...free.filter(n => n.isGen)].filter((x, k, arr) => x && arr.indexOf(x) === k);
-  const hostFor = (n) => hosts().find(c => c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
+  const hostFor = (n) => hosts().find(c => grp[c.i] === grp[n.i] && c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
   for (const n of adjs) {
     const e = lex.entries.get(n.adjOnly[0].lemma);
+    const across = hosts().find(c => grp[c.i] !== grp[n.i] && c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
+    if (!hostFor(n) && across && !(copular && !predicate && !e?.mod)) { errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with "${across.w.word}", but a comma cuts it off from it.` }); continue; }
     if (e?.mod) {
       const host = hostFor(n);
       if (host) { (host.mods ||= []).push(e.mod); role.add(n.i); }
@@ -482,6 +494,24 @@ export function parseSpell(lex, text, knownNames = []) {
     poss: possOf(n.possN),
     mods: [...(n.mods || [])], desc: [...(n.desc || [])],
   });
+  // every prepositional phrase and adverb goes with some verb, in its own comma group: the nearest one there.
+  // Only those that go with the main verb (or the copula and its predicate) shape what the spell does.
+  const verbAt = new Set();
+  words.forEach((w, i) => { if (w.analyses.some(a => a.pos === 'verb' || a.pos === 'part')) verbAt.add(i); });
+  const main = new Set([vIdx, copula?.i, predicate?.i].filter(i => i !== undefined && i >= 0));
+  const attach = (i, label) => {
+    const here = [...verbAt].filter(v => grp[v] === grp[i]);
+    if (!here.length) {
+      const other = [...verbAt].sort((a, b) => Math.abs(a - i) - Math.abs(b - i))[0];
+      errors.push({ i, word: words[i].word, kind: 'form', msg: `"${label}" goes with no verb${other !== undefined ? `: a comma cuts it off from "${words[other].word}"` : ''}.` });
+      return null;
+    }
+    here.sort((a, b) => (Math.abs(a - i) - Math.abs(b - i)) || (main.has(b) - main.has(a)));
+    if (!main.has(here[0])) notes.push(`"${label}" goes with "${words[here[0]].word}", not with the main verb.`);
+    return main.has(here[0]);
+  };
+  for (const n of nps.filter(x => x.prep)) { if (!attach(n.i, `${words[n.i - 1]?.word || ''} ${n.w.word}`.trim())) n.role = null; }
+  for (const i of advs) { const ok = attach(i, words[i].word); if (ok && words[i].analyses[0].role) intent.adverbs.push(words[i].analyses[0].role); }
   const goalNP = nps.find(n => n.role === 'goal');
   const srcNP = nps.find(n => n.role === 'source');
   const ppNP = (x) => ({ lemma: x.a.lemma, self: x.a.lemma === 'ego', name: x.a.pos === 'name' ? x.a.lemma : null, pos: x.a.pos, num: x.a.num, mods: [], desc: [] });
