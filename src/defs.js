@@ -3,7 +3,7 @@
 //   parseDef(lex, text, kind)  -> a clause tree (build time: tools/build_definitions.mjs)
 //   expand(D, clause, bind)    -> the basic acts a clause comes to, once every word is defined away
 //   actOf(op)                  -> what the magic does in the world for one basic act (the engine's own verbs)
-import { norm } from './latin.js';
+import { norm, qOK, shown } from './latin.js';
 
 export const bare = (l) => norm(String(l || '')).replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
 export const PRIM_V = ['moueo', 'muto', 'diuido', 'iungo', 'facio', 'dico', 'sentio', 'sum'];
@@ -20,7 +20,10 @@ function tokens(lex, text) {
   const out = [];
   for (const raw of text.replace(/([,;.])/g, ' $1 ').split(/\s+/).filter(Boolean)) {
     if (/^[,;.]$/.test(raw)) { out.push({ w: raw, punct: raw }); continue; }
-    const an = (lex.allReadings(norm(raw)) || []).filter(a => a.case !== 'voc' && a.pos !== 'name');
+    const all = (lex.allReadings(norm(raw)) || []).filter(a => a.case !== 'voc' && a.pos !== 'name');
+    // the dictionary's own words are marked as the player must mark them: only readings that agree are kept
+    const an = all.filter(a => qOK(raw, a.q));
+    if (all.length && !an.length) throw new Error(`"${raw}" is marked wrongly: ${[...new Set(all.map(a => shown(a.q || a.form)))].slice(0, 3).join(' or ')}`);
     if (!an.length) throw new Error(`"${raw}" is not a form the lexicon knows`);
     out.push({ w: raw, an });
   }

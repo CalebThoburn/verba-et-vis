@@ -63,6 +63,20 @@ export function rank(ctx, np, act, opts = {}) {
     // no thing is out of the magic's reach: what is far only costs more to reach (magic.js finish: range)
     out.push(c);
   }
+  // the rest of the sentence chooses too, before nearness does. What it says of where the thing is now must be
+  // true of it ("lignum ex aquā movētur", "lignum in aquā": the wood in the water); what it says of where it is to
+  // end up should not be true already ("in aquam", "sursum": the wood not yet in the water, the one lying low)
+  const it = ctx.intent;
+  if (it && out.length > 1 && (np === it.patient || (np === it.agent && !it.patient))) {
+    const now = [it.source, it.at].filter(Boolean), then = it.goal ? [it.goal] : [];
+    for (const c of out) {
+      for (const x of now) c.score += locatedIn(ctx, c, x) ? 3 : -1;
+      for (const x of then) if (locatedIn(ctx, c, x)) c.score -= 1;
+    }
+    const ys = out.map(c => c.pos.y), ds = out.map(c => c.dist);
+    const adv = { up: (c) => c.pos.y >= Math.max(...ys) - 1, down: (c) => c.pos.y <= Math.min(...ys) + 1, far: (c) => c.dist <= Math.min(...ds) + 1e-6, near: (c) => c.dist >= Math.max(...ds) - 1e-6 };
+    for (const a of it.adverbs || []) if (adv[a]) for (const c of out) if (adv[a](c)) c.score += 1;
+  }
   // descriptions that compare the candidates: the biggest, the smallest, the farthest, the nearest, the highest
   const rel = { 'size+': (c) => massOf(c), 'size-': (c) => -massOf(c), far: (c) => c.dist, near: (c) => -c.dist, raise: (c) => -c.pos.y, fall: (c) => c.pos.y };
   for (const st of np.desc || []) {
@@ -73,6 +87,24 @@ export function rank(ctx, np, act, opts = {}) {
   }
   out.sort((a, b) => b.score - a.score || a.dist - b.dist);
   return out;
+}
+/** Is the candidate in, or at, what a phrase names? In a material when a tile of it touches the thing ("in aquā");
+ *  in anything else when it is a part of it or lies within a body's length of it ("ex hoste", "dē arbore"). */
+function locatedIn(ctx, c, x) {
+  const { world } = ctx;
+  if (x.self) return c.ownerP === ctx.caster || distM(center(ctx.caster), c.pos) < 1.2;
+  const ref = refOf(ctx, x.lemma);
+  if (ref?.startsWith('tile:') && world) {
+    const mat = ref.slice(5), want = mat === 'terra' ? [M.terra, M.herba] : [M[mat]];
+    const spots = (c.tiles?.length ? c.tiles : [{ x: Math.floor(c.pos.x / TILE), y: Math.floor(c.pos.y / TILE) }]).slice(0, 40);
+    for (const t of spots) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (c.tiles?.some(u => u.x === t.x + dx && u.y === t.y + dy)) continue;     // the thing itself is not where it is
+      if (want.includes(world.get(t.x + dx, t.y + dy))) return true;
+    }
+    return false;
+  }
+  const hosts = candidates(ctx, x, 'use').filter(h => h !== c);
+  return hosts.some(h => ownedBy(c, h) || distM(h.pos, c.pos) < 1.2);
 }
 /** Roughly how much there is of a candidate, in kg: enough to tell the big from the small. */
 function massOf(c) {

@@ -1,5 +1,5 @@
 import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
-import { Lexicon, parseSpell, parseCast, norm } from './latin.js';
+import { Lexicon, parseSpell, parseCast, norm, shown } from './latin.js';
 import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys } from './wards.js';
 import { resolve } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
@@ -53,6 +53,7 @@ const net = new Net({
 
 function newPerson(id, name, color, x, y, extra = {}) {
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  lex.defineName(name);       // a player's name is a defined word of this game
   return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: room.vis, ward: SPAWN_WARD, body: buildBody(comp.things, DEFS), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
 }
 
@@ -61,7 +62,7 @@ function start(seed, mode) {
   world = new World(seed, comp.materials);
   atlas = makeTileAtlas(comp.materials);
   wreck = new Wreckage(atlas);
-  const name = ($('name').value.trim() || 'Peregrinus').replace(/\s+/g, '');
+  const name = myName();
   const sp = world.spawns[mode === 'guest' ? 1 : 0];
   me = newPerson(myId, name, $('color').value, sp.x, sp.y);
   persons.set(myId, me);
@@ -72,13 +73,23 @@ function start(seed, mode) {
   }
   $('lobby').hidden = true; ['hud', 'log', 'spellbar'].forEach(i => $(i).hidden = false);
   buildHotbar();
-  logNote(`You stand outside a locked hut. Its door has two iron hinges and an iron bolt. Look at it and try <code>ianua clausa non est</code> or <code>ianua erepta est</code>, and compare the cost.`);
+  logNote(`You stand outside a locked hut. Its door has two iron hinges and an iron bolt. Look at it and try <code>iānua clausa nōn est</code> or <code>iānua ērepta est</code>, and compare the cost.`);
   requestAnimationFrame(loop);
 }
 
+/** Every player names themself for each game: one word of letters, which the magic then knows as that player. */
+function myName() { return $('name').value.trim().replace(/\s+/g, ''); }
+function nameOk() {
+  const n = myName();
+  if (!n) { $('lobby-status').textContent = 'Name yourself first: the magic must know who you are in this game.'; $('name').focus(); return false; }
+  if (!/^[A-Za-zĀ-ſ]+$/.test(n)) { $('lobby-status').textContent = 'A name is one word of letters.'; $('name').focus(); return false; }
+  if (lex.analyze(n).via === 'exact') { $('lobby-status').textContent = `"${n}" is already a Latin word: choose a name the magic cannot mistake for one.`; $('name').focus(); return false; }
+  return true;
+}
 const readVis = () => { const kJ = parseFloat($('vis-start').value); room.vis = isFinite(kJ) && kJ > 0 ? Math.round(kJ * 1000) : VIS_DEFAULT; };
-$('btn-practice').onclick = () => { room.lenient = $('lenient').checked; readVis(); start(Math.floor(Math.random() * 1e9), 'practice'); };
+$('btn-practice').onclick = () => { if (!nameOk()) return; room.lenient = $('lenient').checked; readVis(); start(Math.floor(Math.random() * 1e9), 'practice'); };
 $('btn-host').onclick = async () => {
+  if (!nameOk()) return;
   room.lenient = $('lenient').checked; readVis();
   const code = Net.code();
   try { $('lobby-status').textContent = 'Opening a room…'; myId = 'host'; await net.host(code); room.code = code; start(Math.floor(Math.random() * 1e9), 'host'); $('room').textContent = `Room code: ${code} (share it)`; }
@@ -86,7 +97,7 @@ $('btn-host').onclick = async () => {
 };
 $('btn-join').onclick = async () => {
   const code = $('code').value.trim().toUpperCase();
-  if (code.length < 4) return;
+  if (!nameOk() || code.length < 4) return;
   try { $('lobby-status').textContent = 'Connecting…'; myId = await net.join(code); room.code = code; $('room').textContent = `Room ${code}`; }
   catch (e) { $('lobby-status').textContent = 'Could not join: ' + (e.message || e.type); }
 };
@@ -649,6 +660,23 @@ $('incant').addEventListener('input', () => {
   if (it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">⚡ ${it.errors.map(e => e.msg.replace(/[<>&]/g, '')).join(' · ')}</span>`; return; }
   $('preview').innerHTML = it.words.map(w => `<span style="color:${w.via === 'exact' ? '#e8c060' : w.via === 'unknown' ? '#f87' : w.via === 'fuzzy' ? '#fc7' : '#9cf'}">${w.via === 'exact' ? w.word : w.via === 'unknown' ? w.word + '?' : w.heard}</span>`).join(' ') + (it.action ? ` → <b>${it.action}</b>${it.patient ? ' · ' + (it.patient.self ? 'yourself' : it.patient.name || it.patient.lemma) + (it.patient.poss ? ' of ' + (it.patient.poss.self ? 'you' : it.patient.poss.lemma) : '') : ''}` : '');
 });
+/** Latin is written in small letters, and Shift marks a long vowel: Shift+a → ā (and so ē ī ō ū ȳ). A capital is never
+ *  typed; Shift on a consonant gives the small letter. The vowels must be marked as Latin says them. */
+const MACRON = { a: 'ā', e: 'ē', i: 'ī', o: 'ō', u: 'ū', y: 'ȳ' };
+function macronKeys(el) {
+  el.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || !/[a-z]/i.test(e.key)) return;
+    const k = e.key.toLowerCase();
+    if (!e.shiftKey && e.key === k) return;                      // a plain small letter: let it through
+    e.preventDefault();
+    const ch = e.shiftKey ? (MACRON[k] || k) : k;                // Shift: the long vowel; Caps Lock alone: still small
+    const { selectionStart: a, selectionEnd: b, value } = el;
+    el.value = value.slice(0, a) + ch + value.slice(b);
+    el.selectionStart = el.selectionEnd = a + 1;
+    el.dispatchEvent(new Event('input'));
+  });
+}
+macronKeys($('incant'));
 $('incant').addEventListener('keydown', (e) => {
   e.stopPropagation();
   if (e.key === 'Enter') { cast($('incant').value); $('incant').value = ''; $('preview').textContent = ''; $('incant').blur(); }
@@ -1138,6 +1166,7 @@ function codexHome() {
   let h = `<p class="small">The words of power are the lemmas below, and each one is attested in Pliny's text (${codex.source}). Pliny's text supplies the definitions and the composition of things; grammar is generated, so every form of a word works. Click a word, or search any word to find it in all 37 books.</p>`;
   for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(lex.brief(e.l))}">${esc(lex.cite(e.l))}</span>`).join('');
   if (codex.dropped.length) h += `<p class="small">Cut from the magic because Pliny never uses them: ${codex.dropped.join(', ')}.</p>`;
+  if (lex.names?.size) h += `<h3>Names in this game</h3><p class="small">Each player's name is a word of this game only: ${[...lex.names.values()].map(n => `<b>${esc(n.name)}</b>: ${esc(n.d[0])}`).join(' · ')} (numerus ${[...lex.names.values()][0].level}).</p>`;
   h += `<h3>Basic words</h3><p class="small">Every definition comes down, without a circle, to these: the magic does the verbs itself, and finds the nouns in the world.</p>` + Object.entries(DEFS.basic).map(([w, b]) => `<span class="lemma" data-l="${lex.lemmaOf(w, b.kind) || w}" title="${esc(b.why)}">${esc(lex.cite(lex.lemmaOf(w, b.kind) || w))}</span>`).join('');
   h += '<h3>How things are built</h3>';
   for (const [k, th] of Object.entries(comp.things)) {
@@ -1165,13 +1194,15 @@ async function loadPliny() {
  *  words lower than itself, down to the basic words the magic does in the world; every word in it can be clicked. */
 function defHtml(l) {
   const o = lex.official(l), e = lex.entries.get(l);
-  const words = (t) => esc(t).replace(/[A-Za-zĀ-ž]+/g, (w) => `<span class="lemma">${w}</span>`);
-  if (o?.basic) return `<div class="def"><div><b>verbum primitivum</b>: the magic does this itself, in the world (${esc(o.why)}).</div></div>`;
+  // each word of a definition, with its number: every one is lower than the word it defines
+  const numOf = (w) => { const a = lex.analyze(w).analyses.find(x => x.lemma); if (!a) return 0; const d = lex.official(a.verb || a.lemma); return d ? d.level ?? 0 : 0; };
+  const words = (t) => esc(t).replace(/[A-Za-zĀ-ž]+/g, (w) => `<span class="lemma" title="numerus ${numOf(w)}">${w}</span>`);
+  if (o?.basic) return `<div class="def"><div><b>verbum prīmitīvum</b>, numerus 0: the magic does this itself, in the world (${esc(o.why)}).</div></div>`;
   if (o) {
     let h = o.d.length > 1 ? `<ol>${o.d.map(x => `<li>${words(x)}</li>`).join('')}</ol><div class="small">Said in ${o.d.length} ways: the magic does the one that can happen most easily.</div>` : o.d.length ? `<div>${words(o.d[0])}</div>` : '';
     if (o.note) h += `<div class="small">${esc(o.note)}</div>`;
     if (o.plin) h += `<div class="small">Plin. NH ${esc(o.plin)}</div>`;
-    return `<div class="def">${h}<div class="small">definitio magica, gradus ${o.level}</div></div>`;
+    return `<div class="def">${h}<div class="small">dēfīnītiō magica, numerus ${o.level}: every word in it has a lower number (hover a word to see it)</div></div>`;
   }
   if (e && ['verb', 'noun', 'adj'].includes(e.kind) && !e.mod) return `<div class="def"><div class="small">Nondum definitum: the magic has no definition of this word yet, and a spell that uses it fizzles.${e.gloss ? ` (Whitaker: “${esc(e.gloss)}”)` : ''}</div></div>`;
   return '';
@@ -1188,7 +1219,7 @@ async function codexSearch(q) {
       h += defHtml(l);
       h += `<div class="small">“${esc(q)}” = ${a.analyses.filter(x => (x.verb || x.lemma) === l).map(x => [x.pos, x.case, x.num, x.gen, x.mood, x.morphVoice, x.person && 'p' + x.person, x.partType].filter(Boolean).join(' ')).join(' | ')}${a.via !== 'exact' ? ` (heard as ${a.heard})` : ''}</div>`;
       if (c) { h += `<div class="small">${c.count} occurrences in Pliny; most in book${Object.keys(c.books).length > 1 ? 's' : ''} ${Object.entries(c.books).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([b, n]) => `${b} (${n})`).join(', ')}</div>`; c.passages.forEach(p => h += `<blockquote><span class="ref">Plin. NH ${p.ref}</span> ${esc(p.text)}</blockquote>`); }
-      if (e) h += `<div class="small">Forms: ${lex.formsOf(l).slice(0, 80).join(', ')}</div>`;
+      if (e) h += `<div class="small">Forms: ${[...new Set(lex.formsOf(l).flatMap(f => (lex.readings(f) || []).filter(a => (a.verb || a.lemma) === l).map(a => shown(a.q) || f)))].slice(0, 80).join(', ')}</div>`;
     }
   } else h += `<p>“${esc(q)}” is not a word of power.</p>`;
   h += `<h3>In Pliny's full text</h3><div id="ft">searching…</div>`;

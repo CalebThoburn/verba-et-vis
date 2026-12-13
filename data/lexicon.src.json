@@ -11,7 +11,10 @@
     7,
     16,
     28
-   ]
+   ],
+   "q": {
+    "l": "ĭānŭă"
+   }
   },
   {
    "l": "fores",
@@ -22,7 +25,12 @@
    "st": "for",
    "i": true,
    "gloss": "double door, doors",
-   "ref": "door"
+   "ref": "door",
+   "q": {
+    "l": "fŏrēs",
+    "gen": "fŏrĭŭm",
+    "st": "fŏr"
+   }
   },
   {
    "l": "cardo",
@@ -33,14 +41,21 @@
    "ref": "part:cardo",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "cărdō",
+    "gen": "cărdĭnĭs"
+   }
   },
   {
    "l": "claustrum",
    "d": 2,
    "g": "n",
    "gloss": "bolt, bar, lock",
-   "ref": "part:claustrum"
+   "ref": "part:claustrum",
+   "q": {
+    "l": "claustrŭm"
+   }
   },
   {
    "l": "porta",
@@ -50,7 +65,10 @@
    "ref": "door",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "pŏrtă"
+   }
   },
   {
    "l": "paries",
@@ -62,7 +80,11 @@
    "books": [
     35,
     36
-   ]
+   ],
+   "q": {
+    "l": "părĭēs",
+    "gen": "părĭĕtĭs"
+   }
   },
   {
    "l": "saxum",
@@ -72,7 +94,10 @@
    "ref": "tile:saxum",
    "books": [
     36
-   ]
+   ],
+   "q": {
+    "l": "săxŭm"
+   }
   },
   {
    "l": "lapis",
@@ -83,7 +108,11 @@
    "ref": "stone",
    "books": [
     36
-   ]
+   ],
+   "q": {
+    "l": "lăpĭs",
+    "gen": "lăpĭdĭs"
+   }
   },
   {
    "l": "terra",
@@ -95,14 +124,20 @@
     2,
     17,
     35
-   ]
+   ],
+   "q": {
+    "l": "tĕrră"
+   }
   },
   {
    "l": "humus",
    "d": 2,
    "g": "f",
    "gloss": "ground, soil",
-   "ref": "tile:terra"
+   "ref": "tile:terra",
+   "q": {
+    "l": "hŭmŭs"
+   }
   },
   {
    "l": "harena",
@@ -112,14 +147,20 @@
    "ref": "tile:harena",
    "books": [
     36
-   ]
+   ],
+   "q": {
+    "l": "hărēnă"
+   }
   },
   {
    "l": "herba",
    "d": 1,
    "g": "f",
    "gloss": "grass, herb",
-   "ref": "tile:herba"
+   "ref": "tile:herba",
+   "q": {
+    "l": "hĕrbă"
+   }
   },
   {
    "l": "lignum",
@@ -129,7 +170,10 @@
    "ref": "tile:lignum",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "lĭgnŭm"
+   }
   },
   {
    "l": "arbor",
@@ -141,7 +185,11 @@
    "books": [
     12,
     16
-   ]
+   ],
+   "q": {
+    "l": "ărbŏr",
+    "gen": "ărbŏrĭs"
+   }
   },
   {
    "l": "robur",
@@ -152,7 +200,11 @@
    "ref": "thing:arbor",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "rōbŭr",
+    "gen": "rōbŏrĭs"
+   }
   },
   {
    "l": "folium",
@@ -162,7 +214,10 @@
    "ref": "part:frons",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "fŏlĭŭm"
+   }
   },
   {
    "l": "frons",
@@ -171,7 +226,11 @@
    "g": "f",
    "i": true,
    "gloss": "foliage",
-   "ref": "part:frons"
+   "ref": "part:frons",
+   "q": {
+    "l": "frons",
+    "gen": "frŏndĭs"
+   }
   },
   {
    "l": "aqua",
@@ -181,7 +240,10 @@
    "ref": "tile:aqua",
    "books": [
     31
-   ]
+   ],
+   "q": {
+    "l": "ăqŭă"
+   }
   },
   {
    "l": "ignis",
@@ -194,14 +256,21 @@
    "books": [
     2,
     36
-   ]
+   ],
+   "q": {
+    "l": "ĭgnĭs",
+    "gen": "ĭgnĭs"
+   }
   },
   {
    "l": "flamma",
    "d": 1,
    "g": "f",
    "gloss": "flame",
-   "ref": "fire"
+   "ref": "fire",
+   "q": {
+    "l": "flămmă"
+   }
   },
   {
    "l": "lux",
@@ -209,7 +278,11 @@
    "gen": "lucis",
    "g": "f",
    "gloss": "light",
-   "ref": "light"
+   "ref": "light",
+   "q": {
+    "l": "lūx",
+    "gen": "lūcĭs"
+   }
   },
   {
    "l": "lumen",
@@ -217,7 +290,11 @@
    "gen": "luminis",
    "g": "n",
    "gloss": "light, lamp",
-   "ref": "light"
+   "ref": "light",
+   "q": {
+    "l": "lūmĕn",
+    "gen": "lūmĭnĭs"
+   }
   },
   {
    "l": "ferrum",
@@ -227,7 +304,10 @@
    "ref": "tile:ferrum",
    "books": [
     34
-   ]
+   ],
+   "q": {
+    "l": "fĕrrŭm"
+   }
   },
   {
    "l": "aurum",
@@ -237,7 +317,10 @@
    "ref": "tile:aurum",
    "books": [
     33
-   ]
+   ],
+   "q": {
+    "l": "aurŭm"
+   }
   },
   {
    "l": "argentum",
@@ -247,7 +330,10 @@
    "ref": "tile:argentum",
    "books": [
     33
-   ]
+   ],
+   "q": {
+    "l": "ărgĕntŭm"
+   }
   },
   {
    "l": "gemma",
@@ -257,7 +343,10 @@
    "ref": "tile:gemma",
    "books": [
     37
-   ]
+   ],
+   "q": {
+    "l": "gĕmmă"
+   }
   },
   {
    "l": "adamas",
@@ -268,7 +357,11 @@
    "ref": "tile:gemma",
    "books": [
     37
-   ]
+   ],
+   "q": {
+    "l": "ădămās",
+    "gen": "ădămăntĭs"
+   }
   },
   {
    "l": "homo",
@@ -279,7 +372,11 @@
    "ref": "person",
    "books": [
     7
-   ]
+   ],
+   "q": {
+    "l": "hŏmō",
+    "gen": "hŏmĭnĭs"
+   }
   },
   {
    "l": "corpus",
@@ -291,7 +388,11 @@
    "books": [
     7,
     11
-   ]
+   ],
+   "q": {
+    "l": "cŏrpŭs",
+    "gen": "cŏrpŏrĭs"
+   }
   },
   {
    "l": "hostis",
@@ -300,28 +401,41 @@
    "g": "m",
    "i": true,
    "gloss": "enemy",
-   "ref": "enemy"
+   "ref": "enemy",
+   "q": {
+    "l": "hŏstĭs",
+    "gen": "hŏstĭs"
+   }
   },
   {
    "l": "inimicus",
    "d": 2,
    "g": "m",
    "gloss": "enemy (personal)",
-   "ref": "enemy"
+   "ref": "enemy",
+   "q": {
+    "l": "ĭnĭmīcŭs"
+   }
   },
   {
    "l": "adversarius",
    "d": 2,
    "g": "m",
    "gloss": "opponent",
-   "ref": "enemy"
+   "ref": "enemy",
+   "q": {
+    "l": "ădvĕrsārĭŭs"
+   }
   },
   {
    "l": "simulacrum",
    "d": 2,
    "g": "n",
    "gloss": "image, effigy (practice dummy)",
-   "ref": "dummy"
+   "ref": "dummy",
+   "q": {
+    "l": "sĭmŭlācrŭm"
+   }
   },
   {
    "l": "caput",
@@ -332,7 +446,11 @@
    "ref": "part:caput",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "căpŭt",
+    "gen": "căpĭtĭs"
+   }
   },
   {
    "l": "cor",
@@ -343,7 +461,11 @@
    "ref": "part:cor",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "cŏr",
+    "gen": "cŏrdĭs"
+   }
   },
   {
    "l": "cerebrum",
@@ -353,7 +475,10 @@
    "ref": "part:cerebrum",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "cĕrĕbrŭm"
+   }
   },
   {
    "l": "os",
@@ -364,7 +489,11 @@
    "ref": "part:os",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "ŏs",
+    "gen": "ŏssĭs"
+   }
   },
   {
    "l": "sanguis",
@@ -375,7 +504,11 @@
    "ref": "part:sanguis",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "săngŭĭs",
+    "gen": "săngŭĭnĭs"
+   }
   },
   {
    "l": "caro",
@@ -387,7 +520,12 @@
    "ref": "part:caro",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "cărō",
+    "gen": "cărnĭs",
+    "nom": "cărō"
+   }
   },
   {
    "l": "cutis",
@@ -399,7 +537,11 @@
    "ref": "part:cutis",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "cŭtĭs",
+    "gen": "cŭtĭs"
+   }
   },
   {
    "l": "nervus",
@@ -409,7 +551,10 @@
    "ref": "part:nervus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "nĕrvŭs"
+   }
   },
   {
    "l": "pulmo",
@@ -420,7 +565,11 @@
    "ref": "part:pulmo",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "pŭlmō",
+    "gen": "pŭlmōnĭs"
+   }
   },
   {
    "l": "iecur",
@@ -431,7 +580,11 @@
    "ref": "part:iecur",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "ĭĕcŭr",
+    "gen": "ĭĕcŏrĭs"
+   }
   },
   {
    "l": "pectus",
@@ -442,7 +595,11 @@
    "ref": "part:pectus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "pĕctŭs",
+    "gen": "pĕctŏrĭs"
+   }
   },
   {
    "l": "venter",
@@ -453,7 +610,11 @@
    "ref": "part:venter",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "vĕntĕr",
+    "gen": "vĕntrĭs"
+   }
   },
   {
    "l": "bracchium",
@@ -463,7 +624,10 @@
    "ref": "part:bracchium",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "brăcchĭŭm"
+   }
   },
   {
    "l": "crus",
@@ -474,7 +638,11 @@
    "ref": "part:crus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "crūs",
+    "gen": "crūrĭs"
+   }
   },
   {
    "l": "vestis",
@@ -483,7 +651,11 @@
    "g": "f",
    "i": true,
    "gloss": "clothing",
-   "ref": "part:vestis"
+   "ref": "part:vestis",
+   "q": {
+    "l": "vĕstĭs",
+    "gen": "vĕstĭs"
+   }
   },
   {
    "l": "tunica",
@@ -493,7 +665,10 @@
    "ref": "part:vestis",
    "books": [
     19
-   ]
+   ],
+   "q": {
+    "l": "tŭnĭcă"
+   }
   },
   {
    "l": "linum",
@@ -503,7 +678,10 @@
    "ref": "material:linum",
    "books": [
     19
-   ]
+   ],
+   "q": {
+    "l": "līnŭm"
+   }
   },
   {
    "l": "vis",
@@ -521,7 +699,10 @@
    "books": [
     12,
     16
-   ]
+   ],
+   "q": {
+    "l": "sĭlvă"
+   }
   },
   {
    "l": "truncus",
@@ -531,7 +712,10 @@
    "ref": "part:truncus",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "trŭncŭs"
+   }
   },
   {
    "l": "caudex",
@@ -542,7 +726,11 @@
    "books": [
     16
    ],
-   "gen": "caudicis"
+   "gen": "caudicis",
+   "q": {
+    "l": "caudĕx",
+    "gen": "caudĭcĭs"
+   }
   },
   {
    "l": "radix",
@@ -553,7 +741,11 @@
    "books": [
     16
    ],
-   "gen": "radicis"
+   "gen": "radicis",
+   "q": {
+    "l": "rādīx",
+    "gen": "rādīcĭs"
+   }
   },
   {
    "l": "ramus",
@@ -563,7 +755,10 @@
    "ref": "part:ramus",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "rāmŭs"
+   }
   },
   {
    "l": "cortex",
@@ -574,7 +769,11 @@
    "books": [
     16
    ],
-   "gen": "corticis"
+   "gen": "corticis",
+   "q": {
+    "l": "cŏrtĕx",
+    "gen": "cŏrtĭcĭs"
+   }
   },
   {
    "l": "alburnum",
@@ -584,7 +783,10 @@
    "ref": "part:alburnum",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "ălbŭrnŭm"
+   }
   },
   {
    "l": "adeps",
@@ -595,7 +797,11 @@
    "books": [
     16
    ],
-   "gen": "adipis"
+   "gen": "adipis",
+   "q": {
+    "l": "ădĕps",
+    "gen": "ădĭpĭs"
+   }
   },
   {
    "l": "medulla",
@@ -606,7 +812,10 @@
    "books": [
     16,
     11
-   ]
+   ],
+   "q": {
+    "l": "mĕdŭllă"
+   }
   },
   {
    "l": "vena",
@@ -617,7 +826,10 @@
    "books": [
     11,
     16
-   ]
+   ],
+   "q": {
+    "l": "vēnă"
+   }
   },
   {
    "l": "umor",
@@ -628,7 +840,11 @@
    "books": [
     16
    ],
-   "gen": "umoris"
+   "gen": "umoris",
+   "q": {
+    "l": "ūmŏr",
+    "gen": "ūmōrĭs"
+   }
   },
   {
    "l": "sucus",
@@ -638,7 +854,10 @@
    "ref": "part:sanguis",
    "books": [
     16
-   ]
+   ],
+   "q": {
+    "l": "sūcŭs"
+   }
   },
   {
    "l": "capillus",
@@ -648,7 +867,10 @@
    "ref": "part:capillus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "căpĭllŭs"
+   }
   },
   {
    "l": "calvaria",
@@ -658,7 +880,10 @@
    "ref": "part:calvaria",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "călvārĭă"
+   }
   },
   {
    "l": "membrana",
@@ -668,7 +893,10 @@
    "ref": "part:membrana",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "mĕmbrānă"
+   }
   },
   {
    "l": "oculus",
@@ -678,7 +906,10 @@
    "ref": "part:oculus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "ŏcŭlŭs"
+   }
   },
   {
    "l": "auris",
@@ -690,7 +921,11 @@
     11
    ],
    "gen": "auris",
-   "i": true
+   "i": true,
+   "q": {
+    "l": "aurĭs",
+    "gen": "aurĭs"
+   }
   },
   {
    "l": "lingua",
@@ -700,7 +935,10 @@
    "ref": "part:lingua",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "lĭngŭă"
+   }
   },
   {
    "l": "dens",
@@ -712,7 +950,11 @@
     11
    ],
    "gen": "dentis",
-   "i": true
+   "i": true,
+   "q": {
+    "l": "dēns",
+    "gen": "dĕntĭs"
+   }
   },
   {
    "l": "collum",
@@ -722,7 +964,10 @@
    "ref": "part:collum",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "cŏllŭm"
+   }
   },
   {
    "l": "cervix",
@@ -733,7 +978,11 @@
    "books": [
     11
    ],
-   "gen": "cervicis"
+   "gen": "cervicis",
+   "q": {
+    "l": "cĕrvīx",
+    "gen": "cĕrvīcĭs"
+   }
   },
   {
    "l": "iugulum",
@@ -743,7 +992,10 @@
    "ref": "part:iugulum",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "ĭŭgŭlŭm"
+   }
   },
   {
    "l": "arteria",
@@ -753,7 +1005,10 @@
    "ref": "part:arteria",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "ărtērĭă"
+   }
   },
   {
    "l": "gula",
@@ -763,7 +1018,10 @@
    "ref": "part:gula",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "gŭlă"
+   }
   },
   {
    "l": "spina",
@@ -773,7 +1031,10 @@
    "ref": "part:spina",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "spīnă"
+   }
   },
   {
    "l": "costa",
@@ -783,7 +1044,10 @@
    "ref": "part:costa",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "cŏstă"
+   }
   },
   {
    "l": "praecordia",
@@ -795,7 +1059,11 @@
     11
    ],
    "plOnly": true,
-   "st": "praecordi"
+   "st": "praecordi",
+   "q": {
+    "l": "praecŏrdĭă",
+    "st": "praecŏrdĭ"
+   }
   },
   {
    "l": "stomachus",
@@ -805,7 +1073,10 @@
    "ref": "part:stomachus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "stŏmăchŭs"
+   }
   },
   {
    "l": "fel",
@@ -816,7 +1087,11 @@
    "books": [
     11
    ],
-   "gen": "fellis"
+   "gen": "fellis",
+   "q": {
+    "l": "fĕl",
+    "gen": "fĕllĭs"
+   }
   },
   {
    "l": "lien",
@@ -827,7 +1102,11 @@
    "books": [
     11
    ],
-   "gen": "lienis"
+   "gen": "lienis",
+   "q": {
+    "l": "lĭēn",
+    "gen": "lĭēnĭs"
+   }
   },
   {
    "l": "ren",
@@ -838,7 +1117,11 @@
    "books": [
     11
    ],
-   "gen": "renis"
+   "gen": "renis",
+   "q": {
+    "l": "rēn",
+    "gen": "rēnĭs"
+   }
   },
   {
    "l": "intestinum",
@@ -848,7 +1131,10 @@
    "ref": "part:intestinum",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "ĭntĕstīnŭm"
+   }
   },
   {
    "l": "vesica",
@@ -858,7 +1144,10 @@
    "ref": "part:vesica",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "vēsīcă"
+   }
   },
   {
    "l": "umerus",
@@ -868,7 +1157,10 @@
    "ref": "part:umerus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "ŭmĕrŭs"
+   }
   },
   {
    "l": "manus",
@@ -878,7 +1170,10 @@
    "ref": "part:manus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "mănŭs"
+   }
   },
   {
    "l": "digitus",
@@ -888,7 +1183,10 @@
    "ref": "part:digitus",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "dĭgĭtŭs"
+   }
   },
   {
    "l": "femur",
@@ -899,7 +1197,11 @@
    "books": [
     11
    ],
-   "gen": "femoris"
+   "gen": "femoris",
+   "q": {
+    "l": "fĕmŭr",
+    "gen": "fĕmŏrĭs"
+   }
   },
   {
    "l": "genu",
@@ -909,7 +1211,10 @@
    "ref": "part:genu",
    "books": [
     11
-   ]
+   ],
+   "q": {
+    "l": "gĕnū"
+   }
   },
   {
    "l": "pes",
@@ -920,14 +1225,22 @@
    "books": [
     11
    ],
-   "gen": "pedis"
+   "gen": "pedis",
+   "q": {
+    "l": "pēs",
+    "gen": "pĕdĭs"
+   }
   },
   {
    "l": "locutor",
    "d": 3,
    "gen": "locutoris",
    "g": "m",
-   "gloss": "speaker"
+   "gloss": "speaker",
+   "q": {
+    "l": "lŏcūtŏr",
+    "gen": "lŏcūtōrĭs"
+   }
   }
  ],
  "adjectives": [
@@ -935,93 +1248,140 @@
    "l": "calidus",
    "d": 12,
    "gloss": "hot",
-   "state": "heat"
+   "state": "heat",
+   "q": {
+    "l": "călĭdŭs"
+   }
   },
   {
    "l": "frigidus",
    "d": 12,
    "gloss": "cold",
-   "state": "cool"
+   "state": "cool",
+   "q": {
+    "l": "frīgĭdŭs"
+   }
   },
   {
    "l": "gelidus",
    "d": 12,
    "gloss": "icy",
-   "state": "freeze"
+   "state": "freeze",
+   "q": {
+    "l": "gĕlĭdŭs"
+   }
   },
   {
    "l": "mortuus",
    "d": 12,
    "gloss": "dead",
-   "state": "kill"
+   "state": "kill",
+   "q": {
+    "l": "mŏrtŭŭs"
+   }
   },
   {
    "l": "vivus",
    "d": 12,
    "gloss": "alive",
-   "state": "heal"
+   "state": "heal",
+   "q": {
+    "l": "vīvŭs"
+   }
   },
   {
    "l": "sanus",
    "d": 12,
    "gloss": "healthy, sound",
-   "state": "heal"
+   "state": "heal",
+   "q": {
+    "l": "sānŭs"
+   }
   },
   {
    "l": "integer",
    "d": 12,
    "st": "integr",
    "gloss": "whole, unbroken",
-   "state": "repair"
+   "state": "repair",
+   "q": {
+    "l": "ĭntĕgĕr",
+    "st": "ĭntĕgr"
+   }
   },
   {
    "l": "altus",
    "d": 12,
    "gloss": "high",
-   "state": "raise"
+   "state": "raise",
+   "q": {
+    "l": "ăltŭs"
+   }
   },
   {
    "l": "liber",
    "d": 12,
    "st": "liber",
    "gloss": "free, unhindered",
-   "state": "detach"
+   "state": "detach",
+   "q": {
+    "l": "lībĕr",
+    "st": "lībĕr"
+   }
   },
   {
    "l": "totus",
    "d": 12,
    "gloss": "whole, entire",
-   "mod": "all"
+   "mod": "all",
+   "q": {
+    "l": "tōtŭs"
+   }
   },
   {
    "l": "meus",
    "d": 12,
    "gloss": "my",
-   "mod": "mine"
+   "mod": "mine",
+   "q": {
+    "l": "mĕŭs"
+   }
   },
   {
    "l": "proximus",
    "d": 12,
    "gloss": "nearest",
-   "mod": "near"
+   "mod": "near",
+   "q": {
+    "l": "prŏxĭmŭs"
+   }
   },
   {
    "l": "magnus",
    "d": 12,
    "gloss": "great",
-   "mod": "strong"
+   "mod": "strong",
+   "q": {
+    "l": "măgnŭs"
+   }
   },
   {
    "l": "parvus",
    "d": 12,
    "gloss": "small",
-   "mod": "weak"
+   "mod": "weak",
+   "q": {
+    "l": "părvŭs"
+   }
   },
   {
    "l": "tuus",
    "d": 12,
    "gloss": "your (the one spoken to)",
-   "mod": "yours"
+   "mod": "yours",
+   "q": {
+    "l": "tŭŭs"
+   }
   }
  ],
  "verbs": [
@@ -1035,7 +1395,15 @@
     "apertum"
    ],
    "gloss": "open",
-   "act": "open"
+   "act": "open",
+   "q": {
+    "pp": [
+     "ăpĕrĭō",
+     "ăpĕrīrĕ",
+     "ăpĕrŭī",
+     "ăpĕrtŭm"
+    ]
+   }
   },
   {
    "l": "resero",
@@ -1047,7 +1415,15 @@
     "reseratum"
    ],
    "gloss": "unbar, unlock",
-   "act": "open"
+   "act": "open",
+   "q": {
+    "pp": [
+     "rĕsĕrō",
+     "rĕsĕrārĕ",
+     "rĕsĕrāvī",
+     "rĕsĕrātŭm"
+    ]
+   }
   },
   {
    "l": "pateo",
@@ -1060,7 +1436,15 @@
    ],
    "intr": true,
    "gloss": "lie open",
-   "act": "open"
+   "act": "open",
+   "q": {
+    "pp": [
+     "pătĕō",
+     "pătērĕ",
+     "pătŭī",
+     null
+    ]
+   }
   },
   {
    "l": "claudo",
@@ -1072,7 +1456,15 @@
     "clausum"
    ],
    "gloss": "close, shut",
-   "act": "close"
+   "act": "close",
+   "q": {
+    "pp": [
+     "claudō",
+     "claudĕrĕ",
+     "clausī",
+     "clausŭm"
+    ]
+   }
   },
   {
    "l": "frango",
@@ -1084,7 +1476,15 @@
     "fractum"
    ],
    "gloss": "break, shatter",
-   "act": "break"
+   "act": "break",
+   "q": {
+    "pp": [
+     "frăngō",
+     "frăngĕrĕ",
+     "frēgī",
+     "frāctŭm"
+    ]
+   }
   },
   {
    "l": "rumpo",
@@ -1096,7 +1496,15 @@
     "ruptum"
    ],
    "gloss": "burst, break",
-   "act": "break"
+   "act": "break",
+   "q": {
+    "pp": [
+     "rŭmpō",
+     "rŭmpĕrĕ",
+     "rūpī",
+     "rŭptŭm"
+    ]
+   }
   },
   {
    "l": "solvo",
@@ -1108,7 +1516,15 @@
     "solutum"
    ],
    "gloss": "loosen, dissolve",
-   "act": "break"
+   "act": "break",
+   "q": {
+    "pp": [
+     "sŏlvō",
+     "sŏlvĕrĕ",
+     "sŏlvī",
+     "sŏlūtŭm"
+    ]
+   }
   },
   {
    "l": "fodio",
@@ -1120,7 +1536,15 @@
     "fossum"
    ],
    "gloss": "dig",
-   "act": "dig"
+   "act": "dig",
+   "q": {
+    "pp": [
+     "fŏdĭō",
+     "fŏdĕrĕ",
+     "fōdī",
+     "fŏssŭm"
+    ]
+   }
   },
   {
    "l": "rapio",
@@ -1132,7 +1556,15 @@
     "raptum"
    ],
    "gloss": "seize, tear away",
-   "act": "detach"
+   "act": "detach",
+   "q": {
+    "pp": [
+     "răpĭō",
+     "răpĕrĕ",
+     "răpŭī",
+     "răptŭm"
+    ]
+   }
   },
   {
    "l": "eripio",
@@ -1144,7 +1576,15 @@
     "ereptum"
    ],
    "gloss": "snatch away, tear out",
-   "act": "detach"
+   "act": "detach",
+   "q": {
+    "pp": [
+     "ērĭpĭō",
+     "ērĭpĕrĕ",
+     "ērĭpŭī",
+     "ērĕptŭm"
+    ]
+   }
   },
   {
    "l": "avello",
@@ -1156,7 +1596,15 @@
     "avulsum"
    ],
    "gloss": "tear off",
-   "act": "detach"
+   "act": "detach",
+   "q": {
+    "pp": [
+     "āvĕllō",
+     "āvĕllĕrĕ",
+     "āvĕllī",
+     "āvŭlsŭm"
+    ]
+   }
   },
   {
    "l": "moveo",
@@ -1168,7 +1616,15 @@
     "motum"
    ],
    "gloss": "move",
-   "act": "move"
+   "act": "move",
+   "q": {
+    "pp": [
+     "mŏvĕō",
+     "mŏvērĕ",
+     "mōvī",
+     "mōtŭm"
+    ]
+   }
   },
   {
    "l": "levo",
@@ -1180,7 +1636,15 @@
     "levatum"
    ],
    "gloss": "lift, raise",
-   "act": "raise"
+   "act": "raise",
+   "q": {
+    "pp": [
+     "lĕvō",
+     "lĕvārĕ",
+     "lĕvāvī",
+     "lĕvātŭm"
+    ]
+   }
   },
   {
    "l": "tollo",
@@ -1192,7 +1656,15 @@
     "sublatum"
    ],
    "gloss": "lift up",
-   "act": "raise"
+   "act": "raise",
+   "q": {
+    "pp": [
+     "tŏllō",
+     "tŏllĕrĕ",
+     "sŭstŭlī",
+     "sŭblātŭm"
+    ]
+   }
   },
   {
    "l": "iacio",
@@ -1204,7 +1676,15 @@
     "iactum"
    ],
    "gloss": "throw, hurl",
-   "act": "throw"
+   "act": "throw",
+   "q": {
+    "pp": [
+     "ĭăcĭō",
+     "ĭăcĕrĕ",
+     "ĭēcī",
+     "ĭăctŭm"
+    ]
+   }
   },
   {
    "l": "mitto",
@@ -1216,7 +1696,15 @@
     "missum"
    ],
    "gloss": "send, hurl",
-   "act": "throw"
+   "act": "throw",
+   "q": {
+    "pp": [
+     "mĭttō",
+     "mĭttĕrĕ",
+     "mīsī",
+     "mĭssŭm"
+    ]
+   }
   },
   {
    "l": "ferio",
@@ -1228,7 +1716,15 @@
     null
    ],
    "gloss": "strike",
-   "act": "strike"
+   "act": "strike",
+   "q": {
+    "pp": [
+     "fĕrĭō",
+     "fĕrīrĕ",
+     null,
+     null
+    ]
+   }
   },
   {
    "l": "traho",
@@ -1240,7 +1736,15 @@
     "tractum"
    ],
    "gloss": "drag, pull",
-   "act": "pull"
+   "act": "pull",
+   "q": {
+    "pp": [
+     "trăhō",
+     "trăhĕrĕ",
+     "trāxī",
+     "trăctŭm"
+    ]
+   }
   },
   {
    "l": "pello",
@@ -1252,7 +1756,15 @@
     "pulsum"
    ],
    "gloss": "push, drive",
-   "act": "push"
+   "act": "push",
+   "q": {
+    "pp": [
+     "pĕllō",
+     "pĕllĕrĕ",
+     "pĕpŭlī",
+     "pŭlsŭm"
+    ]
+   }
   },
   {
    "l": "cado",
@@ -1265,7 +1777,15 @@
    ],
    "intr": true,
    "gloss": "fall",
-   "act": "fall"
+   "act": "fall",
+   "q": {
+    "pp": [
+     "cădō",
+     "cădĕrĕ",
+     "cĕcĭdī",
+     "cāsŭm"
+    ]
+   }
   },
   {
    "l": "volo",
@@ -1278,7 +1798,15 @@
    ],
    "intr": true,
    "gloss": "fly",
-   "act": "raise"
+   "act": "raise",
+   "q": {
+    "pp": [
+     "vŏlō",
+     "vŏlārĕ",
+     "vŏlāvī",
+     "vŏlātŭm"
+    ]
+   }
   },
   {
    "l": "sto",
@@ -1291,7 +1819,15 @@
    ],
    "intr": true,
    "gloss": "stand still, stop",
-   "act": "stop"
+   "act": "stop",
+   "q": {
+    "pp": [
+     "stō",
+     "stārĕ",
+     "stĕtī",
+     "stătŭm"
+    ]
+   }
   },
   {
    "l": "ardeo",
@@ -1304,7 +1840,15 @@
    ],
    "intr": true,
    "gloss": "burn, be on fire",
-   "act": "burn"
+   "act": "burn",
+   "q": {
+    "pp": [
+     "ărdĕō",
+     "ărdērĕ",
+     "ārsī",
+     "ārsŭm"
+    ]
+   }
   },
   {
    "l": "uro",
@@ -1316,7 +1860,15 @@
     "ustum"
    ],
    "gloss": "burn",
-   "act": "burn"
+   "act": "burn",
+   "q": {
+    "pp": [
+     "ūrō",
+     "ūrĕrĕ",
+     "ŭssī",
+     "ŭstŭm"
+    ]
+   }
   },
   {
    "l": "incendo",
@@ -1328,7 +1880,15 @@
     "incensum"
    ],
    "gloss": "set on fire",
-   "act": "burn"
+   "act": "burn",
+   "q": {
+    "pp": [
+     "ĭncĕndō",
+     "ĭncĕndĕrĕ",
+     "ĭncĕndī",
+     "ĭncēnsŭm"
+    ]
+   }
   },
   {
    "l": "accendo",
@@ -1340,7 +1900,15 @@
     "accensum"
    ],
    "gloss": "kindle",
-   "act": "burn"
+   "act": "burn",
+   "q": {
+    "pp": [
+     "ăccĕndō",
+     "ăccĕndĕrĕ",
+     "ăccĕndī",
+     "ăccēnsŭm"
+    ]
+   }
   },
   {
    "l": "exstinguo",
@@ -1352,7 +1920,15 @@
     "exstinctum"
    ],
    "gloss": "extinguish",
-   "act": "extinguish"
+   "act": "extinguish",
+   "q": {
+    "pp": [
+     "ĕxstĭngŭō",
+     "ĕxstĭngŭĕrĕ",
+     "ĕxstīnxī",
+     "ĕxstīnctŭm"
+    ]
+   }
   },
   {
    "l": "refrigero",
@@ -1364,7 +1940,15 @@
     "refrigeratum"
    ],
    "gloss": "cool",
-   "act": "cool"
+   "act": "cool",
+   "q": {
+    "pp": [
+     "rĕfrīgĕrō",
+     "rĕfrīgĕrārĕ",
+     "rĕfrīgĕrāvī",
+     "rĕfrīgĕrātŭm"
+    ]
+   }
   },
   {
    "l": "calefacio",
@@ -1376,7 +1960,15 @@
     "calefactum"
    ],
    "gloss": "heat",
-   "act": "heat"
+   "act": "heat",
+   "q": {
+    "pp": [
+     "călĕfăcĭō",
+     "călĕfăcĕrĕ",
+     "călĕfēcī",
+     "călĕfăctŭm"
+    ]
+   }
   },
   {
    "l": "gelo",
@@ -1388,7 +1980,15 @@
     "gelatum"
    ],
    "gloss": "freeze",
-   "act": "freeze"
+   "act": "freeze",
+   "q": {
+    "pp": [
+     "gĕlō",
+     "gĕlārĕ",
+     "gĕlāvī",
+     "gĕlātŭm"
+    ]
+   }
   },
   {
    "l": "sano",
@@ -1400,7 +2000,15 @@
     "sanatum"
    ],
    "gloss": "heal",
-   "act": "heal"
+   "act": "heal",
+   "q": {
+    "pp": [
+     "sānō",
+     "sānārĕ",
+     "sānāvī",
+     "sānātŭm"
+    ]
+   }
   },
   {
    "l": "iungo",
@@ -1412,7 +2020,15 @@
     "iunctum"
    ],
    "gloss": "join, attach",
-   "act": "join"
+   "act": "join",
+   "q": {
+    "pp": [
+     "ĭŭngō",
+     "ĭŭngĕrĕ",
+     "ĭūnxī",
+     "ĭūnctŭm"
+    ]
+   }
   },
   {
    "l": "neco",
@@ -1424,7 +2040,15 @@
     "necatum"
    ],
    "gloss": "kill",
-   "act": "kill"
+   "act": "kill",
+   "q": {
+    "pp": [
+     "nĕcō",
+     "nĕcārĕ",
+     "nĕcāvī",
+     "nĕcātŭm"
+    ]
+   }
   },
   {
    "l": "occido",
@@ -1436,7 +2060,15 @@
     "occisum"
    ],
    "gloss": "kill",
-   "act": "kill"
+   "act": "kill",
+   "q": {
+    "pp": [
+     "ŏccīdō",
+     "ŏccīdĕrĕ",
+     "ŏccīdī",
+     "ŏccīsŭm"
+    ]
+   }
   },
   {
    "l": "morior",
@@ -1450,7 +2082,15 @@
    ],
    "intr": true,
    "gloss": "die",
-   "act": "kill"
+   "act": "kill",
+   "q": {
+    "pp": [
+     "mŏrĭŏr",
+     "mŏrī",
+     null,
+     "mŏrtŭŭm"
+    ]
+   }
   },
   {
    "l": "tueor",
@@ -1463,7 +2103,15 @@
     "tuitum"
    ],
    "gloss": "protect, guard",
-   "act": "ward"
+   "act": "ward",
+   "q": {
+    "pp": [
+     "tŭĕŏr",
+     "tŭērī",
+     null,
+     "tŭĭtŭm"
+    ]
+   }
   },
   {
    "l": "protego",
@@ -1475,7 +2123,15 @@
     "protectum"
    ],
    "gloss": "shield, protect",
-   "act": "ward"
+   "act": "ward",
+   "q": {
+    "pp": [
+     "prōtĕgō",
+     "prōtĕgĕrĕ",
+     "prōtēxī",
+     "prōtēctŭm"
+    ]
+   }
   },
   {
    "l": "defendo",
@@ -1487,7 +2143,15 @@
     "defensum"
    ],
    "gloss": "defend",
-   "act": "ward"
+   "act": "ward",
+   "q": {
+    "pp": [
+     "dēfĕndō",
+     "dēfĕndĕrĕ",
+     "dēfĕndī",
+     "dēfēnsŭm"
+    ]
+   }
   },
   {
    "l": "luceo",
@@ -1500,7 +2164,15 @@
    ],
    "intr": true,
    "gloss": "shine",
-   "act": "light"
+   "act": "light",
+   "q": {
+    "pp": [
+     "lūcĕō",
+     "lūcērĕ",
+     "lūxī",
+     null
+    ]
+   }
   },
   {
    "l": "creo",
@@ -1512,7 +2184,15 @@
     "creatum"
    ],
    "gloss": "create",
-   "act": "create"
+   "act": "create",
+   "q": {
+    "pp": [
+     "crĕō",
+     "crĕārĕ",
+     "crĕāvī",
+     "crĕātŭm"
+    ]
+   }
   },
   {
    "l": "fio",
@@ -1538,7 +2218,15 @@
     "evulsum"
    ],
    "gloss": "pluck out, uproot",
-   "act": "detach"
+   "act": "detach",
+   "q": {
+    "pp": [
+     "ēvĕllō",
+     "ēvĕllĕrĕ",
+     "ēvĕllī",
+     "ēvŭlsŭm"
+    ]
+   }
   },
   {
    "l": "fluo",
@@ -1556,7 +2244,15 @@
     2,
     16,
     31
-   ]
+   ],
+   "q": {
+    "pp": [
+     "flŭō",
+     "flŭĕrĕ",
+     "flūxī",
+     "flūxŭm"
+    ]
+   }
   },
   {
    "l": "impedio",
@@ -1567,7 +2263,15 @@
     "impedivi",
     "impeditum"
    ],
-   "gloss": "hinder, prevent (frames a clause: what it governs does not happen)"
+   "gloss": "hinder, prevent (frames a clause: what it governs does not happen)",
+   "q": {
+    "pp": [
+     "ĭmpĕdĭō",
+     "ĭmpĕdīrĕ",
+     "ĭmpĕdīvī",
+     "ĭmpĕdītŭm"
+    ]
+   }
   }
  ],
  "particles": {
@@ -1678,6 +2382,121 @@
    "istud",
    "istum",
    "istam"
-  ]
+  ],
+  "q": {
+   "non": "nōn",
+   "ne": "nē",
+   "haud": "haud",
+   "nec": "nĕc",
+   "neque": "nĕqŭĕ",
+   "in": "ĭn",
+   "ad": "ăd",
+   "contra": "cŏntrā",
+   "super": "sŭpĕr",
+   "sub": "sŭb",
+   "per": "pĕr",
+   "ex": "ĕx",
+   "e": "ē",
+   "ab": "ăb",
+   "a": "ā",
+   "de": "dē",
+   "cum": "cŭm",
+   "sine": "sĭnĕ",
+   "celeriter": "cĕlĕrĭtĕr",
+   "cito": "cĭtō",
+   "uehementer": "vĕhĕmĕntĕr",
+   "leniter": "lēnĭtĕr",
+   "sensim": "sēnsĭm",
+   "paulatim": "paulātĭm",
+   "ualde": "văldē",
+   "fortiter": "fŏrtĭtĕr",
+   "maxime": "măxĭmē",
+   "sursum": "sursŭm",
+   "deorsum": "dĕōrsŭm",
+   "procul": "prŏcŭl",
+   "longe": "lŏngē",
+   "prope": "prŏpĕ",
+   "statim": "stătĭm",
+   "nunc": "nŭnc",
+   "iam": "ĭăm",
+   "semper": "sĕmpĕr",
+   "diu": "dĭū",
+   "omnino": "ŏmnīnō",
+   "prorsus": "prōrsŭs",
+   "retro": "rĕtrō",
+   "semel": "sĕmĕl",
+   "bis": "bĭs",
+   "ter": "tĕr",
+   "minus": "mĭnŭs",
+   "magis": "măgĭs",
+   "o": "ō",
+   "et": "ĕt",
+   "atque": "ătqŭĕ",
+   "ac": "ăc",
+   "que": "qŭĕ",
+   "sed": "sĕd",
+   "autem": "autĕm",
+   "enim": "ĕnĭm",
+   "uero": "vērō",
+   "igitur": "ĭgĭtŭr",
+   "ut": "ŭt",
+   "uti": "ŭtī",
+   "quin": "qŭīn",
+   "quominus": "qŭōmĭnŭs",
+   "ego": "ĕgŏ",
+   "me": "mē",
+   "mihi": "mĭhi",
+   "mei": "mĕī",
+   "nos": "nōs",
+   "nobis": "nōbīs",
+   "tu": "tū",
+   "te": "tē",
+   "tibi": "tĭbi",
+   "tui": "tŭī",
+   "hic": "hĭc",
+   "haec": "haec",
+   "hoc": "hŏc",
+   "hunc": "hŭnc",
+   "hanc": "hănc",
+   "huius": "hŭĭŭs",
+   "ille": "ĭllĕ",
+   "illa": "ĭllă",
+   "illud": "ĭllŭd",
+   "illum": "ĭllŭm",
+   "illam": "ĭllăm",
+   "illius": "ĭllīŭs",
+   "is": "ĭs",
+   "ea": "ĕă",
+   "id": "ĭd",
+   "eum": "ĕŭm",
+   "eam": "ĕăm",
+   "eius": "ĕĭŭs",
+   "iste": "ĭstĕ",
+   "ista": "ĭstă",
+   "istud": "ĭstŭd",
+   "istum": "ĭstŭm",
+   "istam": "ĭstăm",
+   "si": "sī",
+   "nisi": "nĭsĭ",
+   "ubi": "ŭbĭ",
+   "quando": "qŭăndō",
+   "dum": "dŭm",
+   "quia": "qŭĭă",
+   "quoniam": "qŭŏnĭăm",
+   "postquam": "pŏstqŭăm",
+   "antequam": "ăntĕqŭăm",
+   "priusquam": "prĭŭsqŭăm",
+   "quam": "qŭăm",
+   "nam": "năm",
+   "tum": "tŭm",
+   "tam": "tăm",
+   "ita": "ĭtă",
+   "sic": "sīc",
+   "ergo": "ĕrgō",
+   "quod": "qŭŏd",
+   "uel": "vĕl",
+   "aut": "aut",
+   "neue": "nēvĕ"
+  }
  }
 }

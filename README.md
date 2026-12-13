@@ -36,12 +36,13 @@ Every word does what its official Latin definition says, and those definitions a
   - Verbs: *movere, mutare, dividere, iungere, facere, dicere, sentire, esse*.
   - Nouns: *res* (anything at all), *terra, aqua, aer, ignis, anima, lux, locus, pars, verbum*, and a few more.
   - Adjectives for qualities: *calidus, durus, ruber*, and others.
-- **Every other word is defined in lower words**, with no circles. For example:
+- **Every word has a number** (`n` in the source): basic words and grammar are 0, and a definition may use only words with a lower number than its own. The build refuses any other. So no word can be defined, however indirectly, by itself. Compounds get their number computed, one above the highest word they are made of.
+- **Every other word is defined in lower words**. For example:
   - *venire* = "ad locutorem huius verbi moveri"
   - *locutor* = "is qui loquitur"
   - *loqui* = "verba dicere"
 
-  The build refuses a cycle, and refuses a word used but never defined. Grammar words need no definition.
+  The build refuses a word used but never defined. Grammar words need no definition.
 - **A word can be defined in several ways, in order.** The magic does the one that can happen most easily. *aperire* = "aliquid ex ostio movere" or "aliquid in partes dividere", so a door swings on its hinges and a stone is cut open. A definition of several acts does them in turn. For example, *fodere* is "dividere et ex loco suo movere".
 - **Compound verbs are defined by their parts.** *effluere* = "ex aliquo" plus the definition of *fluere*. The prefixes that say where are applied this way, to bases whose compounds keep their physical sense.
 - **Nouns say what they are and what they do.** The genus tells the magic what to look for: *pars* finds any part, and *res* finds anything. The relative clauses are the thing's work, each followed by what happens when it fails. For example:
@@ -52,6 +53,29 @@ Every word does what its official Latin definition says, and those definitions a
   - a spell comes down to the same basic act. "sanguis meus fluat" moves blood, as *rigare* does.
   - a spell moves the broken part or joins it shut.
 - **A word with no definition yet means nothing to the magic.** A spell that uses it fizzles and says so. The codex marks such words *nondum definitum*.
+
+## Vowel quantity: the long vowels must be marked
+
+The spell bar takes no capitals: holding **Shift** on a vowel types it long (ā ē ī ō ū ȳ), and Shift on a consonant types the small letter.
+
+- **Every form knows its quantities** (`q`, in `src/latin.js`). The endings are written with their long vowels. Latin's own laws then shorten them by rule:
+  - before another vowel (*audiō, moneō*; but *diēī*);
+  - before final -m, -t, -r (*amem, amat, amer*);
+  - before -nt and -nd (*amant, amandus*), but not before -ns (*amāns*).
+- **Stem quantities come from the dictionary.** The core words carry them in `lexicon.src.json` (`q`). A vowel whose length is not known accepts either spelling, so no player is failed on a length the game cannot vouch for. The wider vocabulary has none yet.
+- **The parser keeps only the readings whose marks agree with what was typed.** So *rosā* is ablative, *rosa* nominative, and *sāna mē* is "healthy me" while *sānā mē* is "heal me". A word that agrees with no reading strikes like a misspelling, and the game shows how it should be marked. Grammar corrections suggest marked forms too.
+- **The definitions are written with macrons**, and the build refuses one whose marks disagree with the morphology.
+
+## The sentence picks the thing
+
+Before nearness breaks a tie, the rest of the sentence chooses among the things a noun could mean.
+
+- **Where the thing is now must be true of it.** *ex/ab/dē* and *in* with the ablative say this. *lignum ex aquā movētur* and *lignum in aquā movētur* take the wood that lies in the water. A material counts when a tile of it touches the thing; anything else when the thing is part of it or within a body's length.
+- **Where it is to end up should not be true already.** *in* with the accusative, *sursum*, *deōrsum*, *procul* and *prope* say this. *lignum in aquam movētur* prefers the wood that is not yet in the water.
+
+## Names
+
+Every player must give a name before a game starts. The name cannot be a Latin word, and it becomes a defined word of that game ("hic homō", numbered one above *homō*). It is listed in the codex.
 
 ## The grammar
 

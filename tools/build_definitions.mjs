@@ -1,8 +1,9 @@
 // Compile the magic's own dictionary: data/definitiones.src.json -> data/definitiones.json
 //   node tools/build_definitions.mjs
 // Every definition is read with the game's own Latin morphology. The build fails if a definition uses a word
-// that has no definition and is not basic, or if any word is defined, however indirectly, by itself.
-// Each word gets its level: basic words are 0; a word is one more than the highest word in its definitions.
+// that has no definition and is not basic, or if any word's number is not higher than every word it is defined by.
+// Every word has a number (n): basic words and words of grammar are 0, and a definition may use only words with a
+// lower number than its own. So no word can be defined, however indirectly, by itself.
 // Nouns that are parts of a body give the body's officia: what each part does, and what its loss costs.
 import fs from 'fs';
 import { Lexicon } from '../src/latin.js';
@@ -30,7 +31,8 @@ for (const [g, kind] of [['verba', 'verb'], ['nomina', 'noun'], ['adiectiva', 'a
   for (const [w, e] of Object.entries(S[g])) {
     const l = bare(w);
     if (!lex.entries.has(w) && !lex.lemmaOf(w)) errors.push(`${w}: defined, but not in the lexicon (no one could say it)`);
-    const entry = { d: e.d, plin: e.plin || null, W: e.W ? Object.fromEntries(Object.entries(e.W).map(([k, v]) => [bare(k), v])) : null, semel: (e.semel || []).map(bare), note: e.note || null, ast: [] };
+    if (!Number.isInteger(e.n) || e.n < 0) errors.push(`${w}: has no number ("n"): every word is numbered, and uses only lower ones`);
+    const entry = { n: e.n, d: e.d, plin: e.plin || null, W: e.W ? Object.fromEntries(Object.entries(e.W).map(([k, v]) => [bare(k), v])) : null, semel: (e.semel || []).map(bare), note: e.note || null, ast: [] };
     for (const text of e.d) {
       if (text.startsWith('@')) { entry.alias = text.slice(1) ? bare(text.slice(1)) : null; continue; }
       try { entry.ast.push(parseDef(lex, text, kind)); }
@@ -42,10 +44,10 @@ for (const [g, kind] of [['verba', 'verb'], ['nomina', 'noun'], ['adiectiva', 'a
 
 // a compound of a defined verb is defined by its prefix, said in Latin, and the base word's definitions:
 // "effluo" = "ex aliquo" + "sicut aqua moveri". Only prefixes that say where, and only bases that do something.
-const PREFIX = [['circum', 'circa aliquid'], ['trans', 'trans aliquid'], ['inter', 'inter alia'], ['super', 'supra aliquid'], ['ex', 'ex aliquo'], ['ef', 'ex aliquo'], ['e', 'ex aliquo'],
-  ['abs', 'ab aliquo'], ['ab', 'ab aliquo'], ['de', 'deorsum'], ['dis', 'in partes'], ['dif', 'in partes'], ['di', 'in partes'], ['red', 'retro'], ['re', 'retro'],
+const PREFIX = [['circum', 'circā aliquid'], ['trans', 'trāns aliquid'], ['inter', 'inter alia'], ['super', 'suprā aliquid'], ['ex', 'ex aliquō'], ['ef', 'ex aliquō'], ['e', 'ex aliquō'],
+  ['abs', 'ab aliquō'], ['ab', 'ab aliquō'], ['de', 'deōrsum'], ['dis', 'in partēs'], ['dif', 'in partēs'], ['di', 'in partēs'], ['red', 'retrō'], ['re', 'retrō'],
   ['per', 'per aliquid'], ['sub', 'sursum'], ['suf', 'sursum'], ['sus', 'sursum'], ['ad', 'ad aliquid'], ['af', 'ad aliquid'], ['ac', 'ad aliquid'], ['ap', 'ad aliquid'], ['ar', 'ad aliquid'], ['at', 'ad aliquid'],
-  ['in', 'in aliquid'], ['im', 'in aliquid'], ['ob', 'contra aliquid'], ['of', 'contra aliquid'], ['pro', 'ante']];
+  ['in', 'in aliquid'], ['im', 'in aliquid'], ['ob', 'contrā aliquid'], ['of', 'contrā aliquid'], ['pro', 'ante']];
 // bases whose compounds keep the physical sense of their parts (ad-fluo, ef-fringo, ex-traho); "-cedo" is not "cado",
 // "dirigo" is from "rego", and "prohibeo", "invenio", "intueor" long ago stopped meaning what their parts say
 const DOES = new Set(['fluo', 'fundo', 'rumpo', 'frango', 'uro', 'mitto', 'pello', 'traho', 'duco', 'pono', 'moueo', 'tollo', 'iacio', 'fodio', 'curro', 'soluo', 'aperio', 'uolo', 'neco', 'morior', 'loquor', 'luceo', 'leuo', 'spiro', 'edo', 'flecto', 'rapio', 'cado']);
@@ -61,12 +63,12 @@ for (const e of src.extra.verbs) {
     let base = cands.find(r => DOES.has(r) || (basic.has(r) && D.basic[r]?.kind === 'verb'));
     if (!base && rest === 'uenio' && UENIO_OK.has(p)) base = 'uenio';
     if (!base) continue;
-    const baseDefs = basic.has(base) ? [`aliquid ${bare(base) === 'moueo' ? 'movere' : null}`] : S.verba[Object.keys(S.verba).find(w => bare(w) === base)].d;
+    const baseDefs = basic.has(base) ? [`aliquid ${bare(base) === 'moueo' ? 'movēre' : null}`] : S.verba[Object.keys(S.verba).find(w => bare(w) === base)].d;
     if (baseDefs.some(d => !d || d.includes('null'))) continue;
     const entry = { d: baseDefs.map(d => `${phrase} ${d}`), plin: null, W: null, semel: [], note: `ex compositione: ${p}- + ${lex.cite(lex.lemmaOf(base, 'verb') || base)}`, ast: [], compound: { p, base } };
     try { for (const t of entry.d) entry.ast.push(parseDef(lex, t, 'verb')); }
     catch (err) { break; }                      // a compound that will not read as its parts is left undefined
-    D.verba[l] = entry; compounds.push(l);
+    D.verba[l] = entry; compounds.push(l);      // its number: one above the highest word it is made of (set below)
     break;
   }
 }
@@ -76,24 +78,24 @@ const defined = (l) => basic.has(l) || D.verba[l] || D.nomina[l] || D.adiectiva[
 const uses = {};
 for (const g of ['verba', 'nomina', 'adiectiva']) for (const [l, e] of Object.entries(D[g])) {
   const s = new Set();
-  for (const a of e.ast) for (const x of wordsOf(a)) if (x && x !== l) s.add(x);
+  for (const a of e.ast) for (const x of wordsOf(a)) if (x) s.add(x);
   if (e.alias) s.add(e.alias);
   uses[l] = [...s].filter(x => !isGrammar(lex, x) || defined(x));
   for (const x of s) if (!defined(x) && !isGrammar(lex, x)) errors.push(`${l}: uses "${x}", which has no definition`);
 }
-// no circles; levels
-const level = {}, state = {};
-function lv(l, path) {
-  if (basic.has(l) || !uses[l]) return 0;
-  if (state[l] === 'done') return level[l];
-  if (state[l] === 'open') { errors.push(`circular: ${[...path, l].join(' -> ')}`); return 0; }
-  state[l] = 'open';
-  let m = 0;
-  for (const x of uses[l]) if (x !== l) m = Math.max(m, lv(x, [...path, l]));
-  state[l] = 'done';
-  return (level[l] = m + 1);
+// numbers: every word uses only words numbered lower than itself (basic words and grammar are 0)
+const level = {};
+const numOf = (x) => basic.has(x) || (isGrammar(lex, x) && !D.verba[x] && !D.nomina[x] && !D.adiectiva[x]) ? 0 : (D.verba[x] || D.nomina[x] || D.adiectiva[x])?.n;
+for (const l of compounds) D.verba[l].n = Math.max(0, ...uses[l].map(x => numOf(x) ?? 0)) + 1;
+for (const l of Object.keys(uses)) {
+  const n = numOf(l); level[l] = n;
+  if (n == null) continue;
+  for (const x of uses[l]) {
+    const m = numOf(x);
+    if (x === l) errors.push(`${l} (${n}): is defined by itself`);
+    else if (m != null && m >= n) errors.push(`${l} (${n}): uses "${x}" (${m}), which is not lower`);
+  }
 }
-for (const l of Object.keys(uses)) lv(l, []);
 D.level = level;
 
 // ---------- nouns: what in the world each one finds (the engine's world kinds; others find what falls under them)
