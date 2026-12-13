@@ -59,8 +59,8 @@ function convert(line) {
     else if (a === 2 && (b === 1 || b === 4) && g !== 'n') e = { l: s1 + 'us', d: 2, g };
     else if (a === 2 && (b === 2 || b === 4)) e = { l: s1 + 'um', d: 2, g: 'n' };
     else if (a === 2 && b === 3) e = { l: s1, d: 2, g, st: s2 };
-    else if (a === 3 && (b === 1 || b === 3) && g !== 'n') e = { l: s1, d: 3, g, gen: s2 + 'is', ...(b === 3 ? { i: true } : {}) };
-    else if (a === 3 && (b === 2 || b === 4)) e = { l: s1, d: 3, g: 'n', gen: s2 + 'is', ...(b === 4 ? { i: true } : {}) };
+    else if (a === 3 && (b === 1 || b === 3) && g !== 'n') e = !s2 ? { l: s1, d: 'fixed', g } : { l: s1, d: 3, g, gen: s2 + 'is', ...(b === 3 ? { i: true } : {}) };
+    else if (a === 3 && (b === 2 || b === 4)) e = !s2 ? { l: s1, d: 'fixed', g: 'n' } : { l: s1, d: 3, g: 'n', gen: s2 + 'is', ...(b === 4 ? { i: true } : {}) };
     else if (a === 4 && b === 1) e = { l: s1 + 'us', d: 4, g };
     else if (a === 4 && b === 2) e = { l: s1 + 'u', d: '4n', g: 'n' };
     else if (a === 5 && b === 1) e = { l: s1 + 'es', d: 5, g: 'f' };
@@ -84,7 +84,7 @@ function convert(line) {
     let e = null;
     if (a === 1 && (b === 1 || b === 3)) e = { l: s1 + 'us', d: 12, st: s2 };     // 1 3: unus, solus, totus (genitive -ius)
     else if (a === 1 && b === 2) e = { l: s1, d: 12, st: s2 };
-    else if (a === 3 && b === 1) e = { l: s1, d: 3, n: s1, gen: s2 + 'is' };
+    else if (a === 3 && b === 1) e = !s2 ? { l: s1, d: 'fixed' } : { l: s1, d: 3, n: s1, gen: s2 + 'is' };
     else if (a === 3 && b === 2) e = { l: s1 + 'is', d: 3, n: s1 + 'e', gen: s2 + 'is' };
     else if (a === 3 && b === 3) e = { l: s1, d: 3, n: s2 + 'e', gen: s2 + 'is' };
     if (!e || !s1) return null;

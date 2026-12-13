@@ -111,6 +111,7 @@ How it was built:
 - Every candidate entry was converted to our own declension and conjugation format.
 - An entry was kept if one of its generated forms, or one of its four stems plus a regular ending, occurs in books 1 to 7.
 - `tools/import_whitaker.mjs /path/to/DICTLINE.GEN` regenerates `data/lexicon.wide.json`. Then run `node tools/build_codex.mjs`.
+- Words are recognised on demand, not from a stored list of every form. Each dictionary lemma is indexed under its stems. A typed word is checked only against the lemmas whose stem it begins with; their paradigms are generated then and cached. The hand-made words, pronouns and particles are a small stored table, and their forms take precedence. A misspelling is matched against the lemmas reachable from the word or from the word with one slip mended: every form one slip away is found, and two slips are found when one of them is in the ending.
 
 How it behaves:
 - A correctly formed word no longer calls down lightning.

@@ -362,54 +362,152 @@ export const PREFIXES = [
   ['re', 'back'], ['con', 'together'], ['com', 'together'], ['co', 'together'], ['per', 'through'], ['sub', 'up'], ['ad', 'to'], ['ob', 'against'], ['in', 'into'], ['im', 'into'], ['pro', 'forward'],
 ];
 
+// Where every form of a dictionary lemma begins: the stems its paradigm is built on. A typed word is looked up
+// by its beginnings, and only the lemmas whose stem it starts with have their paradigm generated (then cached).
+function stemKeys(kind, e) {
+  const k = [], add = (x) => { if (x) k.push(norm(String(x))); };
+  if (kind === 'noun') {
+    if (e.d === 'fixed') { (e.forms || [e.l]).forEach(add); return k; }
+    if (e.d === 'vis') return ['ui'];
+    add(e.nom || e.l); add(e.l); add(e.st);
+    if (e.d === 1) add(e.l.replace(/a$/, ''));
+    else if (e.d === 2) add(e.g === 'n' ? e.l.replace(/um$/, '') : e.l.replace(/us$/, ''));
+    else if (e.d === 3) add(e.gen.replace(/is$/, ''));
+    else if (e.d === 4) add(e.l.replace(/us$/, ''));
+    else if (e.d === '4n') add(e.l.replace(/u$/, ''));
+    else if (e.d === 5) add(e.l.replace(/es$/, ''));
+    return k;
+  }
+  if (kind === 'adj') {
+    if (e.d === 'fixed') { (e.forms || [e.l]).forEach(add); return k; }
+    add(e.l); add(e.n); add(e.d === 12 ? (e.st || e.l.replace(/us$/, '')) : e.gen.replace(/is$/, ''));
+    return k;
+  }
+  if (['volo', 'nolo', 'malo'].includes(e.c)) return ['uo', 'ui', 'uu', 'ue', 'no', 'ma'];
+  const perf = (ps) => { if (ps) { add(ps); add(ps.slice(0, -1)); add(ps.slice(0, -2)); } };
+  if (e.c === 'eo') { const [s1, , s3, s4] = e.st, P = s1.replace(/e$/, ''); add(P); add(P + 'e'); add(P + 'i'); perf(s3); add(s4); return k; }
+  if (e.c === 'fero') { const [X, , s3, s4] = e.st; add(X); perf(s3); add(s4); return k; }
+  if (e.c === 'sumc') { const [S, V, s3] = e.st; add(S); add(V); perf(s3); if (S === 'poss') { add('posse'); add('pot'); } return k; }
+  const [, inf, pf, sup] = e.pp, c = e.c;
+  let sv;
+  if (c === 1) sv = inf.replace(/are$/, 'a').replace(/ari$/, 'a');
+  else if (c === 2) sv = inf.replace(/ere$/, 'e').replace(/eri$/, 'e');
+  else if (c === 4) sv = inf.replace(/ire$/, 'i').replace(/iri$/, 'i');
+  else if (c === 3 || c === '3io') sv = inf.replace(/ere$/, '').replace(/i$/, '');
+  add(sv); add(sv.replace(/[aei]$/, '')); add(inf); perf(pf); if (sup) add(sup.replace(/um$/, ''));
+  add({ facio: 'fac', dico: 'dic', duco: 'duc' }[bareLemma(e.l)]);
+  return k;
+}
+const GEN = { noun: nounForms, adj: adjForms, verb: verbForms };
+const keyOf = (a) => `${a.lemma}|${a.pos}|${a.case}|${a.num}|${a.gen}|${a.mood}|${a.person}|${a.morphVoice}|${a.tense}|${a.partType}|${a.role}|${a.governs}`;
+
+/** A small stored table: form -> readings (each reading once), lemma -> its forms. */
+class FormTable {
+  constructor() { this.map = new Map(); this.seen = new Map(); this.byLemma = new Map(); }
+  add(a) {
+    const k = a.form;
+    if (!this.map.has(k)) { this.map.set(k, []); this.seen.set(k, new Set()); }
+    const key = keyOf(a), seen = this.seen.get(k);
+    if (seen.has(key)) return;
+    seen.add(key); this.map.get(k).push(a);
+    const l = a.verb || a.lemma;
+    if (!this.byLemma.has(l)) this.byLemma.set(l, new Set());
+    this.byLemma.get(l).add(k);
+  }
+}
+
 export class Lexicon {
   constructor(src, attested = null) {
     this.src = src;
     this.entries = new Map();     // lemma -> entry (+ kind)
-    this.forms = new Map();       // normalized form -> [analysis]
-    this.lemmaForms = new Map();  // lemma -> Set of forms
+    this.hand = new FormTable();  // the hand-made lexicon: its forms shadow every other reading
+    this.more = new FormTable();  // pronouns, prepositions, conjunctions, adverbs of the wider vocabulary
+    this.wide = [];               // the wider vocabulary's lemmas, in dictionary order: {e, kind}
+    this.index = new Map();       // stem -> [ordinals in this.wide]
+    this.wideOf = new Map();      // lemma -> [ordinals in this.wide]
+    this.cache = new Map();       // ordinal -> Map(form -> readings), most recently used last
+    this.found = new Map();       // word -> readings (or null), most recently used last
     const keep = (l) => !attested || attested.has(l);
-    for (const e of src.nouns) if (keep(e.l)) { this.entries.set(e.l, { ...e, kind: 'noun' }); nounForms(e).forEach(a => this._add(a)); }
-    for (const e of src.adjectives) if (keep(e.l)) { this.entries.set(e.l, { ...e, kind: 'adj' }); adjForms(e).forEach(a => this._add(a)); }
-    for (const e of src.verbs) if (keep(e.l) || e.c === 'sum' || e.c === 'fio') { this.entries.set(e.l, { ...e, kind: 'verb' }); verbForms(e).forEach(a => this._add(a)); }
+    const H = (a) => this.hand.add(a);
+    for (const e of src.nouns) if (keep(e.l)) { this.entries.set(e.l, { ...e, kind: 'noun' }); nounForms(e).forEach(H); }
+    for (const e of src.adjectives) if (keep(e.l)) { this.entries.set(e.l, { ...e, kind: 'adj' }); adjForms(e).forEach(H); }
+    for (const e of src.verbs) if (keep(e.l) || e.c === 'sum' || e.c === 'fio') { this.entries.set(e.l, { ...e, kind: 'verb' }); verbForms(e).forEach(H); }
     const P = src.particles;
-    P.neg.forEach(w => this._add({ form: w, lemma: w, pos: 'neg' }));
-    Object.entries(P.prep_acc).forEach(([w, r]) => this._add({ form: w, lemma: w, pos: 'prep', governs: 'acc', role: r }));
-    Object.entries(P.prep_abl).forEach(([w, r]) => this._add({ form: norm(w), lemma: w, pos: 'prep', governs: 'abl', role: r }));
-    Object.entries(P.adverbs).forEach(([w, r]) => this._add({ form: norm(w), lemma: w, pos: 'adv', role: r }));
-    P.conj.forEach(w => this._add({ form: w, lemma: w, pos: 'conj' }));
-    Object.entries(P.self).forEach(([w, c]) => this._add({ form: w, lemma: 'ego', pos: 'pron', person: 1, case: c, num: 'sg' }));
-    Object.entries(P.you).forEach(([w, c]) => this._add({ form: w, lemma: 'tu', pos: 'pron', person: 2, case: c, num: 'sg' }));
-    P.demonstr.forEach(w => this._add({ form: w, lemma: 'is', pos: 'dem' }));
-    // the wider vocabulary (every word of Pliny's book 1, from Whitaker's dictionary): it never overrides a
-    // hand-made entry, and a form the hand-made lexicon already has keeps only the hand-made readings
+    P.neg.forEach(w => H({ form: w, lemma: w, pos: 'neg' }));
+    Object.entries(P.prep_acc).forEach(([w, r]) => H({ form: w, lemma: w, pos: 'prep', governs: 'acc', role: r }));
+    Object.entries(P.prep_abl).forEach(([w, r]) => H({ form: norm(w), lemma: w, pos: 'prep', governs: 'abl', role: r }));
+    Object.entries(P.adverbs).forEach(([w, r]) => H({ form: norm(w), lemma: w, pos: 'adv', role: r }));
+    P.conj.forEach(w => H({ form: w, lemma: w, pos: 'conj' }));
+    Object.entries(P.self).forEach(([w, c]) => H({ form: w, lemma: 'ego', pos: 'pron', person: 1, case: c, num: 'sg' }));
+    Object.entries(P.you).forEach(([w, c]) => H({ form: w, lemma: 'tu', pos: 'pron', person: 2, case: c, num: 'sg' }));
+    P.demonstr.forEach(w => H({ form: w, lemma: 'is', pos: 'dem' }));
+    // the wider vocabulary (Whitaker's dictionary over Pliny): it never overrides a hand-made entry,
+    // and a form the hand-made lexicon has keeps only the hand-made readings
     if (src.extra) {
-      const shadow = new Set(this.forms.keys());
-      const addX = (a) => { if (!shadow.has(a.form)) this._add(a); };
-      const gen = { noun: nounForms, adj: adjForms, verb: verbForms };
+      const M = (a) => { if (!this.hand.map.has(a.form)) this.more.add(a); };
       for (const [kind, list] of [['noun', src.extra.nouns], ['adj', src.extra.adjectives], ['verb', src.extra.verbs]]) {
         for (const e of list || []) {
           if (this.entries.has(e.l) || !keep(e.l)) continue;
-          let forms; try { forms = gen[kind](e); } catch { continue; }
+          let keys; try { keys = stemKeys(kind, e); } catch { continue; }       // a paradigm that cannot be built
+          const n = this.wide.push({ e, kind }) - 1;
+          if (!this.wideOf.has(e.l)) this.wideOf.set(e.l, []); this.wideOf.get(e.l).push(n);
           this.entries.set(e.l, { ...e, kind, wide: true });
-          forms.forEach(addX);
+          for (const key of new Set(keys)) { if (!this.index.has(key)) this.index.set(key, []); this.index.get(key).push(n); }
         }
       }
-      pronounForms().forEach(addX);
+      pronounForms().forEach(M);
       // pronouns with -cum fused on: mecum, tecum, secum, nobiscum, vobiscum
       for (const [f, l, person, num] of [['mecum', 'ego', 1, 'sg'], ['tecum', 'tu', 2, 'sg'], ['secum', 'sui', 3, 'sg'], ['nobiscum', 'nos', 1, 'pl'], ['vobiscum', 'vos', 2, 'pl'], ['quocum', 'qui', 3, 'sg'], ['quibuscum', 'qui', 3, 'pl']])
-        addX({ form: norm(f), lemma: l, pos: 'pron', person, case: 'abl', num, with: true });
+        M({ form: norm(f), lemma: l, pos: 'pron', person, case: 'abl', num, with: true });
       // defective verbs of saying
       for (const [l, fs] of [['aio', 'aio ais ait - - aiunt'], ['inquam', 'inquam inquis inquit inquimus inquitis inquiunt']]) {
         this.entries.set(l, { l, kind: 'verb', wide: true, intr: true, gloss: 'say' });
-        fs.split(' ').forEach((f, i) => f !== '-' && addX({ form: f, lemma: l, pos: 'verb', mood: 'ind', person: i % 3 + 1, num: i < 3 ? 'sg' : 'pl', voice: 'act', morphVoice: 'act', tense: 'pres' }));
+        fs.split(' ').forEach((f, i) => f !== '-' && M({ form: f, lemma: l, pos: 'verb', mood: 'ind', person: i % 3 + 1, num: i < 3 ? 'sg' : 'pl', voice: 'act', morphVoice: 'act', tense: 'pres' }));
       }
-      for (const [w, gov] of src.extra.prepositions || []) addX({ form: norm(w), lemma: w, pos: 'prep', governs: gov, role: null });
-      for (const w of src.extra.conjunctions || []) addX({ form: norm(w), lemma: w, pos: 'conj' });
-      for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!shadow.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this._add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
+      for (const [w, gov] of src.extra.prepositions || []) M({ form: norm(w), lemma: w, pos: 'prep', governs: gov, role: null });
+      for (const w of src.extra.conjunctions || []) M({ form: norm(w), lemma: w, pos: 'conj' });
+      for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!this.hand.map.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this.more.add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
     }
-    this.allForms = [...this.forms.keys()];
   }
+  /** The paradigm of one wider-vocabulary lemma, form -> readings (generated once, then kept while it is in use). */
+  _paradigm(n) {
+    let m = this.cache.get(n);
+    if (m) { this.cache.delete(n); this.cache.set(n, m); return m; }
+    m = new Map();
+    const { e, kind } = this.wide[n], seen = new Set();
+    let list; try { list = GEN[kind](e); } catch { list = []; }
+    for (const a of list) {
+      if (this.hand.map.has(a.form)) continue;
+      const key = a.form + '#' + keyOf(a);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!m.has(a.form)) m.set(a.form, []);
+      m.get(a.form).push(a);
+    }
+    this.cache.set(n, m);
+    if (this.cache.size > 3000) this.cache.delete(this.cache.keys().next().value);
+    return m;
+  }
+  /** The wider-vocabulary lemmas a word could belong to: those with a stem the word begins with. */
+  _candidates(w) {
+    const out = new Set();
+    for (let i = 1; i <= w.length; i++) for (const n of this.index.get(w.slice(0, i)) || []) out.add(n);
+    return [...out].sort((a, b) => a - b);
+  }
+  /** Every reading of an exact (normalized) form, or undefined. */
+  readings(w) {
+    if (this.hand.map.has(w)) return this.hand.map.get(w);
+    if (this.found.has(w)) { const r = this.found.get(w); this.found.delete(w); this.found.set(w, r); return r || undefined; }
+    const out = [];
+    for (const n of this._candidates(w)) { const r = this._paradigm(n).get(w); if (r) out.push(...r); }
+    const more = this.more.map.get(w);
+    if (more) out.push(...more);
+    const r = out.length ? out : null;
+    this.found.set(w, r);
+    if (this.found.size > 20000) this.found.delete(this.found.keys().next().value);
+    return r || undefined;
+  }
+  has(w) { return !!this.readings(w); }
   /** How a word is named: a verb by its present infinitive (fluere, velle, mori), anything else by its lemma. */
   cite(l) {
     const e = this.entries.get(l);
@@ -417,41 +515,37 @@ export class Lexicon {
     if (this._cite?.has(l)) return this._cite.get(l);
     let inf = e.pp?.[1] || null;
     if (!inf || e.c === 'sum' || e.c === 'fio') {
-      const fs = [...(this.lemmaForms.get(l) || [])].flatMap(f => this.forms.get(f).filter(a => a.lemma === l && a.mood === 'inf' && a.tense === 'pres'));
+      const fs = this.formsOf(l).flatMap(f => this.readings(f).filter(a => a.lemma === l && a.mood === 'inf' && a.tense === 'pres'));
       inf = (fs.find(a => a.morphVoice === 'act') || fs[0])?.form || l;
     }
     if (/^v/.test(l) && /^u[aeiou]/.test(inf)) inf = 'v' + inf.slice(1);      // the dictionary's v, not the parser's u: velle
     (this._cite ||= new Map()).set(l, inf);
     return inf;
   }
-  _add(a) {
-    const k = a.form;
-    if (!this.forms.has(k)) { this.forms.set(k, []); this._seen = this._seen || new Map(); this._seen.set(k, new Set()); }
-    const key = `${a.lemma}|${a.pos}|${a.case}|${a.num}|${a.gen}|${a.mood}|${a.person}|${a.morphVoice}|${a.tense}|${a.partType}|${a.role}|${a.governs}`;
-    const seen = this._seen.get(k);
-    if (seen.has(key)) return;
-    seen.add(key); this.forms.get(k).push(a);
-    const l = a.verb || a.lemma;
-    if (!this.lemmaForms.has(l)) this.lemmaForms.set(l, new Set());
-    this.lemmaForms.get(l).add(k);
+  /** Forms of a lemma (for the codex and corpus search). */
+  formsOf(lemma) {
+    const out = new Set(this.hand.byLemma.get(lemma) || []);
+    for (const n of this.wideOf.get(lemma) || []) {
+      for (const [f, list] of this._paradigm(n)) if (list.some(a => (a.verb || a.lemma) === lemma)) out.add(f);
+    }
+    for (const f of this.more.byLemma.get(lemma) || []) out.add(f);
+    return [...out];
   }
-  /** Forms of a lemma (used for corpus search). */
-  formsOf(lemma) { return [...(this.lemmaForms.get(lemma) || [])]; }
   /** Analyze one word. Returns {word, analyses, via, heard}. */
   analyze(raw) {
-    const w = norm(raw);
-    if (this.forms.has(w)) return { word: raw, analyses: this.forms.get(w), via: 'exact', heard: w };
+    const w = norm(raw), R = (x) => this.readings(x);
+    if (R(w)) return { word: raw, analyses: R(w), via: 'exact', heard: w };
     // enclitic -que
-    if (w.endsWith('que') && this.forms.has(w.slice(0, -3))) return { word: raw, analyses: this.forms.get(w.slice(0, -3)), via: 'exact', heard: w.slice(0, -3) };
+    if (w.endsWith('que') && R(w.slice(0, -3))) return { word: raw, analyses: R(w.slice(0, -3)), via: 'exact', heard: w.slice(0, -3) };
     // enclitics -ue ("or") and -ne (a question)
-    for (const enc of ['ue', 'ne']) if (w.endsWith(enc) && w.length > enc.length + 2 && this.forms.has(w.slice(0, -enc.length))) return { word: raw, analyses: this.forms.get(w.slice(0, -enc.length)), via: 'exact', heard: w.slice(0, -enc.length) };
+    for (const enc of ['ue', 'ne']) if (w.endsWith(enc) && w.length > enc.length + 2 && R(w.slice(0, -enc.length))) return { word: raw, analyses: R(w.slice(0, -enc.length)), via: 'exact', heard: w.slice(0, -enc.length) };
     // verbal prefix (ex-rapta, de-iace, dis-frange ...). Allows non-classical compounds too.
     for (const [p, meaning] of PREFIXES) {
       if (w.startsWith(p) && w.length - p.length >= 3) {
         const rest = w.slice(p.length);
         const cands = [rest, rest.replace(/^([^aeiou]*)[ei]/, '$1a'), rest.replace(/^e/, 'a'), rest.replace(/^i/, 'a')]; // vowel weakening: e-rep-tus < rap-tus, con-fic- < fac-
         for (const r of cands) {
-          const an = (this.forms.get(r) || []).filter(a => a.pos === 'verb' || a.pos === 'part');
+          const an = (R(r) || []).filter(a => a.pos === 'verb' || a.pos === 'part');
           if (an.length) return { word: raw, analyses: an.map(a => ({ ...a, prefix: p, prefixMeaning: meaning })), via: 'prefix', heard: p + '+' + r };
         }
       }
@@ -460,15 +554,34 @@ export class Lexicon {
     if (w.length >= 4) {
       const maxD = w.length >= 7 ? 2 : 1;
       let best = null, bd = 99;
-      if (!this.byLen) { this.byLen = []; for (const f of this.allForms) (this.byLen[f.length] ||= []).push(f); }
-      for (let L = w.length - maxD; L <= w.length + maxD; L++) for (const f of this.byLen[L] || []) {
+      const consider = (f) => {
+        if (Math.abs(f.length - w.length) > maxD) return;
         const d = lev(w, f, maxD);
-        if (d < bd || (d === bd && best && this.forms.get(f).length > this.forms.get(best).length)) { bd = d; best = f; }
-      }
-      if (best && bd <= maxD) return { word: raw, analyses: this.forms.get(best), via: 'fuzzy', heard: best, distance: bd };
+        if (d < bd || (d === bd && best && R(f).length > R(best).length)) { bd = d; best = f; }
+      };
+      for (const t of [this.hand, this.more]) for (const f of t.map.keys()) consider(f);
+      // the dictionary's lemmas whose stem begins the word, or begins the word with one slip mended
+      // (so every form one slip away is found; two slips, when one of them is in the ending)
+      const lemmas = new Set(this._candidates(w));
+      for (const v of edits1(w)) for (const n of this._candidates(v)) lemmas.add(n);
+      for (const n of [...lemmas].sort((a, b) => a - b)) for (const f of this._paradigm(n).keys()) consider(f);
+      if (best && bd <= maxD) return { word: raw, analyses: R(best), via: 'fuzzy', heard: best, distance: bd };
     }
     return { word: raw, analyses: [], via: 'unknown', heard: w };
   }
+}
+
+const ALPHA = 'abcdefghiklmnopqrstuxyz';
+/** Every string one slip from w: a letter dropped, added, changed, or two swapped. */
+function edits1(w) {
+  const out = new Set();
+  for (let i = 0; i <= w.length; i++) {
+    if (i < w.length) out.add(w.slice(0, i) + w.slice(i + 1));
+    if (i < w.length - 1) out.add(w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2));
+    for (const c of ALPHA) { out.add(w.slice(0, i) + c + w.slice(i)); if (i < w.length) out.add(w.slice(0, i) + c + w.slice(i + 1)); }
+  }
+  out.delete(w);
+  return out;
 }
 
 function lev(a, b, cap) {
@@ -501,8 +614,8 @@ const pickAgree = (n) => ({ case: n.case === 'voc' || n.case === 'any' ? 'nom' :
 function hint(lex, a, want) {
   if (!a || !lex) return '';
   const lemma = a.verb && a.pos === 'part' ? a.verb : a.lemma;
-  for (const [form, list] of lex.forms) {
-    for (const b of list) {
+  for (const form of lex.formsOf(lemma)) {
+    for (const b of lex.readings(form) || []) {
       if ((b.verb && b.pos === 'part' ? b.verb : b.lemma) !== lemma || b.pos !== a.pos) continue;
       if (a.pos === 'part' && b.partType !== a.partType) continue;
       if (a.pos === 'verb' && (b.mood !== a.mood || b.morphVoice !== a.morphVoice || b.tense !== a.tense)) continue;
