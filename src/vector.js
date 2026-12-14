@@ -21,7 +21,8 @@ const hash = (x, y, k = 0) => { let h = (x * 374761393 + y * 668265263 + k * 214
 /** Draw the tiles in view: x0, y0 the first tile, cols × rows of them. */
 export function drawTerrain(g, world, x0, y0, cols, rows, t) {
   const at = (x, y) => (world.in(x, y) ? MAT[world.t[y * W + x]] : 'terra');
-  const isG = (x, y) => GROUND.has(at(x, y));
+  const wet = (x, y) => world.in(x, y) && world.isLiquidId(world.t[y * W + x]);     // a stuff lying as a liquid is drawn as one
+  const isG = (x, y) => GROUND.has(at(x, y)) && !wet(x, y);
   const R = 5.5;
   const ink = new Path2D(), fills = new Map(), lights = new Map(), shades = new Map(), grass = new Path2D(), grassInk = new Path2D();
   const seams = new Path2D(), detail = [];
@@ -31,7 +32,7 @@ export function drawTerrain(g, world, x0, y0, cols, rows, t) {
     const x = x0 + i, y = y0 + j;
     if (!world.in(x, y)) continue;
     const m = at(x, y);
-    if (!GROUND.has(m)) continue;
+    if (!GROUND.has(m) || wet(x, y)) continue;
     const u = isG(x, y - 1), d = isG(x, y + 1), l = isG(x - 1, y), r = isG(x + 1, y);
     const px = x * TILE, py = y * TILE;
     const rad = [!u && !l ? R : 0, !u && !r ? R : 0, !d && !r ? R : 0, !d && !l ? R : 0];
@@ -123,14 +124,16 @@ function drawLeaves(g, world, x0, y0, cols, rows, at) {
   g.fillStyle = tone(FILL.frons, 1.2); g.fill(hi);
 }
 
-/** Water: flat, a little clear, with a bright line where it meets the air. */
+/** A body of any liquid: flat, a little clear, with a bright line where it meets the air; coloured by its stuff. */
 function drawWater(g, world, x0, y0, cols, rows, at, t) {
-  const body = new Path2D(), top = new Path2D();
+  const bodies = new Map(), top = new Path2D();
   let any = false;
   for (let j = -1; j <= rows; j++) for (let i = -1; i <= cols; i++) {
     const x = x0 + i, y = y0 + j;
-    if (at(x, y) !== 'aqua') continue;
+    const name = world.liquidAt(x, y); if (!name) continue;
     any = true;
+    const col = world.liquidColor?.(name) || '#3f86d6';
+    let body = bodies.get(col); if (!body) bodies.set(col, body = new Path2D());
     const px = x * TILE, py = y * TILE, open = at(x, y - 1) === 'air';
     if (open) {
       const wv = (k) => py + 2 + Math.sin(t * 2.5 + (px + k) / 7) * 0.9;
@@ -140,7 +143,7 @@ function drawWater(g, world, x0, y0, cols, rows, at, t) {
     } else body.rect(px - 0.3, py - 0.3, TILE + 0.6, TILE + 0.6);
   }
   if (!any) return;
-  g.fillStyle = 'rgba(63,134,214,.72)'; g.fill(body);
+  g.globalAlpha = 0.75; for (const [col, body] of bodies) { g.fillStyle = col; g.fill(body); } g.globalAlpha = 1;
   g.strokeStyle = INK; g.lineWidth = 1.6; g.stroke(top);
   g.strokeStyle = 'rgba(220,240,255,.9)'; g.lineWidth = 0.9; g.save(); g.translate(0, 1.4); g.stroke(top); g.restore();
 }

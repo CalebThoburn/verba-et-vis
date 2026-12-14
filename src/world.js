@@ -6,6 +6,26 @@ export const W = 420, H = 170;
 
 export const MAT = ['air', 'terra', 'herba', 'harena', 'saxum', 'lignum', 'arbor', 'frons', 'aqua', 'ferrum', 'argentum', 'aurum', 'gemma', 'radix', 'ramus'];
 export const M = Object.fromEntries(MAT.map((n, i) => [n, i]));
+// One rule for every liquid (ūmidus, in the definitions the player reads): it runs down and spreads, gathers into a
+// pool where it stops, and enough of it (a tile's worth) lies as a body of that liquid, which runs and levels in turn.
+// A stuff its definition makes a liquid (aqua, sanguis, …) has its own tile. Every other stuff has a second tile:
+// itself lying as a liquid (molten, or ground fine enough to pour). LIQ marks those.
+export const LIQ = new Uint8Array(256);
+export const LIQUID_OF = {};                 // stuff -> the tile it is as a liquid
+/** Make the liquid tiles. Called once, with the same data on every peer, before any world is made. */
+export function registerLiquids(materials, status = {}) {
+  if (registerLiquids.done) return; registerLiquids.done = true;
+  for (const n of Object.keys(status).filter(n => status[n] === 'liquid').sort()) {
+    if (!materials[n]) materials[n] = { hard: 0, density: 1000, c: 4186, break: 0, bond: 0, solid: false };
+    materials[n].fluid = true; materials[n].solid = false;
+    if (!(n in M)) { M[n] = MAT.length; MAT.push(n); }
+    LIQUID_OF[n] = M[n];
+  }
+  for (const n of Object.keys(materials).sort()) {
+    if (n in LIQUID_OF || n === 'air' || n === '_comment') continue;
+    LIQ[MAT.length] = 1; LIQUID_OF[n] = MAT.length; MAT.push(n);
+  }
+}
 
 export function rng(seed) {
   let a = seed >>> 0;
@@ -49,9 +69,14 @@ export class World {
     if (m === M.air || !this.mats[MAT[m]]?.ignite) this.fire[y * W + x] = 0;
     if (record) this.edits.set(y * W + x, m);
     this.updateSky(x);
+    this.onSet?.(x, y);
   }
-  isWater(x, y) { return this.in(x, y) && this.t[y * W + x] === M.aqua; }
-  solidMat(m) { return m !== M.air && !!this.mats[MAT[m]]?.solid; }
+  /** Is tile m a liquid lying in the world (a stuff that is a liquid, or one made to lie as a liquid)? */
+  isLiquidId(m) { return m !== M.air && (!!LIQ[m] || !!this.mats[MAT[m]]?.fluid); }
+  /** The stuff of the liquid at (x, y), or null. */
+  liquidAt(x, y) { if (!this.in(x, y)) return null; const m = this.t[y * W + x]; return this.isLiquidId(m) ? MAT[m] : null; }
+  isLiquid(x, y) { return this.liquidAt(x, y) !== null; }
+  solidMat(m) { return m !== M.air && !LIQ[m] && !this.mats[MAT[m]]?.fluid && !!this.mats[MAT[m]]?.solid; }
   solid(x, y) {
     if (!this.in(x, y)) return true;
     if (this.solidMat(this.t[y * W + x])) return true;
@@ -60,7 +85,7 @@ export class World {
   }
   updateSky(x) {
     let y = 0;
-    while (y < H && !this.solidMat(this.t[y * W + x]) && this.t[y * W + x] !== M.aqua) y++;
+    while (y < H && !this.solidMat(this.t[y * W + x]) && !this.isLiquidId(this.t[y * W + x])) y++;
     this.sky[x] = y;
   }
 

@@ -3,7 +3,7 @@
  "primitiva": {
   "verba": {
    "moveo": "The magic moves the thing: ½mv², mgh, and whatever holds it in place.",
-   "muto": "The magic changes what the thing is: hotter or colder (m·c·ΔT), molten (m·L), into fire, into nothing. Said with in and the accusative (mūtā lapidem in aurum; terra mūtat in aquam), the thing is made to be what that noun names.",
+   "muto": "The magic changes what the thing is: hotter or colder (m·c·ΔT), molten (m·L: then it is a liquid, see ūmidus), into fire, into nothing. Said with in and the accusative (mūtā lapidem in aurum; terra mūtat in aquam), the thing is made to be what that noun names.",
    "divido": "The magic parts the thing: fracture energy, or the bond that joins it to another.",
    "iungo": "The magic joins things: what was parted is knit again.",
    "facio": "The magic makes the thing: shaped from the nearest matter of its kind, or called out of nothing (E = mc²). With a quality (aliquid calidum facere) it changes it, as mutare.",
@@ -21,7 +21,7 @@
    "pars": "What a thing is made up of.",
    "verbum": "A word said.",
    "terra": "Earth, the first element (Plin. 2.4.10). A body of it is an object: it holds its shape.",
-   "aqua": "Water, an element (Plin. 2.4.10). A body of it is a liquid: it runs down and gathers into one.",
+   "aqua": "Water, an element (Plin. 2.4.10). It is a liquid (see ūmidus).",
    "aer": "Air, an element (Plin. 2.4.10: spiritus, quem Graeci aera appellant). It is a gas: it fills what holds it.",
    "ignis": "Fire, the highest element (Plin. 2.4.10). It is a gas: it rises.",
    "anima": "What makes a body alive.",
@@ -33,7 +33,7 @@
   "adiectiva": {
    "calidus": "hot",
    "frigidus": "cold",
-   "umidus": "wet. A stuff its definition calls ūmidus is a liquid.",
+   "umidus": "wet. A stuff its definition calls ūmidus is a liquid, and every liquid does the same: it runs down and spreads; where it stops it gathers into a pool, and pools of it that touch are one; where a tile's worth of it (216 L) lies together it is a body of that liquid, which runs down and levels itself; what falls into a body of its own stuff adds to it, into another liquid it is lost. Whatever is made to flow (fluere, sicut aqua movērī) becomes a liquid of its own stuff: molten, or ground fine enough to pour.",
    "siccus": "dry",
    "durus": "hard. A stuff its definition calls dūrus is an object.",
    "mollis": "soft",

@@ -1,4 +1,4 @@
-import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
+import { World, TILE, TILE_M, W, H, M, MAT, rng, registerLiquids, LIQUID_OF } from './world.js';
 import { Lexicon, parseSpell, parseCast, norm, shown, nameDeclension } from './latin.js';
 import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys, watchedBy } from './wards.js';
 import { resolve, useDefinitions } from './target.js';
@@ -16,6 +16,7 @@ const [lexSrc, codex, comp, book1, ls, DEFS] = await Promise.all(['data/lexicon.
 useDefinitions(DEFS);
 // what each stuff is, an object, a liquid or a gas, is what its definition makes it (definitiones: status)
 for (const [m, v] of Object.entries(comp.materials)) { const st = DEFS.status?.[m]; if (!st) continue; v.state = st; v.fluid = st === 'liquid'; v.gas = st === 'gas'; if (st !== 'object') v.solid = false; }
+registerLiquids(comp.materials, DEFS.status || {});     // every liquid lies, pools and runs by one rule (liquid.js)
 lexSrc.extra = book1;     // every word of Pliny's volumes 1-2, books 1-7 (Whitaker's dictionary); hand-made entries take precedence
 lexSrc.ls = ls.words;
 lexSrc.plinyOf = (l) => codex.lemmas[l]?.passages?.[0];     // what Lewis & Short says of each in Latin (CC BY-SA 4.0, Perseus Digital Library)
@@ -68,7 +69,7 @@ function standAt(x, y, h = 44, w = 12) {
   for (let dc = -40; dc <= 40; dc++) {
     const tx = c0 + dc; if (tx < 1 || tx >= W - 1) continue;
     for (let g = Math.max(need + 1, f0 - 30); g <= Math.min(H - 1, f0 + 30); g++) {
-      if (!world.solid(tx, g) || world.isWater(tx, g)) continue;
+      if (!world.solid(tx, g) || world.isLiquid(tx, g)) continue;
       let free = true; for (let k = 1; k <= need && free; k++) free = open(tx, g - k);
       if (!free) continue;
       const cost = Math.abs(dc) + 1.5 * Math.abs(g - f0);
@@ -105,6 +106,8 @@ function reform(p, kind, kg, body = null) {
 // ------------------------------------------------------------------ start
 function start(seed, mode) {
   world = new World(seed, comp.materials);
+  world.liquidColor = (m) => LIQ_COLOR(m);
+  world.onSet = (x, y) => liquids.wake(x, y); liquids.seeded = false; liquids.active.clear();
   { const set0 = world.set.bind(world); world.set = (x, y, m, record) => { changedTiles.add(`x:${x},${y}`); return set0(x, y, m, record); }; }
   atlas = makeTileAtlas(comp.materials);
   wreck = new Wreckage(atlas);
@@ -173,6 +176,7 @@ function absorb(s) {
 function onNet(m, from) {
   if (net.isHost && from !== 'host') net.relay(m, from);
   switch (m.t) {
+    case 'flow': if (!net.isHost) for (const [i, k] of m.c) world.set(i % W, Math.floor(i / W), k); break;     // bodies of liquid run as the host's world runs them
     case 'welcome':
       room.lenient = m.lenient; room.vis = m.vis || VIS_DEFAULT;
       start(m.seed, 'guest');
@@ -254,6 +258,12 @@ function applyFx(list, from) {
         if (f.door) { const d = world.doors.find(x => x.id === f.door); if (d) d.tint = { color: f.color, name: f.name }; }
         if (f.tiles) for (const q of f.tiles) world.tint.set(world.idx(q.x, q.y), { color: f.color, name: f.name });
         if (f.pool) { const pl = liquids.pools.find(x => x.id === f.pool); if (pl) pl.color = f.color; }
+        break;
+      }
+    case 'pour': {
+        // a thing let go as a liquid: its tiles (if it was tiles) are gone, and its stuff runs from where it was
+        if (f.tiles) for (const q of f.tiles) world.set(q.x, q.y, M.air);
+        if (f.l > 0) liquids.pour(f.mat, f.l, f.x, f.y, f.vx || 0, f.vy || 0, null, `pour:${f.mat}:${time}`);
         break;
       }
     case 'stream': {
@@ -575,6 +585,11 @@ function treeFx(f) {
   const drop = (pt) => pt === 'frons' ? 'frons' : 'lignum';
   if (f.op === 'unmade') { t.dead = true; return; }
   if (f.op === 'revive') { t.dead = false; return; }       // made to live again ('sānētur arbor')      // its stuff was made something else (tiles changed by their own effects)
+  if (f.op === 'pour') {
+    // made a liquid: the whole tree is gone from where it stood; its stuff runs as drops (the 'pour' effect)
+    for (const q of tiles(['radix', 'truncus', 'ramus', 'frons'])) world.set(q.x, q.y, M.air);
+    t.dead = true; return;
+  }
   if (f.op === 'wither') {
     // the leaves fall; the dead trunk stands (Plin. 16.39.192)
     t.dead = true;
@@ -1198,7 +1213,7 @@ function updateMe(dt) {
   if (p.knock > 0 && !p.onGround) { /* flying from a spell: keep momentum */ }
   else p.vx = ax * speed + (p.onGround ? 0 : p.vx * 0) ;
   if (ax && !st.stiff) p.face = ax;                 // Plin. 11.37.177: a broken neck no longer turns to look about
-  const inWater = world.get(Math.floor((p.x + 6) / TILE), Math.floor((p.y + 30) / TILE)) === M.aqua;
+  const inWater = world.isLiquid(Math.floor((p.x + 6) / TILE), Math.floor((p.y + 30) / TILE));
   if (p.stunT <= 0 && !st.senseless && (keys.has('w') || keys.has(' ') || keys.has('arrowup'))) {
     if (p.onGround) { p.vy = -430 * (st.legs >= 2 ? 1 : 0.6); p.onGround = false; }
     else if (inWater) p.vy = Math.max(p.vy - 1600 * dt, -180);
@@ -1226,7 +1241,7 @@ function updateMe(dt) {
     const tx = Math.floor(mouse.wx / TILE), ty = Math.floor(mouse.wy / TILE);
     const near = Math.hypot((tx + .5) * TILE - (p.x + 6), (ty + .5) * TILE - (p.y + 22)) < 5 * TILE;
     const mat = world.get(tx, ty);
-    if (near && mat !== M.air && mat !== M.aqua) {
+    if (near && mat !== M.air && !world.isLiquidId(mat)) {
       if (!dig || dig.x !== tx || dig.y !== ty) dig = { x: tx, y: ty, done: 0 };
       const need = comp.materials[MAT[mat]].break;
       const rate = 900 * (st.arms === 2 ? 1 : 0.5);   // joules of work per second, by hand
@@ -1322,7 +1337,7 @@ function place() {
   if (!me.inv[mat]) return;
   const tx = Math.floor(mouse.wx / TILE), ty = Math.floor(mouse.wy / TILE);
   if (Math.hypot((tx + .5) * TILE - (me.x + 6), (ty + .5) * TILE - (me.y + 22)) > 5 * TILE) return;
-  if (world.get(tx, ty) !== M.air && world.get(tx, ty) !== M.aqua) return;
+  if (world.get(tx, ty) !== M.air && !world.isLiquid(tx, ty)) return;
   if (mat === 'lapis') return;   // stones are thrown, not built with
   for (const p of persons.values()) if (!p.body.dead && tx * TILE < p.x + p.w && tx * TILE + TILE > p.x && ty * TILE < p.y + p.h && ty * TILE + TILE > p.y) return;
   me.inv[mat]--; buildHotbar();
@@ -1358,7 +1373,7 @@ function updateThings(dt) {
         afterHarm(hit, was, pr.owner);
         net.send({ t: 'projhit', id: pr.id });
       }
-      for (let k = 0; k < 10; k++) particles.push({ x: pr.x, y: pr.y, vx: (Math.random() - .5) * 120, vy: -Math.random() * 120, life: .6, c: '#8a1010', grav: 1 });
+      if (hit.body.fluid && hit.body.blood > 0.05) { const l = 0.03; hit.body.blood -= l; hit.body.bloodLoss = hit.body.fluidFull - hit.body.blood; liquids.pour(hit.body.fluid, l, pr.x, pr.y, -pr.vx * 0.15, -60, null, `${hit.id}:hit${time}`); }
       projs.splice(i, 1); continue;
     }
     if (world.solid(tx, ty) || pr.life <= 0 || !world.in(tx, ty)) {
@@ -1401,7 +1416,9 @@ function updateThings(dt) {
       d.rot = body.onGround ? Math.PI / 2 * Math.sign(d.vx || 1) : (d.rot || 0) + d.vx * dt * 0.05;
     }
   }
-  runTimeline(); runGuides(dt); runSeries(); liquids.update(dt, world, GAME_G); runHoles(dt);
+  runTimeline(); runGuides(dt); runSeries(); liquids.makesBodies = !net.online || net.isHost; liquids.update(dt, world, GAME_G); liquids.flowBodies(world, dt);
+  if (liquids.changes.length) { if (net.online && net.isHost) net.send({ t: 'flow', c: liquids.changes }); liquids.changes = []; }
+  runHoles(dt);
   wreck.update(dt, (x, y) => world.solid(Math.floor(x / TILE), Math.floor(y / TILE)), time, whereIn);
   // walking over loose pieces picks them up (a whole tile's quarters at once)
   if (!me.body.dead && (me.status?.hands ?? 2) > 0) {
@@ -1416,7 +1433,7 @@ function updateThings(dt) {
     }
   }
   for (let i = lights.length - 1; i >= 0; i--) { const l = lights[i]; if (time > l.until) lights.splice(i, 1); else if (l.attach) { const p = persons.get(l.attach); if (p) { l.x = p.x + 6; l.y = p.y + 10; } } }
-  for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; if (q.grav) q.vy += 600 * dt; if (q.life <= 0) particles.splice(i, 1); }
+  for (let i = particles.length - 1; i >= 0; i--) { const q = particles[i]; q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; if (q.grav) q.vy += 600 * dt; if (q.life <= 0 || (q.grav && world.solid(Math.floor(q.x / TILE), Math.floor(q.y / TILE)))) particles.splice(i, 1); }
   for (let i = bubbles.length - 1; i >= 0; i--) if (time > bubbles[i].until) bubbles.splice(i, 1);
 }
 
@@ -1439,7 +1456,7 @@ function hostSim(dt) {
         if (!world.in(nx, ny)) continue;
         const nm = world.t[ny * W + nx];
         if (world.fire[ny * W + nx] <= 0 && comp.materials[MAT[nm]]?.ignite && Math.random() < step * (dy === -1 ? 0.5 : 0.22)) { world.fire[ny * W + nx] = 8 + Math.random() * 6; fx.push({ k: 'fire', x: nx, y: ny, t: world.fire[ny * W + nx] }); }
-        if (nm === M.aqua) { world.fire[i] = 0; fx.push({ k: 'unfire', x, y }); }
+        if (world.isLiquidId(nm)) { world.fire[i] = 0; fx.push({ k: 'unfire', x, y }); }
       }
       for (const d of world.doors) if (d.attached && !d.broken && !d.fire && Math.abs(d.x - x) <= 1 && y >= d.y - 1 && y <= d.y + 3 && Math.random() < step * 0.3) { d.fire = 14; fx.push({ k: 'door', id: d.id, set: { fire: 14 } }); }
       for (const p of persons.values()) { const ptx = Math.floor((p.x + 6) / TILE); if (!p.body.dead && Math.abs(ptx - x) <= 0 && y >= Math.floor(p.y / TILE) && y <= Math.floor((p.y + p.h) / TILE)) { const tun = partsNamed(p.body, 'tunica')[0]; if (tun && !tun.burning) fx.push({ k: 'person', id: p.id, op: 'burn', path: tun.path }); } }
@@ -1465,7 +1482,7 @@ function lightMap(x0, y0, cols, rows) {
     const x = ox + i, y = oy + j, k = j * cw + i;
     if (x < 0 || x >= W || y < 0 || y >= H) { cost[k] = 0.2; continue; }
     const m = world.t[y * W + x];
-    cost[k] = world.solidMat(m) ? 0.2 : m === M.aqua ? 0.1 : 0.06;
+    cost[k] = world.solidMat(m) ? 0.2 : world.isLiquidId(m) ? 0.1 : 0.06;
     if (y < world.sky[x]) L[k] = 1;
   }
   const src = [];

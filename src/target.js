@@ -3,7 +3,7 @@
 // words: what the noun names exactly, then what has it as a part, then what is made of it, plus
 // descriptors ("ianuam clausam") and possession ("meum", a genitive). Ties go to whatever is CLOSEST
 // TO THE CASTER. So a bare "caput" means your own head; the enemy's head needs "caput hostis".
-import { TILE, W, M, MAT } from './world.js';
+import { TILE, W, M, MAT, LIQUID_OF } from './world.js';
 import { partsNamed, regionOf, walk } from './body.js';
 import { bodiesOf, joined } from './links.js';
 
@@ -329,7 +329,7 @@ export function stateMatch(c, st) {
   if (c.type === 'tree' && st === 'heal') return !c.tree.dead;
   if (c.type === 'door') { if (st === 'join') return c.door.attached; if (st === 'heal' || st === 'repair') return !c.door.broken; }
   if (c.type === 'fire' || c.type === 'light') { if (st === 'light' || st === 'burn' || st === 'heat') return true; if (st === 'darken' || st === 'cool' || st === 'freeze') return false; }
-  if (c.type === 'tile' && c.mat === 'aqua') { if (st === 'flow') return true; if (st === 'freeze') return false; }
+  if (c.type === 'tile' && (c.liquid || STATUS_D?.[c.mat] === 'liquid')) { if (st === 'flow') return true; if (st === 'freeze') return false; }
   if (c.type === 'piece') { if (st === 'detach') return true; if (st === 'join') return false; if (st === 'move') return Math.hypot(c.piece.vx || 0, c.piece.vy || 0) > 30; if (st === 'stop') return Math.hypot(c.piece.vx || 0, c.piece.vy || 0) < 10; }
   return null;
 }
@@ -415,6 +415,14 @@ function candidates(ctx, np, act) {
       add({ type: 'tile', mat, tiles: b.tiles, mass: b.kg, tier: EXACT, desc: `the ${lemma}${b.tiles.length > 1 ? ` (${b.tiles.length} tiles)` : ''}`, pos: tileC(near) });
     }
     if (mat === 'lignum') world.trees.filter(t => world.treeAlive(t)).forEach(t => { const tl = world.treeTiles(t, 'truncus'); add({ type: 'treepart', tree: t, part: 'truncus', tiles: tl, tier: MATERIAL, desc: 'the wood of a tree trunk', pos: tileC(tl[0]) }); });
+  }
+  // a body of a stuff lying as a liquid (water, blood, molten iron …): the whole body is the thing
+  { const mat = ref.startsWith('tile:') ? ref.slice(5) : norm0(np.lemma), id = LIQUID_OF[mat], c = center(caster);
+    if (id != null && (id !== M[mat] || !ref.startsWith('tile:'))) for (const b of bodiesOf(world, id)) {
+      let near = b.tiles[0], nd = Infinity;
+      for (const q of b.tiles) { const d = (tileC(q).x - c.x) ** 2 + (tileC(q).y - c.y) ** 2; if (d < nd) { nd = d; near = q; } }
+      add({ type: 'tile', mat, liquid: true, tiles: b.tiles, mass: b.kg, tier: EXACT, desc: `the ${lemma}${id !== M[mat] ? ' (a liquid)' : ''}${b.tiles.length > 1 ? ` (${b.tiles.length} tiles)` : ''}`, pos: tileC(near) });
+    }
   }
 
   // stones: one in your pouch, or one lying loose

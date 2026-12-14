@@ -183,6 +183,18 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## One rule for every liquid
+
+What a liquid does is written once, in the basic word *ūmidus*, and every liquid follows it. That covers water, blood, sap, and anything made to flow, whether molten or ground fine enough to pour.
+- **Flowing.** It leaves its source as drops in an arc. Drops move in small steps, so even very fast blood cannot pass through a wall. A drop let out inside a wall comes out on the open side.
+- **Pooling.** Where drops stop, they gather into a pool. Pools of the same stuff that touch become one.
+- **Bodies.** A tile's worth (216 L) lying together is a body of that liquid. A body runs down, spreads, and levels its surface.
+  - A drop or pool that falls into a body of its own stuff adds to it. One that falls into another liquid is lost in it.
+  - Each stuff has its own liquid tile: water, blood, molten iron, pulped wood. A liquid tile is drawn in its stuff's colour and holds to nothing.
+- **Making things flow.** *arbor fluat*, *ferrum fluat* and *aqua fluat* turn the thing into its own stuff as a liquid, which then follows the same rule. So *sī arbor fluat* fires while the pulped tree runs.
+- **Hits.** The blood a hit knocks out is real blood, taken from the body, not a decoration.
+- **In multiplayer,** the host runs the bodies of liquid and sends the changed tiles.
+
 ## Wards on motion verbs read the verb's definition
 
 A ward on a motion verb (one defined as "X movērī", or "sē … movēre") watches for exactly what the definition says, clause by clause:

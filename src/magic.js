@@ -479,7 +479,7 @@ function flowAct(ctx, t, step, plan, o) {
   const w = ctx.world, I = o.instrument;
   const toward = ctx.intent.goal ? resolve(ctx, ctx.intent.goal, 'flow') : null;
   if (toward && toward.type === 'none') { plan.ok = false; plan.refFail = true; plan.notes.push(toward.why); return; }
-  if (t.type === 'tile' && w.mats[t.mat]?.fluid) {
+  if (t.type === 'tile' && (w.mats[t.mat]?.fluid || t.liquid)) {
     const aim = toward?.pos || ctx.cursor;
     const back = ctx.intent.adverbs.includes('back') || !!ctx.intent.re;
     if (o.stanch) { plan.notes.push(`Standing ${t.mat} does not flow: there is nothing to stop.`); return; }
@@ -488,7 +488,7 @@ function flowAct(ctx, t, step, plan, o) {
       const from = { x: (q.x + .5) * TILE, y: (q.y + .5) * TILE }, dir = (back ? -1 : 1) * (Math.sign(aim.x - from.x) || 1);
       const rise = Math.max(0, (from.y - aim.y) / PXM);
       step(`set ${mass.toFixed(0)} kg of ${t.mat} flowing at ${v} m/s${rise > 0.1 ? `, ${rise.toFixed(1)} m uphill` : ''}`, 0.5 * mass * v * v + mass * G * rise, rise > 0.1 ? '½mv² + mgh: water does not climb by itself' : '½mv²');
-      plan.fx.push({ k: 'block', x: q.x, y: q.y, m: t.mat, vx: dir * v * PXM, vy: rise > 0.1 ? -Math.sqrt(2 * G * rise) * PXM : 0 });
+      plan.fx.push({ k: 'pour', mat: t.mat, l: TILE_VOL * 1000, x: from.x, y: from.y, vx: dir * v * PXM, vy: rise > 0.1 ? -Math.sqrt(2 * G * rise) * PXM : 0, tiles: [q] });     // it runs as a liquid
     }
     return;
   }
@@ -799,7 +799,7 @@ function landmark(ctx, np, t) {
 /** First open (not solid, not water) cell at or above a point: where a thing comes out of the ground or water. */
 function surfaceAbove(w, pt) {
   let tx = Math.floor(pt.x / TILE), ty = Math.floor(pt.y / TILE);
-  for (let k = 0; k < 40 && (w.solid(tx, ty) || w.mats[MAT[w.get(tx, ty)]]?.fluid); k++) ty--;
+  for (let k = 0; k < 40 && (w.solid(tx, ty) || w.isLiquid(tx, ty)); k++) ty--;
   return { x: (tx + .5) * TILE, y: (ty + .5) * TILE };
 }
 function placeAct(ctx, t, step, plan, o, made = null) {
@@ -1661,6 +1661,13 @@ function freeFx(ctx, t, vx, vy) {
   }
   return [];
 }
+/** The thing as a liquid, let go at vx m/s: whatever it was, it is now drops of its own stuff, which fall, pool and,
+ *  a tile's worth together, lie as a body of that liquid (liquid.js: the one rule of every liquid). */
+function pourFx(ctx, t, v, vx) {
+  const rho = ctx.world.mats[v.mat]?.density || 1000, l = (v.mass || 0) / rho * 1000, at = t.pos || { x: 0, y: 0 };
+  const gone = t.type === 'tile' ? [] : t.type === 'tree' ? [{ k: 'tree', id: t.tree.id, op: 'pour' }] : t.type === 'silva' ? t.trees.map(tr => ({ k: 'tree', id: tr.id, op: 'pour' })) : unmakeFx(ctx, t);
+  return [...gone, { k: 'pour', mat: v.mat, l, x: at.x, y: at.y, vx: vx * PXM, vy: -20, tiles: t.tiles || null }];
+}
 /** The thing broken into the pieces it is made of. */
 function breakFx(ctx, t) {
   switch (t.type) {
@@ -1732,16 +1739,18 @@ export function physical(ctx, t, act, step, plan, o = {}) {
         }
         placeAct(ctx, t, step, plan, {}); return true;
       };
-      if (mp.fluid) { if (runTo()) return; step(`set ${name} flowing at 2 m/s`, 0.5 * v.mass * 4, '½mv²'); leave(); fx(freeFx(ctx, t, away * 2, 0)); return; }
+      const liquidNow = mp.fluid || (t.tiles?.length && t.tiles.every(q => ctx.world.isLiquid?.(q.x, q.y)));
+      const poured = !['person', 'part', 'door', 'doorpart'].includes(t.type);
+      if (liquidNow) { if (runTo()) return; step(`set ${name} flowing at 2 m/s`, 0.5 * v.mass * 4, '½mv²'); leave(); fx(poured ? pourFx(ctx, t, v, away * 2) : freeFx(ctx, t, away * 2, 0)); return; }
       if (mp.melt != null && !MELT_NONE.has(v.mat)) {
         // a solid flows once it is molten: heat it to its melting point, then melt it
         step(`heat ${v.mass.toFixed(v.mass < 10 ? 1 : 0)} kg of ${v.mat} to its melting point (${mp.melt} °C)`, v.mass * (mp.c || 800) * (mp.melt - 20), 'm·c·ΔT');
         step(`melt it (${(mp.fusion / 1000).toFixed(0)} kJ/kg)`, v.mass * mp.fusion, 'm·L of fusion');
-        say(`Molten, ${name} flows.`); if (runTo()) return; leave(); fx([...freeFx(ctx, t, away * 1.5, 0), ...(t.tiles || []).map(({ x, y }) => ({ k: 'glow', x, y }))]); return;
+        say(`Molten, ${name} is a liquid, and flows.`); if (runTo()) return; leave(); fx(poured ? pourFx(ctx, t, v, away * 1.5) : freeFx(ctx, t, away * 1.5, 0)); return;
       }
       // what does not melt (wood, flesh, leaves) flows only when ground fine enough to pour
       step(`grind ${name} fine enough to pour`, breakJ(ctx, t, v) * 3, 'fracture energy, many times over');
-      say(`${cap(name)} does not melt: ground to dust and pulp, it pours.`); if (runTo()) return; fx(breakFx(ctx, t)); return;
+      say(`${cap(name)} does not melt: ground to dust and pulp, it pours as a liquid.`); if (runTo()) return; fx(poured ? pourFx(ctx, t, v, away) : breakFx(ctx, t)); return;
     }
     case 'stanch': say(`${cap(name)} is not flowing: there is nothing to stop.`); return;
     case 'burn': {
@@ -2194,7 +2203,7 @@ function drinkSpell(ctx, plan, step) {
   }
   if (!src) {
     const c = { x: Math.floor(mouth.x / TILE), y: Math.floor(mouth.y / TILE) };
-    const q = w.nearestTile(c.x, c.y, 200, (m) => m === M.aqua, 1)[0];
+    const q = w.nearestTile(c.x, c.y, 200, (m) => !!w.mats[MAT[m]]?.fluid, 1)[0];     // the nearest ūmor: a stuff that is a liquid
     if (q) src = { mat: 'aqua', at: { x: (q.x + .5) * TILE, y: (q.y + .5) * TILE }, d: Math.hypot((q.x + .5) * TILE - mouth.x, (q.y + .5) * TILE - mouth.y) / PXM };
     else { step(`call ${kgs(kg)} of water out of nothing`, kg * C_LIGHT * C_LIGHT, 'E = mc²: there is no water in the world'); src = { mat: 'aqua', d: 0, done: true }; }
   }

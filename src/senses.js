@@ -49,7 +49,7 @@ export class Senses {
         const m = world.get(tx, ty);
         if (!m) continue;
         const t = this.treeOf.get(ty * W + tx);
-        if (!world.solid(tx, ty) && !t && MAT[m] !== 'aqua') continue;
+        if (!world.solid(tx, ty) && !t && !world.isLiquidId(m)) continue;
         now.push({ a: pk, b: this.tileKeys(world, tx, ty) });
       }
       // loose pieces: stones, limbs, torn organs, shards

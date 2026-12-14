@@ -187,7 +187,8 @@ function movers(b, ctx) {
   const flying = (f) => drops.filter(d => !(d.delay > 0) && f(d)).map(d => ({ x: d.x, y: d.y, vx: d.vx, vy: d.vy, liquid: true }));
   const near = (d) => gapM(ctx, d, c) <= NEAR_M;
   // a stuff: its drops in flight (anywhere, for "any aqua"; near it, for this pool)
-  if (c.mat && ['pool', 'tile'].includes(c.type)) return flying(d => d.mat === c.mat && (b.anyStuff || near(d)));
+  if (c.mat && ['pool', 'tile'].includes(c.type)) return [...flying(d => d.mat === c.mat && (b.anyStuff || near(d))),
+    ...(ctx.liquids?.moved || []).filter(m => m.mat === c.mat && (b.anyStuff || near(m))).map(m => ({ ...m, liquid: true }))];     // and a body of it running
   if (c.type === 'person' || c.type === 'part') {
     const p = ctx.persons.find(q => q.id === c.p.id) || c.p;
     // a liquid of the body moves when it leaves it: its drops, and the bleeding the body shows
@@ -264,11 +265,11 @@ function kindValue(b, ctx) {
   const self = b.cand && ['person', 'part'].includes(b.cand.type) ? ctx.persons.find(q => q.id === b.cand.p.id) : b.agentId ? ctx.persons.find(q => q.id === b.agentId) : null;
   const p = (b.subj?.p && ctx.persons.find(q => q.id === b.subj.p.id)) || self;
   const st = p ? status(p.body) : null;
-  const inTile = (q, dy, m) => { const x = Math.floor((q.x + 6) / 16), y = Math.floor((q.y + dy) / 16); return w.matName(x, y) === m; };
+  const inTile = (q, dy) => { const x = Math.floor((q.x + 6) / 16), y = Math.floor((q.y + dy) / 16); return !!w.liquidAt?.(x, y); };     // in a body of any liquid
   switch (b.kind) {
     case 'die': if (!p && (b.cand?.tree || b.cand?.trees)) return (b.cand.trees || [b.cand.tree]).some(t => t.dead || !w.treeAlive(t)); return p ? !!p.body.dead : null;
     case 'live': return p ? !p.body.dead : null;
-    case 'breathe': return p ? !p.body.dead && st.breath && !inTile(p, 6, 'aqua') : null;
+    case 'breathe': return p ? !p.body.dead && st.breath && !inTile(p, 6) : null;
     case 'bleed': return p ? st.bleeding > 0 : null;
     case 'go': return p ? !p.body.dead && (Math.hypot(p.vx || 0, p.vy || 0) > 30 || !!p.glide) : null;
     case 'sleep': return p ? (p.stunT || 0) > 0 : null;
@@ -282,8 +283,8 @@ function kindValue(b, ctx) {
     case 'rise': return p ? !p.body.dead && !p.onGround && (p.vy || 0) < -40 : null;
     case 'walk': return p ? !p.body.dead && st.legs > 0 && p.onGround && Math.abs(p.vx || 0) > 30 : null;     // along, by the legs
     case 'descend': return p ? !p.onGround && (p.vy || 0) > 40 : null;
-    case 'swim': return p ? inTile(p, 26, 'aqua') : null;
-    case 'sink': return p ? inTile(p, 4, 'aqua') : null;
+    case 'swim': return p ? inTile(p, 26) : null;
+    case 'sink': return p ? inTile(p, 4) : null;
     case 'follow': {
       const mover = b.subj ? posOf(b.subj, ctx) : posOf(b.cand, ctx), who = (b.subj?.p || (!b.subj && b.cand?.p)) && ctx.persons.find(q => q.id === (b.subj?.p || b.cand.p).id);
       const to = b.subj && b.cand ? posOf(b.cand, ctx) : b.goal ? posOf(b.goal, ctx) : { x: ctx.caster.x + 6, y: ctx.caster.y + 22 };
@@ -296,8 +297,8 @@ function kindValue(b, ctx) {
       return b.kind === 'hide' ? !seen : seen;
     }
     case 'still': return p ? !p.body.dead && Math.hypot(p.vx || 0, p.vy || 0) < 10 : null;
-    case 'wet': return p ? inTile(p, 26, 'aqua') : null;
-    case 'dry': return p ? !inTile(p, 26, 'aqua') : null;
+    case 'wet': return p ? inTile(p, 26) : null;
+    case 'dry': return p ? !inTile(p, 26) : null;
     case 'ill': { if (!p) return null; let hurt = st.bleeding > 0; (function walk(n) { if (n.broken && !n.torn && n.n !== 'tunica' && n.n !== 'capillus') hurt = true; n.children.forEach(walk); })(p.body.root); return hurt; }
     case 'fly': return p ? !p.body.dead && !p.onGround : null;
     case 'laugh': { if (!p) return null; let l = !!p.body.laughing; (function walk(n) { if (n.does?.some(k => p.body.O[k]?.laugh) && n.broken) l = true; n.children.forEach(walk); })(p.body.root); return l; }

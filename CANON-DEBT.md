@@ -17,7 +17,7 @@ Do not add to this list. When you remove one, delete its line.
   - The fractions are world data, which is fine.
   - Which layers exist, and their order, should come from the definitions (cortex, alburnum, …) or from compositions.src.json.
 - **src/magic.js `SRC_TILE` and `KG`.** Which tiles a material can be taken from, and default masses keyed by `thing:arbor`, `material:linum` …. Move them to compositions.src.json (world data) so that no code names words.
-- **src/sprites.js.** The surface sheen and alpha of `aqua`. This should come from the matter state (liquid) and the colour, for every liquid.
+- **src/defs.js.** Building a verb's act checks `['umor', 'aqua']` for drinking (*bibere*) and flowing (*sicut aqua*), and `umidus`/`aqua` as qualities. These should read the noun's state of matter (liquid) instead.
 - **src/debris.js `SEG_NAMES`.** Names of body parts for the pieces of a broken body. This should come from compositions.src.json.
 - **src/main.js.** `'aqua'` is the fallback stuff for a body's held water when nothing recorded what went in.
 - **src/wards.js: what a ward watches for, outside motion verbs.** Motion verbs (definition "X movērī" or "sē … movēre") are now judged clause by clause from their definitions (`motionOf` / `motionValue`). Everything else still goes through hand-made *kinds*:
@@ -38,6 +38,15 @@ Do not add to this list. When you remove one, delete its line.
 - **Bodies of other kinds.** Only kinds in compositions.src.json `animalia` that also have a definition can be given to a person; at present that is *canis* and *homo*.
 
 ## Removed (2026-12-14)
+
+- Every place that treated *aqua* as the only liquid. These now go by the one rule of *ūmidus*, for every liquid:
+  - world.js `isWater`;
+  - the swimming, digging, building, fire and path checks in main.js;
+  - wards.js breathing, swimming, sinking and wetness;
+  - senses.js touch;
+  - the target.js "flows" state;
+  - drinking's default source;
+  - the sprites.js and vector.js drawing of water.
 
 - Every check for `sanguis` / `vena` in magic.js, main.js, body.js and target.js. Now:
   - the body's fluid is the part its composition marks `fluid`;

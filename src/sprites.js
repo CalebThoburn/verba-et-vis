@@ -1,5 +1,5 @@
 // Procedural drawing: every tile and figure is drawn from code. The tile atlas (pixel textures) is kept for the hotbar; the world itself is drawn as smooth vector shapes (vector.js).
-import { MAT, TILE, rng } from './world.js';
+import { MAT, TILE, rng, LIQ } from './world.js';
 import { INK, HALO, OUT, HALO_W, drawLump } from './vector.js';
 
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -12,7 +12,7 @@ export function makeTileAtlas(materials) {
   const g = atlas.getContext('2d');
   MAT.forEach((name, mi) => {
     if (name === 'air') return;
-    const base = hex(materials[name]?.color || '#ff00ff');
+    const base = hex(materials[name]?.color || '#ff00ff'), wet = !!LIQ[mi] || !!materials[name]?.fluid;     // any liquid: clear, with a sheen
     for (let v = 0; v < VARIANTS; v++) {
       const r = rng(mi * 97 + v * 13 + 1);
       const ox = v * TILE, oy = mi * TILE;
@@ -26,7 +26,7 @@ export function makeTileAtlas(materials) {
         if (name === 'lignum') { k = 0.95 + 0.08 * Math.sin(y * 1.7 + v) ; if (y % 4 === 3) k = 0.7; if ((x + (y >> 2) * 7) % 16 === 0) k = 0.7; }
         if (name === 'arbor') { k = (x % 5 === 0 ? 0.75 : 1) * (0.92 + r() * 0.1); if (x < 2 || x > 13) k = 0; }
         if (name === 'frons') { if (r() < 0.18) k = 0; else k = 0.75 + r() * 0.45; }
-        if (name === 'aqua') { k = 0.85 + 0.1 * Math.sin((x + y * 2 + v * 4) / 3); }
+        if (wet) { k = 0.85 + 0.1 * Math.sin((x + y * 2 + v * 4) / 3); }
         if (name === 'harena') k = 0.92 + r() * 0.14;
         if (name === 'radix') { // roots threading through soil
           const onRoot = Math.abs(((x + y * (v % 2 ? 1 : -1) + v * 3) % 8) - 4) < 1.5 || Math.abs(y - 8 - Math.sin(x / 3 + v) * 3) < 1.2;
@@ -39,7 +39,7 @@ export function makeTileAtlas(materials) {
         let c = base;
         if (name === 'herba' && y > 3 + (Math.sin(x * 2.3 + v) > 0.3 ? 1 : 0)) c = hex(materials.terra.color);
         g.fillStyle = rgb(c, k);
-        g.globalAlpha = name === 'aqua' ? 0.78 : 1;
+        g.globalAlpha = wet ? 0.78 : 1;
         g.fillRect(ox + x, oy + y, 1, 1);
       }
       g.globalAlpha = 1;

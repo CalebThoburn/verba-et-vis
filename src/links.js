@@ -11,7 +11,7 @@ const matKey = (m) => m === M.herba ? M.terra : m;          // grass is the skin
 let memo = { world: null, version: -1 };
 
 function tileKg(world, m) { const n = MAT[m], p = world.mats[n] || {}; return (p.density || 1000) * TILE_VOL * (n === 'frons' ? 0.1 : 1); }
-const joins = (world, m) => m !== M.air && (world.solidMat(m) || TREE.has(MAT[m]));
+const joins = (world, m) => m !== M.air && !world.isLiquidId(m) && (world.solidMat(m) || TREE.has(MAT[m]));     // a liquid holds to nothing
 
 /** Label every tile twice: by the body of one stuff it belongs to (all the touching earth; one pool of water), and by
  *  the joined mass it is part of (all touching solid tiles of any stuff, with the trees rooted in them). */
@@ -60,7 +60,7 @@ export function joined(ctx, t) {
   const fromTiles = (tiles, own) => {
     if (!tiles?.length) return null;
     const q = tiles[0], m = w.get(q.x, q.y);
-    if (w.mats[MAT[m]]?.fluid) return { kg: own, land: false };                 // water holds to nothing
+    if (w.isLiquidId(m)) return { kg: own, land: false };                 // water holds to nothing
     const J = massAt(w, q.x, q.y);
     if (!J) return { kg: own, land: false };
     return { kg: J.kg, land: J.land, tiles: J.tiles.length, why: J.tiles.length > tiles.length ? `joined to ${J.tiles.length} tiles of ground${J.land ? ', the land itself' : ''}` : null };
