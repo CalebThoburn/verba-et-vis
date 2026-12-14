@@ -50,7 +50,11 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
   // every body's paths start "homo": the drawing and the wounds find their places the same way in any creature
   const spec = kind === 'homo' ? { n: 'homo', parts: things.homo.parts, mass: things.homo.mass } : creatureSpec(things, kind, kg);
   const root = make(spec, 'homo');
-  return { root, blood: 5, water: 0, air: 3, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {} };
+  // the body's own fluid is the part of its makeup that is fluid (compositions: homo's "sanguis", 5 kg); body.blood
+  // is how much of it is in the body now. Which words are held by a body, and what losing them does, is read from
+  // their definitions (D.heldInBody, D.vita), never from their names.
+  let fl = null; walk(root, x => { if (!fl && x.fluid) fl = x; });
+  return { root, fluid: fl?.n || null, fluidFull: fl?.mass || 5, blood: fl?.mass || 5, water: 0, air: 3, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {} };
 }
 
 export function walk(node, f) { f(node); node.children.forEach(c => walk(c, f)); }
@@ -121,11 +125,14 @@ export function status(body) {
 
 /** Has the body lost what its stuffs' definitions say it cannot live without? (sanguis: "cuius dīmidiō ex corpore
  *  mōtō animal moritur", Plin. 11.38.221: half the blood out, the body dies). The cause, or null. */
-export const BLOOD_FULL = 5;
 export function bledOut(body) {
-  const r = body.vita?.sanguis;
-  if (!r) return null;
-  return body.blood <= BLOOD_FULL * (1 - r.lose) + 1e-9 ? `sanguis: ${r.text}${r.cite ? ` (Plin. ${r.cite})` : ''}` : null;
+  // every stuff whose definition says the animal dies when so much of it has left the body
+  for (const [stuff, r] of Object.entries(body.vita || {})) {
+    const full = stuff === body.fluid ? body.fluidFull : null, have = stuff === body.fluid ? body.blood : null;
+    if (full == null) continue;
+    if (have <= full * (1 - r.lose) + 1e-9) return `${stuff}: ${r.text}${r.cite ? ` (Plin. ${r.cite})` : ''}`;
+  }
+  return null;
 }
 /** Judge the body at this moment: what it goes without, and whether that has killed it yet. */
 export function judge(body, now) {
@@ -202,7 +209,7 @@ export function heal(body) {
   let cost = 0;
   walk(body.root, x => { if (x.broken && !x.nomend && !detachedAbove(body, x)) { cost += x.brk + x.bond; x.broken = false; x.torn = false; } x.burning = 0; });
   cost += body.bloodLoss * 20000;
-  body.blood = 5; body.air = Math.max(body.air ?? 3, 3); body.bloodLoss = 0; body.since = {}; body.purged = false;
+  body.blood = body.fluidFull || 5; body.air = Math.max(body.air ?? 3, 3); body.bloodLoss = 0; body.since = {}; body.purged = false;
   return cost;
 }
 export function healCost(body) {

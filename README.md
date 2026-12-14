@@ -155,6 +155,35 @@ Every stuff is an object, a liquid or a gas, and its definition decides which: a
 - *sanguis ex Simulācrō moveātur* or *āēr ex Simulācrō moveātur* draws that out through a way the magic opens.
 - Pull on a body with nothing left in it, and the pull takes its own walls (p·V). It falls in on itself to a point: a black hole that draws in what is near, swallows what reaches it, and after a few seconds is gone in a burst of light.
 
+## The canon
+
+All of a word's meaning in the computer comes from the definition the player sees, and from the meanings of
+the words that definition uses. No code tests for a particular word. The rules are in `CLAUDE.md`, and the
+old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: nothing in the code names
+*sanguis*.
+- A body's fluid is the part its composition marks as fluid.
+- Its colour is the *ruber* in its definition.
+- That it is a liquid comes from *ūmor*.
+- That losing half of it kills comes from *cuius dīmidiō ex corpore mōtō animal moritur*.
+- That a vein carries it comes from *vēna*'s definition.
+
+## *īre*, *truncus*, *plēre*; flowing solids
+
+- ***īre*** ("sē ad aliquid movēre") moves its doer: *ī ad Simulācrum*, *Simulācrum eat ad mē*.
+- ***truncus*** ("pars arboris quae ex rādīce sursum crēscit") can be moved or felled on its own.
+  - What grows from what is read from the definitions. A part is cut where it grows from its parent, and what grows from it goes with it (*folium … quae ex rāmō crēscit*).
+- ***plēre*** ("aliquid plēnum facere") runs into a body what the ablative names, as much as it holds short of bursting: *plē Simulācrum aquā*.
+  - With nothing named, it uses the air.
+  - A solid is ground to grains first.
+  - Another body gives only what it has.
+- ***fluere*** ("sīcut aqua movērī") with *in* or *ad* now runs the thing there. A solid is first ground to grains; a liquid is not.
+  - *Arbor fluit in Simulācrum* grinds the tree and pours it into Simulācrum, which bursts: a tree is far more than a body holds.
+- **Liquids no longer pass through walls.**
+  - Drops move in small steps.
+  - A drop that strikes a wall runs down it.
+  - A pool fills the space between the walls that hem it.
+  - Pools on either side of a wall stay apart.
+
 ## New words: *vīvere*, *fugere*, *fugāre*, *mūtāre in*, *omnēs*, the colours, *dum*
 - *vīvere: vīvus esse*. A verb that means "to be such" makes that state true, the same as its adjective.
 - *fugere: sē ab aliquō celeriter movēre*. When a definition acts on the doer (*sē*), the doer is what moves. The accusative fills the definition's *aliquis*: *fuge Simulācrum* takes you away from Simulacrum. With *ā mē* spoken, the place is filled and no object is wanted (*Simulācrum fugiat ā mē*). Whether a verb takes an object is decided by its definition.

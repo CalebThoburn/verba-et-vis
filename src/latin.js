@@ -584,7 +584,8 @@ export class Lexicon {
         const d = D.adiectiva[b];
         // a colour word: to make it true is to give the thing that colour
         if (basic && String(e.desc || '').startsWith('color:')) { e.defd = true; e.basic = true; e.state = 'paint'; e.paint = e.desc.slice(6); continue; }
-        if (basic) { e.defd = true; e.basic = true; if (b === 'calidus') e.state = 'heat'; if (b === 'frigidus') e.state = 'cool'; continue; }
+        // the basic adjectives whose rule (primitiva, as the player reads it) is an act
+        if (basic) { e.defd = true; e.basic = true; const PA = { calidus: 'heat', frigidus: 'cool', plenus: 'fill' }; if (PA[b]) e.state = PA[b]; continue; }
         if (d) { e.defd = true; if (d.state) e.state = d.state; else delete e.state; e.made = d.made || null; continue; }
         if (!e.mod) { e.undefined = true; delete e.state; delete e.desc; }
       }
@@ -1074,7 +1075,6 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   // choose case readings
   const free = nps.filter(n => !n.role && n.cands);
   const adjs = nps.filter(n => n.adjOnly);
-  const componentWords = new Set(['cardo', 'claustrum', 'lignum', 'ferrum', 'cor', 'cerebrum', 'os', 'sanguis', 'caro', 'cutis', 'nervus', 'pulmo', 'iecur', 'caput', 'pectus', 'venter', 'bracchium', 'crus', 'vestis', 'tunica', 'linum', 'lapis', 'folium', 'frons']);
   // genitive possessors: a genitive belongs to the noun just before it ("membrana cerebri hostis") or to a
   // part-noun elsewhere in its comma group ("hostis cor"). Whether a word is genitive at all is weighed along
   // with the other roles below: it is genitive only where reading it as the subject would make no sense.

@@ -237,15 +237,18 @@ function matOf(c) {
   return null;
 }
 const COLOR = { terra: 'brown', herba: 'green', frons: 'green', harena: 'yellow', saxum: 'white', lignum: 'brown', arbor: 'brown', radix: 'brown', ramus: 'brown', aqua: 'blue', ferrum: 'black', argentum: 'white', aurum: 'yellow', caro: 'red' };
+let COLOR_D = null, STATUS_D = null;
+/** The definitions' own colours and states (definitiones.json: color, status). */
+export function useDefinitions(D) { COLOR_D = D?.color || null; STATUS_D = D?.status || null; }
 function colorOf(c) {
   // a thing given a colour by the magic has that colour
   const painted = c.type === 'person' || c.type === 'part' ? c.p.tint?.name : c.type === 'piece' ? c.piece?.tint?.name : c.type === 'door' || c.type === 'doorpart' ? c.door.tint?.name : c.type === 'pool' ? null : null;
   if (painted) return [painted];
-  if (c.type === 'pool') return c.mat === 'sanguis' ? ['red'] : c.mat === 'aqua' ? ['blue'] : null;
+  // a stuff's colour is the colour word of its definition (sanguis: "… ruber")
+  if (c.type === 'pool') return COLOR_D?.[c.mat] ? [COLOR_D[c.mat]] : COLOR[c.mat] ? [COLOR[c.mat]] : null;
   if (c.type === 'fire') return ['red', 'yellow'];
   if (c.type === 'light') return ['white', 'yellow'];
-  if (c.type === 'part' && c.nodes.some(n => n.n === 'sanguis')) return ['red'];
-  if (c.type === 'part' && c.nodes.some(n => n.n === 'capillus')) return ['black', 'brown', 'yellow'];
+  if (c.type === 'part') { const k = [...new Set(c.nodes.map(n => COLOR_D?.[n.n]).filter(Boolean))]; return k.length ? k : null; }
   if (c.type === 'tile' && c.mat === 'gemma') return ['red', 'green', 'blue', 'white'];
   const m = matOf(c); return m && COLOR[m] ? [COLOR[m]] : null;
 }
@@ -281,7 +284,7 @@ function stateMatch(c, st) {
     if (st === 'fall') return b.dead || (p.stunT || 0) > 0;
     if (st === 'move') return Math.hypot(p.vx || 0, p.vy || 0) > 30;
     if (st === 'stop') return Math.hypot(p.vx || 0, p.vy || 0) < 10;
-    if (st === 'flow') return c.type === 'part' ? c.nodes.some(n => n.n === 'sanguis') : null;
+    if (st === 'flow') return c.type === 'part' ? c.nodes.some(n => ['liquid', 'gas'].includes(STATUS_D?.[n.n])) : null;
     if (st === 'heat') return partsNamed(b, 'tunica').some(n => n.burning);
     if (st === 'detach') return c.type === 'part' ? c.nodes.some(n => n.detached) : null;
     if (st === 'join') return c.type === 'part' ? !c.nodes.some(n => n.detached) : null;

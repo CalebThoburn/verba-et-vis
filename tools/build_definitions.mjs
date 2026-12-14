@@ -234,20 +234,41 @@ D.genus = Object.fromEntries(Object.keys(D.nomina).map(l => [l, genusOf(l)]).fil
 // A noun is what its kind is (sanguis is a ūmor, so a liquid), unless its own words say otherwise: dūrus makes it an
 // object (glacies: "aqua frīgida et dūra"), ūmidus a liquid. The elements say their own: terra an object, aqua a
 // liquid, āēr a gas, ignis a gas (flame is burning air).
-const ELEMENT_STATE = { terra: 'object', aqua: 'liquid', umor: 'liquid', aer: 'gas', ignis: 'gas', corpus: 'object', res: 'object' };
+// the basic nouns say their state in the rule the player reads ("… a liquid …", "… a gas …", "… an object …")
+const primState = (l) => { const t = String(S.primitiva?.nomina?.[l] || ''); return /\ba liquid\b/.test(t) ? 'liquid' : /\ba gas\b/.test(t) ? 'gas' : /\ban object\b/.test(t) ? 'object' : null; };
+const ELEMENT_STATE = new Proxy({}, { get: (_, l) => primState(l) });
 D.status = {};
 const stateOf = (l, seen = new Set()) => {
   if (seen.has(l)) return 'object'; seen.add(l);
   const a = D.nomina[l]?.ast?.[0];
   const q = a?.quals || [];
-  if (q.includes('durus')) return 'object';
-  if (q.includes('umidus')) return 'liquid';
+  // a quality whose rule says what state it gives ("dūrus: … is an object", "ūmidus: … is a liquid")
+  for (const x of q) { const t = String(S.primitiva?.adiectiva?.[x] || ''); const m = t.match(/ is (an object|a liquid|a gas)\b/); if (m) return m[1].split(' ').pop(); }
   if (ELEMENT_STATE[l] && !a) return ELEMENT_STATE[l];
-  if (l === 'umor') return 'liquid';
   const g = a?.genus;
   return g ? stateOf(g, seen) : (ELEMENT_STATE[l] || 'object');
 };
 for (const l of [...Object.keys(D.nomina), ...[...basic].filter(b => D.basic[b]?.kind === 'noun')]) D.status[l] = stateOf(l);
+// ---------- what the definitions say a stuff looks like, what moves through a part, what a body holds
+// colour: a colour word among the qualities of its definition, or its kind's ("sanguis: ūmor corporis ruber" → red)
+const colourWord = (q) => { const e = lex.entries.get(q) || [...lex.entries.values()].find(x => bare(x.l) === q); return String(e?.desc || '').startsWith('color:') ? e.desc.slice(6) : null; };
+const colourOf = (l, seen = new Set()) => { if (seen.has(l)) return null; seen.add(l); const a = D.nomina[l]?.ast?.[0]; if (!a) return null; for (const q of a.quals || []) { const c = colourWord(q); if (c) return c; } return a.genus ? colourOf(a.genus, seen) : null; };
+D.color = {};
+for (const l of Object.keys(D.nomina)) { const c = colourOf(l); if (c) D.color[l] = c; }
+// a channel: "vēna: pars corporis per quam sanguis movētur" → what moves through it
+D.channel = {};
+for (const [l, e] of Object.entries(D.nomina)) for (const c of e.ast?.[0]?.does || []) if (c.role === 'per' && c.v === 'moueo' && c.subj?.head) D.channel[l] = c.subj.head;
+// what grows from what: "rāmus: pars arboris quae ex truncō crēscit" (a kind grows from what its kind grows from)
+D.growsFrom = {};
+const growFrom = (l, seen = new Set()) => { if (seen.has(l)) return null; seen.add(l); const a = D.nomina[l]?.ast?.[0]; if (!a) return null; for (const c of a.does || []) if (c.v === 'cresco') { const q = (c.pps || []).find(x => x.p === 'ex' || x.p === 'e'); if (q?.np?.head) return q.np.head; } return a.genus ? growFrom(a.genus, seen) : null; };
+for (const l of Object.keys(D.nomina)) { const g = growFrom(l); if (g) D.growsFrom[l] = g; }
+// held by a body: a liquid or a gas that its definition says is the body's ("ūmor corporis"; "āēr quī in corpus movētur")
+D.heldInBody = {};
+for (const [l, e] of Object.entries(D.nomina)) {
+  const a = e.ast?.[0]; if (!a || D.status[l] === 'object') continue;
+  const ofBody = (a.of || []).includes('corpus') || (a.does || []).some(c => c.v === 'moueo' && (c.pps || []).some(q => q.p === 'in' && /corpus/.test(JSON.stringify(q))));
+  if (ofBody) D.heldInBody[l] = D.status[l];
+}
 // ---------- what a body cannot live without, by the measure: "cuius dīmidiō ex corpore mōtō animal moritur"
 // A fraction is read from its own definition ("dīmidium: pars ūna ex duābus" = 1/2).
 const fractionOf = (l) => { const a = D.nomina[l]?.ast?.[0]; const of = a?.where?.find(w => w.p === 'ex'); return a && a.nums?.length && of && NUMV[of.np] ? a.nums[0] / NUMV[of.np] : null; };

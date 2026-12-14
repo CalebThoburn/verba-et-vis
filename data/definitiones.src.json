@@ -1,6 +1,5 @@
 {
  "_comment": "The magic's own dictionary. A basic word (primitivum) is something the magic does or knows directly; every other word is defined in Latin by words below it, never in a circle (tools/build_definitions.mjs checks, and gives each word its level). A word may have several definitions, in order: the magic does the one that can happen most easily. In a verb's definition, 'aliquid/aliquem' is the thing acted on, 'alicuius' its owner, 'se/suus' the doer. A noun's definition says what the thing is (its genus, what it is part of, what it is made of) and what it does: each clause 'quae/qua/per quam ...' is a work the thing carries out in the world, and the ablative clause after it ('qua fracta animal statim moritur') is what its loss costs. 'plin' is the passage of Pliny the definition follows; 'W' is the power a work takes, if the magic does it instead (watts); 'semel': the magic does it once, for good.",
-
  "primitiva": {
   "verba": {
    "moveo": "The magic moves the thing: ½mv², mgh, and whatever holds it in place.",
@@ -15,16 +14,16 @@
    "possum": "To be able (Bromus ambulāre potest): the doer is given whole what the act is done with, as the act's definition names it (ambulāre: crūribus) and the parts whose work it is; the act itself is not done. If the definition names nothing it is done with, anything is able already. Nōn posse: those parts are broken."
   },
   "nomina": {
-   "res": "Anything at all.",
+   "res": "Anything at all. Unless its definition says otherwise, a thing is an object.",
    "nihil": "Nothing.",
    "locus": "Where a thing is.",
    "tempus": "When a thing is.",
    "pars": "What a thing is made up of.",
    "verbum": "A word said.",
-   "terra": "Earth, the first element (Plin. 2.4.10).",
-   "aqua": "Water, an element (Plin. 2.4.10).",
-   "aer": "Air, an element (Plin. 2.4.10: spiritus, quem Graeci aera appellant).",
-   "ignis": "Fire, the highest element (Plin. 2.4.10).",
+   "terra": "Earth, the first element (Plin. 2.4.10). A body of it is an object: it holds its shape.",
+   "aqua": "Water, an element (Plin. 2.4.10). A body of it is a liquid: it runs down and gathers into one.",
+   "aer": "Air, an element (Plin. 2.4.10: spiritus, quem Graeci aera appellant). It is a gas: it fills what holds it.",
+   "ignis": "Fire, the highest element (Plin. 2.4.10). It is a gas: it rises.",
    "anima": "What makes a body alive.",
    "lux": "Light.",
    "motus": "The moving of a thing.",
@@ -32,248 +31,1420 @@
    "momentum": "The least part of time the magic counts (a second)."
   },
   "adiectiva": {
-   "calidus": "hot", "frigidus": "cold", "umidus": "wet", "siccus": "dry", "durus": "hard", "mollis": "soft",
-   "magnus": "great", "parvus": "small", "multus": "much, many", "similis": "like",
-   "ruber": "red", "albus": "white", "flavus": "yellow", "viridis": "green", "niger": "black", "caeruleus": "blue", "fulvus": "tawny, brown", "purpureus": "purple", "amarus": "bitter",
-   "medius": "middle", "totus": "whole", "meus": "mine", "tuus": "yours", "suus": "one's own", "omnis": "every"
+   "calidus": "hot",
+   "frigidus": "cold",
+   "umidus": "wet. A stuff its definition calls ūmidus is a liquid.",
+   "siccus": "dry",
+   "durus": "hard. A stuff its definition calls dūrus is an object.",
+   "mollis": "soft",
+   "magnus": "great",
+   "parvus": "small",
+   "multus": "much, many",
+   "similis": "like",
+   "ruber": "red",
+   "albus": "white",
+   "flavus": "yellow",
+   "viridis": "green",
+   "niger": "black",
+   "caeruleus": "blue",
+   "fulvus": "tawny, brown",
+   "purpureus": "purple",
+   "amarus": "bitter",
+   "medius": "middle",
+   "totus": "whole",
+   "meus": "mine",
+   "tuus": "yours",
+   "suus": "one's own",
+   "omnis": "every",
+   "plenus": "full: holding all it can. To make a body plēnus, the magic moves into it as much of what is named with it in the ablative (plēnum aquā) as it can hold, short of bursting it; with nothing named, of the āēr all around it. A solid named is first ground to grains that run like water."
   }
  },
-
  "verba": {
-  "fio": { "n": 1, "d": ["@facio"], "note": "facere in the passive voice: to be made" },
-
-  "aperio": { "n": 4, "d": ["aliquid ex ōstiō movēre", "aliquid in partēs dīvidere"] },
-  "resero": { "n": 7, "d": ["claustrum alicuius retrō movēre", "aliquid ex ōstiō movēre"] },
-  "pateo": { "n": 5, "d": ["apertum esse"] },
-  "claudo": { "n": 4, "d": ["aliquid in ōstium movēre", "partēs alicuius dīvīsās iungere"] },
-  "frango": { "n": 1, "d": ["aliquid in partēs dīvidere"] },
-  "rumpo": { "n": 1, "d": ["aliquid in partēs dīvidere"] },
-  "solvo": { "n": 1, "d": ["aliquid ab aliō dīvidere", "aliquid in partēs dīvidere"] },
-  "fodio": { "n": 1, "d": ["aliquid in partēs dīvidere et ex locō suō movēre"] },
-  "rapio": { "n": 1, "d": ["aliquid celeriter ad sē movēre"] },
-  "eripio": { "n": 1, "d": ["aliquid ab aliō dīvidere et ad sē movēre"] },
-  "avello": { "n": 1, "d": ["aliquid ab aliō dīvidere et movēre"] },
-  "evello": { "n": 1, "d": ["aliquid ab aliō dīvidere et ex locō suō movēre"] },
-  "levo": { "n": 1, "d": ["aliquid sursum movēre"] },
-  "tollo": { "n": 1, "d": ["aliquid sursum movēre"] },
-  "iacio": { "n": 1, "d": ["aliquid celeriter ab sē movēre"] },
-  "mitto": { "n": 1, "d": ["aliquid ab sē movēre"] },
-  "ferio": { "n": 1, "d": ["rem celeriter in aliquid movēre"] },
-  "percutio": { "n": 2, "d": ["aliquid valdē ferīre"] },
-  "traho": { "n": 1, "d": ["aliquid ad sē movēre"] },
-  "pello": { "n": 1, "d": ["aliquid ab sē movēre"] },
-  "cado": { "n": 1, "d": ["deōrsum movērī"] },
-  "ambulo": { "n": 5, "d": ["crūribus movērī"] },
-  "excito": { "n": 2, "d": ["aliquem vigilem facere"] },
-  "bibo": { "n": 10, "d": ["ūmōrem per gulam in corpus movēre"] },
-  "flo": { "n": 1, "d": ["āerem celeriter movēre"] },
-  "augeo": { "n": 1, "d": ["aliquid magis magnum facere"] },
-  "vivo": { "n": 3, "d": ["vīvus esse"] },
-  "fugio": { "n": 2, "d": ["sē ab aliquō celeriter movēre"] },
-  "fugo": { "n": 2, "d": ["aliquem ā sē celeriter movēre"] },
-  "salio": { "n": 5, "d": ["crūribus sursum movērī"] },
-  "volo": { "n": 1, "d": ["per āerem movērī"] },
-  "sto": { "n": 1, "d": ["nōn movērī"] },
-  "curro": { "n": 1, "d": ["celeriter movērī"] },
-  "venio": { "n": 3, "d": ["ad locūtōrem huius verbī movērī"] },
-  "ardeo": { "n": 1, "d": ["in ignem mūtārī"] },
-  "uro": { "n": 1, "d": ["aliquid in ignem mūtāre"] },
-  "incendo": { "n": 1, "d": ["aliquid in ignem mūtāre"] },
-  "accendo": { "n": 1, "d": ["aliquid in ignem mūtāre", "lūcem facere"] },
-  "exstinguo": { "n": 1, "d": ["ignem alicuius in nihil mūtāre", "lūcem alicuius in nihil mūtāre"] },
-  "refrigero": { "n": 1, "d": ["aliquid in frīgidum mūtāre"] },
-  "calefacio": { "n": 1, "d": ["aliquid in calidum mūtāre"] },
-  "gelo": { "n": 2, "d": ["aliquid in glaciem mūtāre"] },
-  "luceo": { "n": 1, "d": ["lūcem facere"] },
-  "creo": { "n": 1, "d": ["aliquid facere"] },
-  "sano": { "n": 2, "d": ["partēs corporis alicuius dīvīsās iungere"] },
-  "neco": { "n": 2, "d": ["animam ex corpore alicuius movēre"] },
-  "occido": { "n": 2, "d": ["animam ex corpore alicuius movēre"] },
-  "morior": { "n": 2, "d": ["animam ex corpore suō mittere"] },
-  "tueor": { "n": 2, "d": ["vim circa aliquid facere"] },
-  "protego": { "n": 2, "d": ["vim circa aliquid facere"] },
-  "defendo": { "n": 2, "d": ["vim circa aliquid facere"] },
-  "fluo": { "n": 1, "d": ["sicut aqua movērī"] },
-  "impedio": { "n": 1, "d": ["mōtum alicuius in nihil mūtāre"] },
-
-  "habeo": { "n": 1, "d": ["aliquid apud sē esse"] },
-  "teneo": { "n": 2, "d": ["aliquid sibi iūnctum habēre"] },
-  "contineo": { "n": 3, "d": ["aliquid intra sē tenēre"] },
-  "pono": { "n": 1, "d": ["aliquid in locō movēre"] },
-  "tego": { "n": 1, "d": ["supra aliquid esse"] },
-  "velo": { "n": 2, "d": ["aliquid tegere"] },
-  "munio": { "n": 1, "d": ["dūrum circa aliquid esse"] },
-  "separo": { "n": 3, "d": ["aliquid ab aliō dīvīsum tenēre"] },
-  "habito": { "n": 1, "d": ["in locō esse"] },
-  "duco": { "n": 1, "d": ["aliquid sēcum movēre"] },
-  "rego": { "n": 2, "d": ["aliquid dūcere"] },
-  "rigo": { "n": 1, "d": ["aliquid sicut aquam per aliquid movēre"] },
-  "fundo": { "n": 1, "d": ["aliquid sicut aquam in aliquid movēre"] },
-  "spiro": { "n": 2, "d": ["āerem in corpus et ex corpore movēre"] },
-  "video": { "n": 1, "d": ["lūce sentīre"] },
-  "audio": { "n": 2, "d": ["sonum sentīre"] },
-  "loquor": { "n": 1, "d": ["verba dīcere"] },
-  "do": { "n": 1, "d": ["aliquid ad aliquem movēre"] },
-  "alo": { "n": 8, "d": ["alicui cibum dare"] },
-  "edo": { "n": 6, "d": ["aliquid in ventrem movēre"] },
-  "concoquo": { "n": 8, "d": ["cibum in corpus mūtāre"] },
-  "circumago": { "n": 1, "d": ["aliquid circa sē movēre"] },
-  "verto": { "n": 2, "d": ["aliquid circumagere", "aliquid in aliam partem flectere"] },
-  "haereo": { "n": 1, "d": ["ad rem iungī"] },
-  "dormio": { "n": 1, "d": ["nōn sentīre et nōn movērī"] },
-  "prehendo": { "n": 3, "d": ["aliquid ad sē movēre et sibi iūnctum tenēre"] },
-  "cresco": { "n": 1, "d": ["magis magnum fierī"] },
-  "flecto": { "n": 1, "d": ["aliquid in aliam partem movēre"] },
-  "perfodio": { "n": 1, "d": ["aliquid per partēs dīvidere"] },
-  "rideo": { "n": 5, "d": ["sonum saepe ex pectore movēre"] },
-  "amitto": { "n": 2, "d": ["aliquid ab sē dīvīsum habēre"] },
-  "pugno": { "n": 2, "d": ["alium ferīre"] }
+  "fio": {
+   "n": 1,
+   "d": [
+    "@facio"
+   ],
+   "note": "facere in the passive voice: to be made"
+  },
+  "aperio": {
+   "n": 4,
+   "d": [
+    "aliquid ex ōstiō movēre",
+    "aliquid in partēs dīvidere"
+   ]
+  },
+  "resero": {
+   "n": 7,
+   "d": [
+    "claustrum alicuius retrō movēre",
+    "aliquid ex ōstiō movēre"
+   ]
+  },
+  "pateo": {
+   "n": 5,
+   "d": [
+    "apertum esse"
+   ]
+  },
+  "claudo": {
+   "n": 4,
+   "d": [
+    "aliquid in ōstium movēre",
+    "partēs alicuius dīvīsās iungere"
+   ]
+  },
+  "frango": {
+   "n": 1,
+   "d": [
+    "aliquid in partēs dīvidere"
+   ]
+  },
+  "rumpo": {
+   "n": 1,
+   "d": [
+    "aliquid in partēs dīvidere"
+   ]
+  },
+  "solvo": {
+   "n": 1,
+   "d": [
+    "aliquid ab aliō dīvidere",
+    "aliquid in partēs dīvidere"
+   ]
+  },
+  "fodio": {
+   "n": 1,
+   "d": [
+    "aliquid in partēs dīvidere et ex locō suō movēre"
+   ]
+  },
+  "rapio": {
+   "n": 1,
+   "d": [
+    "aliquid celeriter ad sē movēre"
+   ]
+  },
+  "eripio": {
+   "n": 1,
+   "d": [
+    "aliquid ab aliō dīvidere et ad sē movēre"
+   ]
+  },
+  "avello": {
+   "n": 1,
+   "d": [
+    "aliquid ab aliō dīvidere et movēre"
+   ]
+  },
+  "evello": {
+   "n": 1,
+   "d": [
+    "aliquid ab aliō dīvidere et ex locō suō movēre"
+   ]
+  },
+  "levo": {
+   "n": 1,
+   "d": [
+    "aliquid sursum movēre"
+   ]
+  },
+  "tollo": {
+   "n": 1,
+   "d": [
+    "aliquid sursum movēre"
+   ]
+  },
+  "iacio": {
+   "n": 1,
+   "d": [
+    "aliquid celeriter ab sē movēre"
+   ]
+  },
+  "mitto": {
+   "n": 1,
+   "d": [
+    "aliquid ab sē movēre"
+   ]
+  },
+  "ferio": {
+   "n": 1,
+   "d": [
+    "rem celeriter in aliquid movēre"
+   ]
+  },
+  "percutio": {
+   "n": 2,
+   "d": [
+    "aliquid valdē ferīre"
+   ]
+  },
+  "traho": {
+   "n": 1,
+   "d": [
+    "aliquid ad sē movēre"
+   ]
+  },
+  "pello": {
+   "n": 1,
+   "d": [
+    "aliquid ab sē movēre"
+   ]
+  },
+  "cado": {
+   "n": 1,
+   "d": [
+    "deōrsum movērī"
+   ]
+  },
+  "ambulo": {
+   "n": 5,
+   "d": [
+    "crūribus movērī"
+   ]
+  },
+  "excito": {
+   "n": 2,
+   "d": [
+    "aliquem vigilem facere"
+   ]
+  },
+  "bibo": {
+   "n": 10,
+   "d": [
+    "ūmōrem per gulam in corpus movēre"
+   ]
+  },
+  "flo": {
+   "n": 1,
+   "d": [
+    "āerem celeriter movēre"
+   ]
+  },
+  "augeo": {
+   "n": 1,
+   "d": [
+    "aliquid magis magnum facere"
+   ]
+  },
+  "vivo": {
+   "n": 3,
+   "d": [
+    "vīvus esse"
+   ]
+  },
+  "eo": {
+   "n": 2,
+   "d": [
+    "sē ad aliquid movēre"
+   ]
+  },
+  "pleo": {
+   "n": 2,
+   "d": [
+    "aliquid plēnum facere"
+   ]
+  },
+  "fugio": {
+   "n": 2,
+   "d": [
+    "sē ab aliquō celeriter movēre"
+   ]
+  },
+  "fugo": {
+   "n": 2,
+   "d": [
+    "aliquem ā sē celeriter movēre"
+   ]
+  },
+  "salio": {
+   "n": 5,
+   "d": [
+    "crūribus sursum movērī"
+   ]
+  },
+  "volo": {
+   "n": 1,
+   "d": [
+    "per āerem movērī"
+   ]
+  },
+  "sto": {
+   "n": 1,
+   "d": [
+    "nōn movērī"
+   ]
+  },
+  "curro": {
+   "n": 1,
+   "d": [
+    "celeriter movērī"
+   ]
+  },
+  "venio": {
+   "n": 3,
+   "d": [
+    "ad locūtōrem huius verbī movērī"
+   ]
+  },
+  "ardeo": {
+   "n": 1,
+   "d": [
+    "in ignem mūtārī"
+   ]
+  },
+  "uro": {
+   "n": 1,
+   "d": [
+    "aliquid in ignem mūtāre"
+   ]
+  },
+  "incendo": {
+   "n": 1,
+   "d": [
+    "aliquid in ignem mūtāre"
+   ]
+  },
+  "accendo": {
+   "n": 1,
+   "d": [
+    "aliquid in ignem mūtāre",
+    "lūcem facere"
+   ]
+  },
+  "exstinguo": {
+   "n": 1,
+   "d": [
+    "ignem alicuius in nihil mūtāre",
+    "lūcem alicuius in nihil mūtāre"
+   ]
+  },
+  "refrigero": {
+   "n": 1,
+   "d": [
+    "aliquid in frīgidum mūtāre"
+   ]
+  },
+  "calefacio": {
+   "n": 1,
+   "d": [
+    "aliquid in calidum mūtāre"
+   ]
+  },
+  "gelo": {
+   "n": 2,
+   "d": [
+    "aliquid in glaciem mūtāre"
+   ]
+  },
+  "luceo": {
+   "n": 1,
+   "d": [
+    "lūcem facere"
+   ]
+  },
+  "creo": {
+   "n": 1,
+   "d": [
+    "aliquid facere"
+   ]
+  },
+  "sano": {
+   "n": 2,
+   "d": [
+    "partēs corporis alicuius dīvīsās iungere"
+   ]
+  },
+  "neco": {
+   "n": 2,
+   "d": [
+    "animam ex corpore alicuius movēre"
+   ]
+  },
+  "occido": {
+   "n": 2,
+   "d": [
+    "animam ex corpore alicuius movēre"
+   ]
+  },
+  "morior": {
+   "n": 2,
+   "d": [
+    "animam ex corpore suō mittere"
+   ]
+  },
+  "tueor": {
+   "n": 2,
+   "d": [
+    "vim circa aliquid facere"
+   ]
+  },
+  "protego": {
+   "n": 2,
+   "d": [
+    "vim circa aliquid facere"
+   ]
+  },
+  "defendo": {
+   "n": 2,
+   "d": [
+    "vim circa aliquid facere"
+   ]
+  },
+  "fluo": {
+   "n": 1,
+   "d": [
+    "sicut aqua movērī"
+   ]
+  },
+  "impedio": {
+   "n": 1,
+   "d": [
+    "mōtum alicuius in nihil mūtāre"
+   ]
+  },
+  "habeo": {
+   "n": 1,
+   "d": [
+    "aliquid apud sē esse"
+   ]
+  },
+  "teneo": {
+   "n": 2,
+   "d": [
+    "aliquid sibi iūnctum habēre"
+   ]
+  },
+  "contineo": {
+   "n": 3,
+   "d": [
+    "aliquid intra sē tenēre"
+   ]
+  },
+  "pono": {
+   "n": 1,
+   "d": [
+    "aliquid in locō movēre"
+   ]
+  },
+  "tego": {
+   "n": 1,
+   "d": [
+    "supra aliquid esse"
+   ]
+  },
+  "velo": {
+   "n": 2,
+   "d": [
+    "aliquid tegere"
+   ]
+  },
+  "munio": {
+   "n": 1,
+   "d": [
+    "dūrum circa aliquid esse"
+   ]
+  },
+  "separo": {
+   "n": 3,
+   "d": [
+    "aliquid ab aliō dīvīsum tenēre"
+   ]
+  },
+  "habito": {
+   "n": 1,
+   "d": [
+    "in locō esse"
+   ]
+  },
+  "duco": {
+   "n": 1,
+   "d": [
+    "aliquid sēcum movēre"
+   ]
+  },
+  "rego": {
+   "n": 2,
+   "d": [
+    "aliquid dūcere"
+   ]
+  },
+  "rigo": {
+   "n": 1,
+   "d": [
+    "aliquid sicut aquam per aliquid movēre"
+   ]
+  },
+  "fundo": {
+   "n": 1,
+   "d": [
+    "aliquid sicut aquam in aliquid movēre"
+   ]
+  },
+  "spiro": {
+   "n": 2,
+   "d": [
+    "āerem in corpus et ex corpore movēre"
+   ]
+  },
+  "video": {
+   "n": 1,
+   "d": [
+    "lūce sentīre"
+   ]
+  },
+  "audio": {
+   "n": 2,
+   "d": [
+    "sonum sentīre"
+   ]
+  },
+  "loquor": {
+   "n": 1,
+   "d": [
+    "verba dīcere"
+   ]
+  },
+  "do": {
+   "n": 1,
+   "d": [
+    "aliquid ad aliquem movēre"
+   ]
+  },
+  "alo": {
+   "n": 8,
+   "d": [
+    "alicui cibum dare"
+   ]
+  },
+  "edo": {
+   "n": 6,
+   "d": [
+    "aliquid in ventrem movēre"
+   ]
+  },
+  "concoquo": {
+   "n": 8,
+   "d": [
+    "cibum in corpus mūtāre"
+   ]
+  },
+  "circumago": {
+   "n": 1,
+   "d": [
+    "aliquid circa sē movēre"
+   ]
+  },
+  "verto": {
+   "n": 2,
+   "d": [
+    "aliquid circumagere",
+    "aliquid in aliam partem flectere"
+   ]
+  },
+  "haereo": {
+   "n": 1,
+   "d": [
+    "ad rem iungī"
+   ]
+  },
+  "dormio": {
+   "n": 1,
+   "d": [
+    "nōn sentīre et nōn movērī"
+   ]
+  },
+  "prehendo": {
+   "n": 3,
+   "d": [
+    "aliquid ad sē movēre et sibi iūnctum tenēre"
+   ]
+  },
+  "cresco": {
+   "n": 1,
+   "d": [
+    "magis magnum fierī"
+   ]
+  },
+  "flecto": {
+   "n": 1,
+   "d": [
+    "aliquid in aliam partem movēre"
+   ]
+  },
+  "perfodio": {
+   "n": 1,
+   "d": [
+    "aliquid per partēs dīvidere"
+   ]
+  },
+  "rideo": {
+   "n": 5,
+   "d": [
+    "sonum saepe ex pectore movēre"
+   ]
+  },
+  "amitto": {
+   "n": 2,
+   "d": [
+    "aliquid ab sē dīvīsum habēre"
+   ]
+  },
+  "pugno": {
+   "n": 2,
+   "d": [
+    "alium ferīre"
+   ]
+  }
  },
-
  "nomina": {
-  "corpus": { "n": 1, "d": ["rēs quae in locō est"] },
-  "animal": { "n": 2, "d": ["corpus quod animam habet et sentit"] },
-  "canis": { "n": 6, "d": ["animal quod quattuor crūribus ambulat"] },
-  "homo": { "n": 3, "d": ["animal quod loquitur"] },
-  "vir": { "n": 4, "d": ["homō magnus"], "note": "a grown man: in the world, any person" },
-  "locutor": { "n": 2, "d": ["is quī loquitur"] },
-  "hostis": { "n": 4, "d": ["homō quī contrā locūtōrem huius verbī pugnat"] },
-  "inimicus": { "n": 5, "d": ["hostis"] },
-  "adversarius": { "n": 5, "d": ["hostis"] },
-  "simulacrum": { "n": 4, "d": ["corpus factum simile hominī"] },
-  "materia": { "n": 2, "d": ["id ex quō rēs facta est"] },
-  "vis": { "n": 1, "d": ["id quō rēs moventur"] },
-  "umor": { "n": 1, "d": ["rēs ūmida"] },
-  "dimidium": { "n": 2, "d": ["pars ūna ex duābus similibus"] },
-  "sucus": { "n": 4, "d": ["ūmor arboris"] },
-  "sonus": { "n": 1, "d": ["mōtus āeris"] },
-  "spiritus": { "n": 3, "d": ["āēr quī in corpus animālis movētur"] },
-  "glacies": { "n": 1, "d": ["aqua frīgida et dūra"] },
-  "flamma": { "n": 1, "d": ["ignis"] },
-  "lumen": { "n": 1, "d": ["lūx"] },
-  "color": { "n": 2, "d": ["id quod lūce vidētur"] },
-  "cibus": { "n": 7, "d": ["rēs quam animal edit"] },
-  "cursus": { "n": 2, "d": ["mōtus currentis"] },
-  "membrum": { "n": 3, "d": ["pars corporis quam animal movet"] },
-  "viscus": { "n": 6, "d": ["pars corporis quae intra pectus aut ventrem est"] },
-  "bilis": { "n": 2, "d": ["ūmor corporis amārus"] },
-
-  "saxum": { "n": 1, "d": ["terra dūra"] },
-  "lapis": { "n": 2, "d": ["saxum parvum"] },
-  "humus": { "n": 1, "d": ["terra"] },
-  "harena": { "n": 1, "d": ["terra in partēs parvās dīvīsa"] },
-  "herba": { "n": 3, "d": ["rēs vīva quae ex terrā crēscit et mollis est"] },
-  "arbor": { "n": 3, "d": ["rēs vīva quae ex terrā crēscit et dūra est"] },
-  "robur": { "n": 4, "d": ["arbor dūra"] },
-  "silva": { "n": 4, "d": ["multae arborēs in ūnō locō"] },
-  "lignum": { "n": 4, "d": ["pars arboris dūra"] },
-  "radix": { "n": 4, "d": ["pars arboris quae in terrā est"] },
-  "truncus": { "n": 5, "d": ["pars arboris quae ex rādīce sursum crēscit"] },
-  "caudex": { "n": 6, "d": ["truncus"] },
-  "ramus": { "n": 6, "d": ["pars arboris quae ex truncō crēscit"] },
-  "folium": { "n": 4, "d": ["pars arboris mollis et viridis"] },
-  "frons": { "n": 5, "d": ["folium"] },
-  "cortex": { "n": 4, "d": ["cutis arboris"], "plin": "16.38.182" },
-  "adeps": { "n": 3, "d": ["carō mollis et alba"] },
-  "alburnum": { "n": 4, "d": ["adeps arboris"], "plin": "16.38.182" },
-  "medulla": { "n": 4, "d": ["pars arboris aut ossis quae maximē intra est"] },
-  "metallum": { "n": 1, "d": ["terra quae igne in ūmidum mūtātur"] },
-  "ferrum": { "n": 2, "d": ["metallum dūrum"] },
-  "aurum": { "n": 2, "d": ["metallum flāvum"] },
-  "argentum": { "n": 2, "d": ["metallum album"] },
-  "gemma": { "n": 3, "d": ["lapis per quem lūx movētur"] },
-  "adamas": { "n": 4, "d": ["gemma maximē dūra"] },
-  "linum": { "n": 4, "d": ["herba ex quā vestēs fīunt"] },
-  "vestis": { "n": 2, "d": ["rēs quae corpus tegit"] },
-  "tunica": { "n": 3, "d": ["vestis"] },
-  "paries": { "n": 1, "d": ["rēs dūra quae locum ab aliō locō dīvidit"] },
-  "ostium": { "n": 3, "d": ["locus in pariete per quem animālia moventur"] },
-  "ianua": { "n": 5, "d": ["rēs ex lignō facta quae ōstium claudit"] },
-  "fores": { "n": 6, "d": ["iānua"] },
-  "porta": { "n": 6, "d": ["iānua magna"] },
-  "cardo": { "n": 6, "d": ["pars iānuae ferrea circa quam iānua movētur"] },
-  "claustrum": { "n": 6, "d": ["pars iānuae ferrea quae iānuam in ōstiō tenet"] },
-
-  "caput": { "n": 2, "d": ["pars corporis quae maximē sursum est"] },
-  "collum": { "n": 3, "d": ["pars corporis sub capite"] },
-  "pectus": { "n": 4, "d": ["pars corporis sub collō"] },
-  "venter": { "n": 5, "d": ["pars corporis sub pectore"] },
-  "dorsum": { "n": 2, "d": ["pars corporis quae retrō est"] },
-  "bracchium": { "n": 4, "d": ["membrum corporis quod sursum est"] },
-  "crus": { "n": 4, "d": ["membrum corporis quod deōrsum est"] },
-  "os": { "n": 2, "d": ["pars corporis dūra"] },
-  "caro": { "n": 2, "d": ["pars corporis mollis"] },
-  "cutis": { "n": 2, "d": ["pars quae corpus tegit"] },
-  "pellis": { "n": 3, "d": ["cutis"] },
-  "sanguis": { "n": 3, "d": ["ūmor corporis ruber in quō magna pars animae est, cuius dīmidiō ex corpore mōtō animal moritur"], "plin": "11.38.221", "note": "Pliny: magna et in eo vitalitatis portio; emissus spiritum secum trahit. Half of it let out, the body dies." },
-  "vena": { "n": 4, "d": ["pars corporis per quam sanguis movētur"] },
-  "capillus": { "n": 3, "d": ["pars quae ex cute capitis crēscit"] },
-  "calvaria": { "n": 4, "d": ["os capitis quod cerebrum mūnit"] },
-  "cerebrum": { "n": 3, "d": ["pars capitis quae sēnsūs regit, quā frāctā animal sentīre nōn potest"], "plin": "11.37.135" },
-  "membrana": { "n": 4, "d": ["pars capitis quae cerebrum vēlat, quae rupta nōn iungitur, et quā ruptā animal intra tria mōmenta moritur"], "plin": "11.37.133", "W": { "velo": 0.3 } },
-  "oculus": { "n": 3, "d": ["pars capitis quā animal videt"] },
-  "auris": { "n": 3, "d": ["pars capitis quā animal audit"] },
-  "lingua": { "n": 3, "d": ["pars capitis quā animal loquitur, quā frāctā animal loquī nōn potest"], "plin": "11.37.176" },
-  "dens": { "n": 8, "d": ["os capitis quō animal cibum dīvidit"] },
-  "cervix": { "n": 4, "d": ["pars collī quae retrō est, quā caput circumagitur, quā frāctā animal caput circumagere nōn potest"], "plin": "11.37.177" },
-  "iugulum": { "n": 4, "d": ["pars collī quā spīritus continētur, quā perfossā spīritus fluit et animal intra quinque mōmenta moritur"], "plin": "11.45.250", "W": { "contineo": 0.3 } },
-  "arteria": { "n": 4, "d": ["pars collī per quam animal spīrat et loquitur"], "plin": "11.37.176" },
-  "gula": { "n": 9, "d": ["pars collī per quam cibus in ventrem movētur, quā frāctā animal cibō nōn alitur"], "plin": "11.37.176" },
-  "spina": { "n": 3, "d": ["os dorsī quō corpus stat, quō frāctō animal stāre nōn potest"] },
-  "costa": { "n": 6, "d": ["os pectoris quod pulmōnem et cor mūnit"] },
-  "pulmo": { "n": 5, "d": ["pars pectoris quā animal spīrat, quā frāctā animal intra triginta mōmenta moritur"], "plin": "11.37.188", "W": { "spiro": 0.5 } },
-  "praecordia": { "n": 7, "d": ["pars pectoris quae viscera ā ventre sēparat, quā frāctā animal rīdēns statim moritur"], "plin": "11.37.198", "W": { "separo": 0.3 } },
-  "cor": { "n": 5, "d": ["pars pectoris quae sanguinem per vēnās rigat, quā frāctā animal statim moritur; in quā anima habitat, quā ex corpore mōtā animal statim moritur"], "plin": "11.37.182", "W": { "rigo": 1.1 } },
-  "stomachus": { "n": 9, "d": ["pars ventris in quā cibus concoquitur, quā frāctā animal cibō nōn alitur"], "plin": "11.37.200" },
-  "iecur": { "n": 6, "d": ["pars ventris quae sanguinem in vēnās fundit, quā frāctā animal intra quadraginta mōmenta moritur"], "plin": "11.37.192", "W": { "fundo": 0.5 } },
-  "fel": { "n": 6, "d": ["pars ventris quae bīlem ā sanguine sēparat, quā ruptā oculī colōrem āmittunt et animal intra centum viginti mōmenta moritur"], "plin": "11.37.192", "W": { "separo": 0 }, "semel": ["separo"] },
-  "lien": { "n": 6, "d": ["pars ventris quae cursum impedit, sine quā animal magis celeriter currit"], "plin": "11.37.205" },
-  "ren": { "n": 6, "d": ["pars ventris quae ūmōrem ā sanguine sēparat"] },
-  "intestinum": { "n": 9, "d": ["pars ventris per quam cibus concoctus movētur, quā frāctā animal cibō nōn alitur"] },
-  "vesica": { "n": 6, "d": ["pars ventris in quā ūmor continētur, quae rupta nōn iungitur"] },
-  "umerus": { "n": 5, "d": ["os bracchiī quō membrum movētur, quō frāctō membrum movērī nōn potest"], "plin": "11.37.218", "W": { "moveo": 15 } },
-  "nervus": { "n": 4, "d": ["pars quae membrum movet, quae rupta nōn iungitur, et quā ruptā membrum movērī nōn potest"], "plin": "11.37.218", "W": { "moveo": 15 } },
-  "manus": { "n": 5, "d": ["pars bracchiī quā animal prehendit, quā frāctā animal prehendere nōn potest"], "W": { "prehendo": 3 } },
-  "digitus": { "n": 6, "d": ["pars manūs quā animal prehendit, quā frāctā animal prehendere nōn potest"], "W": { "prehendo": 3 } },
-  "femur": { "n": 5, "d": ["os crūris quō membrum movētur, quō frāctō membrum movērī nōn potest"], "W": { "moveo": 15 } },
-  "genu": { "n": 5, "d": ["pars crūris media quā spīritus continētur, quā perfossā spīritus fluit et animal intra quinque mōmenta moritur"], "plin": "11.45.250", "W": { "contineo": 0.3 } },
-  "pes": { "n": 5, "d": ["pars crūris quā membrum movētur, quā frāctā membrum movērī nōn potest"], "W": { "moveo": 15 } }
+  "corpus": {
+   "n": 1,
+   "d": [
+    "rēs quae in locō est"
+   ]
+  },
+  "animal": {
+   "n": 2,
+   "d": [
+    "corpus quod animam habet et sentit"
+   ]
+  },
+  "canis": {
+   "n": 6,
+   "d": [
+    "animal quod quattuor crūribus ambulat"
+   ]
+  },
+  "homo": {
+   "n": 3,
+   "d": [
+    "animal quod loquitur"
+   ]
+  },
+  "vir": {
+   "n": 4,
+   "d": [
+    "homō magnus"
+   ],
+   "note": "a grown man: in the world, any person"
+  },
+  "locutor": {
+   "n": 2,
+   "d": [
+    "is quī loquitur"
+   ]
+  },
+  "hostis": {
+   "n": 4,
+   "d": [
+    "homō quī contrā locūtōrem huius verbī pugnat"
+   ]
+  },
+  "inimicus": {
+   "n": 5,
+   "d": [
+    "hostis"
+   ]
+  },
+  "adversarius": {
+   "n": 5,
+   "d": [
+    "hostis"
+   ]
+  },
+  "simulacrum": {
+   "n": 4,
+   "d": [
+    "corpus factum simile hominī"
+   ]
+  },
+  "materia": {
+   "n": 2,
+   "d": [
+    "id ex quō rēs facta est"
+   ]
+  },
+  "vis": {
+   "n": 1,
+   "d": [
+    "id quō rēs moventur"
+   ]
+  },
+  "umor": {
+   "n": 1,
+   "d": [
+    "rēs ūmida"
+   ]
+  },
+  "dimidium": {
+   "n": 2,
+   "d": [
+    "pars ūna ex duābus similibus"
+   ]
+  },
+  "sucus": {
+   "n": 4,
+   "d": [
+    "ūmor arboris"
+   ]
+  },
+  "sonus": {
+   "n": 1,
+   "d": [
+    "mōtus āeris"
+   ]
+  },
+  "spiritus": {
+   "n": 3,
+   "d": [
+    "āēr quī in corpus animālis movētur"
+   ]
+  },
+  "glacies": {
+   "n": 1,
+   "d": [
+    "aqua frīgida et dūra"
+   ]
+  },
+  "flamma": {
+   "n": 1,
+   "d": [
+    "ignis"
+   ]
+  },
+  "lumen": {
+   "n": 1,
+   "d": [
+    "lūx"
+   ]
+  },
+  "color": {
+   "n": 2,
+   "d": [
+    "id quod lūce vidētur"
+   ]
+  },
+  "cibus": {
+   "n": 7,
+   "d": [
+    "rēs quam animal edit"
+   ]
+  },
+  "cursus": {
+   "n": 2,
+   "d": [
+    "mōtus currentis"
+   ]
+  },
+  "membrum": {
+   "n": 3,
+   "d": [
+    "pars corporis quam animal movet"
+   ]
+  },
+  "viscus": {
+   "n": 6,
+   "d": [
+    "pars corporis quae intra pectus aut ventrem est"
+   ]
+  },
+  "bilis": {
+   "n": 2,
+   "d": [
+    "ūmor corporis amārus"
+   ]
+  },
+  "saxum": {
+   "n": 1,
+   "d": [
+    "terra dūra"
+   ]
+  },
+  "lapis": {
+   "n": 2,
+   "d": [
+    "saxum parvum"
+   ]
+  },
+  "humus": {
+   "n": 1,
+   "d": [
+    "terra"
+   ]
+  },
+  "harena": {
+   "n": 1,
+   "d": [
+    "terra in partēs parvās dīvīsa"
+   ]
+  },
+  "herba": {
+   "n": 3,
+   "d": [
+    "rēs vīva quae ex terrā crēscit et mollis est"
+   ]
+  },
+  "arbor": {
+   "n": 3,
+   "d": [
+    "rēs vīva quae ex terrā crēscit et dūra est"
+   ]
+  },
+  "robur": {
+   "n": 4,
+   "d": [
+    "arbor dūra"
+   ]
+  },
+  "silva": {
+   "n": 4,
+   "d": [
+    "multae arborēs in ūnō locō"
+   ]
+  },
+  "lignum": {
+   "n": 4,
+   "d": [
+    "pars arboris dūra"
+   ]
+  },
+  "radix": {
+   "n": 4,
+   "d": [
+    "pars arboris quae in terrā est"
+   ]
+  },
+  "truncus": {
+   "n": 5,
+   "d": [
+    "pars arboris quae ex rādīce sursum crēscit"
+   ]
+  },
+  "caudex": {
+   "n": 6,
+   "d": [
+    "truncus"
+   ]
+  },
+  "ramus": {
+   "n": 6,
+   "d": [
+    "pars arboris quae ex truncō crēscit"
+   ]
+  },
+  "folium": {
+   "n": 7,
+   "d": [
+    "pars arboris mollis et viridis quae ex rāmō crēscit"
+   ]
+  },
+  "frons": {
+   "n": 8,
+   "d": [
+    "folium"
+   ]
+  },
+  "cortex": {
+   "n": 4,
+   "d": [
+    "cutis arboris"
+   ],
+   "plin": "16.38.182"
+  },
+  "adeps": {
+   "n": 3,
+   "d": [
+    "carō mollis et alba"
+   ]
+  },
+  "alburnum": {
+   "n": 4,
+   "d": [
+    "adeps arboris"
+   ],
+   "plin": "16.38.182"
+  },
+  "medulla": {
+   "n": 4,
+   "d": [
+    "pars arboris aut ossis quae maximē intra est"
+   ]
+  },
+  "metallum": {
+   "n": 1,
+   "d": [
+    "terra quae igne in ūmidum mūtātur"
+   ]
+  },
+  "ferrum": {
+   "n": 2,
+   "d": [
+    "metallum dūrum"
+   ]
+  },
+  "aurum": {
+   "n": 2,
+   "d": [
+    "metallum flāvum"
+   ]
+  },
+  "argentum": {
+   "n": 2,
+   "d": [
+    "metallum album"
+   ]
+  },
+  "gemma": {
+   "n": 3,
+   "d": [
+    "lapis per quem lūx movētur"
+   ]
+  },
+  "adamas": {
+   "n": 4,
+   "d": [
+    "gemma maximē dūra"
+   ]
+  },
+  "linum": {
+   "n": 4,
+   "d": [
+    "herba ex quā vestēs fīunt"
+   ]
+  },
+  "vestis": {
+   "n": 2,
+   "d": [
+    "rēs quae corpus tegit"
+   ]
+  },
+  "tunica": {
+   "n": 3,
+   "d": [
+    "vestis"
+   ]
+  },
+  "paries": {
+   "n": 1,
+   "d": [
+    "rēs dūra quae locum ab aliō locō dīvidit"
+   ]
+  },
+  "ostium": {
+   "n": 3,
+   "d": [
+    "locus in pariete per quem animālia moventur"
+   ]
+  },
+  "ianua": {
+   "n": 5,
+   "d": [
+    "rēs ex lignō facta quae ōstium claudit"
+   ]
+  },
+  "fores": {
+   "n": 6,
+   "d": [
+    "iānua"
+   ]
+  },
+  "porta": {
+   "n": 6,
+   "d": [
+    "iānua magna"
+   ]
+  },
+  "cardo": {
+   "n": 6,
+   "d": [
+    "pars iānuae ferrea circa quam iānua movētur"
+   ]
+  },
+  "claustrum": {
+   "n": 6,
+   "d": [
+    "pars iānuae ferrea quae iānuam in ōstiō tenet"
+   ]
+  },
+  "caput": {
+   "n": 2,
+   "d": [
+    "pars corporis quae maximē sursum est"
+   ]
+  },
+  "collum": {
+   "n": 3,
+   "d": [
+    "pars corporis sub capite"
+   ]
+  },
+  "pectus": {
+   "n": 4,
+   "d": [
+    "pars corporis sub collō"
+   ]
+  },
+  "venter": {
+   "n": 5,
+   "d": [
+    "pars corporis sub pectore"
+   ]
+  },
+  "dorsum": {
+   "n": 2,
+   "d": [
+    "pars corporis quae retrō est"
+   ]
+  },
+  "bracchium": {
+   "n": 4,
+   "d": [
+    "membrum corporis quod sursum est"
+   ]
+  },
+  "crus": {
+   "n": 4,
+   "d": [
+    "membrum corporis quod deōrsum est"
+   ]
+  },
+  "os": {
+   "n": 2,
+   "d": [
+    "pars corporis dūra"
+   ]
+  },
+  "caro": {
+   "n": 2,
+   "d": [
+    "pars corporis mollis"
+   ]
+  },
+  "cutis": {
+   "n": 2,
+   "d": [
+    "pars quae corpus tegit"
+   ]
+  },
+  "pellis": {
+   "n": 3,
+   "d": [
+    "cutis"
+   ]
+  },
+  "sanguis": {
+   "n": 3,
+   "d": [
+    "ūmor corporis ruber in quō magna pars animae est, cuius dīmidiō ex corpore mōtō animal moritur"
+   ],
+   "plin": "11.38.221",
+   "note": "Pliny: magna et in eo vitalitatis portio; emissus spiritum secum trahit. Half of it let out, the body dies."
+  },
+  "vena": {
+   "n": 4,
+   "d": [
+    "pars corporis per quam sanguis movētur"
+   ]
+  },
+  "capillus": {
+   "n": 3,
+   "d": [
+    "pars quae ex cute capitis crēscit"
+   ]
+  },
+  "calvaria": {
+   "n": 4,
+   "d": [
+    "os capitis quod cerebrum mūnit"
+   ]
+  },
+  "cerebrum": {
+   "n": 3,
+   "d": [
+    "pars capitis quae sēnsūs regit, quā frāctā animal sentīre nōn potest"
+   ],
+   "plin": "11.37.135"
+  },
+  "membrana": {
+   "n": 4,
+   "d": [
+    "pars capitis quae cerebrum vēlat, quae rupta nōn iungitur, et quā ruptā animal intra tria mōmenta moritur"
+   ],
+   "plin": "11.37.133",
+   "W": {
+    "velo": 0.3
+   }
+  },
+  "oculus": {
+   "n": 3,
+   "d": [
+    "pars capitis quā animal videt"
+   ]
+  },
+  "auris": {
+   "n": 3,
+   "d": [
+    "pars capitis quā animal audit"
+   ]
+  },
+  "lingua": {
+   "n": 3,
+   "d": [
+    "pars capitis quā animal loquitur, quā frāctā animal loquī nōn potest"
+   ],
+   "plin": "11.37.176"
+  },
+  "dens": {
+   "n": 8,
+   "d": [
+    "os capitis quō animal cibum dīvidit"
+   ]
+  },
+  "cervix": {
+   "n": 4,
+   "d": [
+    "pars collī quae retrō est, quā caput circumagitur, quā frāctā animal caput circumagere nōn potest"
+   ],
+   "plin": "11.37.177"
+  },
+  "iugulum": {
+   "n": 4,
+   "d": [
+    "pars collī quā spīritus continētur, quā perfossā spīritus fluit et animal intra quinque mōmenta moritur"
+   ],
+   "plin": "11.45.250",
+   "W": {
+    "contineo": 0.3
+   }
+  },
+  "arteria": {
+   "n": 4,
+   "d": [
+    "pars collī per quam animal spīrat et loquitur"
+   ],
+   "plin": "11.37.176"
+  },
+  "gula": {
+   "n": 9,
+   "d": [
+    "pars collī per quam cibus in ventrem movētur, quā frāctā animal cibō nōn alitur"
+   ],
+   "plin": "11.37.176"
+  },
+  "spina": {
+   "n": 3,
+   "d": [
+    "os dorsī quō corpus stat, quō frāctō animal stāre nōn potest"
+   ]
+  },
+  "costa": {
+   "n": 6,
+   "d": [
+    "os pectoris quod pulmōnem et cor mūnit"
+   ]
+  },
+  "pulmo": {
+   "n": 5,
+   "d": [
+    "pars pectoris quā animal spīrat, quā frāctā animal intra triginta mōmenta moritur"
+   ],
+   "plin": "11.37.188",
+   "W": {
+    "spiro": 0.5
+   }
+  },
+  "praecordia": {
+   "n": 7,
+   "d": [
+    "pars pectoris quae viscera ā ventre sēparat, quā frāctā animal rīdēns statim moritur"
+   ],
+   "plin": "11.37.198",
+   "W": {
+    "separo": 0.3
+   }
+  },
+  "cor": {
+   "n": 5,
+   "d": [
+    "pars pectoris quae sanguinem per vēnās rigat, quā frāctā animal statim moritur; in quā anima habitat, quā ex corpore mōtā animal statim moritur"
+   ],
+   "plin": "11.37.182",
+   "W": {
+    "rigo": 1.1
+   }
+  },
+  "stomachus": {
+   "n": 9,
+   "d": [
+    "pars ventris in quā cibus concoquitur, quā frāctā animal cibō nōn alitur"
+   ],
+   "plin": "11.37.200"
+  },
+  "iecur": {
+   "n": 6,
+   "d": [
+    "pars ventris quae sanguinem in vēnās fundit, quā frāctā animal intra quadraginta mōmenta moritur"
+   ],
+   "plin": "11.37.192",
+   "W": {
+    "fundo": 0.5
+   }
+  },
+  "fel": {
+   "n": 6,
+   "d": [
+    "pars ventris quae bīlem ā sanguine sēparat, quā ruptā oculī colōrem āmittunt et animal intra centum viginti mōmenta moritur"
+   ],
+   "plin": "11.37.192",
+   "W": {
+    "separo": 0
+   },
+   "semel": [
+    "separo"
+   ]
+  },
+  "lien": {
+   "n": 6,
+   "d": [
+    "pars ventris quae cursum impedit, sine quā animal magis celeriter currit"
+   ],
+   "plin": "11.37.205"
+  },
+  "ren": {
+   "n": 6,
+   "d": [
+    "pars ventris quae ūmōrem ā sanguine sēparat"
+   ]
+  },
+  "intestinum": {
+   "n": 9,
+   "d": [
+    "pars ventris per quam cibus concoctus movētur, quā frāctā animal cibō nōn alitur"
+   ]
+  },
+  "vesica": {
+   "n": 6,
+   "d": [
+    "pars ventris in quā ūmor continētur, quae rupta nōn iungitur"
+   ]
+  },
+  "umerus": {
+   "n": 5,
+   "d": [
+    "os bracchiī quō membrum movētur, quō frāctō membrum movērī nōn potest"
+   ],
+   "plin": "11.37.218",
+   "W": {
+    "moveo": 15
+   }
+  },
+  "nervus": {
+   "n": 4,
+   "d": [
+    "pars quae membrum movet, quae rupta nōn iungitur, et quā ruptā membrum movērī nōn potest"
+   ],
+   "plin": "11.37.218",
+   "W": {
+    "moveo": 15
+   }
+  },
+  "manus": {
+   "n": 5,
+   "d": [
+    "pars bracchiī quā animal prehendit, quā frāctā animal prehendere nōn potest"
+   ],
+   "W": {
+    "prehendo": 3
+   }
+  },
+  "digitus": {
+   "n": 6,
+   "d": [
+    "pars manūs quā animal prehendit, quā frāctā animal prehendere nōn potest"
+   ],
+   "W": {
+    "prehendo": 3
+   }
+  },
+  "femur": {
+   "n": 5,
+   "d": [
+    "os crūris quō membrum movētur, quō frāctō membrum movērī nōn potest"
+   ],
+   "W": {
+    "moveo": 15
+   }
+  },
+  "genu": {
+   "n": 5,
+   "d": [
+    "pars crūris media quā spīritus continētur, quā perfossā spīritus fluit et animal intra quinque mōmenta moritur"
+   ],
+   "plin": "11.45.250",
+   "W": {
+    "contineo": 0.3
+   }
+  },
+  "pes": {
+   "n": 5,
+   "d": [
+    "pars crūris quā membrum movētur, quā frāctā membrum movērī nōn potest"
+   ],
+   "W": {
+    "moveo": 15
+   }
+  }
  },
-
  "adiectiva": {
-  "gelidus": { "n": 1, "d": ["valdē frīgidus"] },
-  "mortuus": { "n": 2, "d": ["cuius anima ex corpore mōta est"] },
-  "vivus": { "n": 2, "d": ["quī animam habet"] },
-  "vigil": { "n": 1, "d": ["quī sentit"] },
-  "sanus": { "n": 1, "d": ["cuius partēs nōn dīvīsae sunt"] },
-  "integer": { "n": 1, "d": ["cuius partēs nōn dīvīsae sunt"] },
-  "altus": { "n": 1, "d": ["quī sursum est"] },
-  "liber": { "n": 1, "d": ["quī ab omnī rē dīvīsus est"] },
-  "proximus": { "n": 1, "d": ["quī maximē prope est"] },
-  "ferreus": { "n": 3, "d": ["ex ferrō factus"] },
-  "ligneus": { "n": 5, "d": ["ex lignō factus"] }
+  "gelidus": {
+   "n": 1,
+   "d": [
+    "valdē frīgidus"
+   ]
+  },
+  "mortuus": {
+   "n": 2,
+   "d": [
+    "cuius anima ex corpore mōta est"
+   ]
+  },
+  "vivus": {
+   "n": 2,
+   "d": [
+    "quī animam habet"
+   ]
+  },
+  "vigil": {
+   "n": 1,
+   "d": [
+    "quī sentit"
+   ]
+  },
+  "sanus": {
+   "n": 1,
+   "d": [
+    "cuius partēs nōn dīvīsae sunt"
+   ]
+  },
+  "integer": {
+   "n": 1,
+   "d": [
+    "cuius partēs nōn dīvīsae sunt"
+   ]
+  },
+  "altus": {
+   "n": 1,
+   "d": [
+    "quī sursum est"
+   ]
+  },
+  "liber": {
+   "n": 1,
+   "d": [
+    "quī ab omnī rē dīvīsus est"
+   ]
+  },
+  "proximus": {
+   "n": 1,
+   "d": [
+    "quī maximē prope est"
+   ]
+  },
+  "ferreus": {
+   "n": 3,
+   "d": [
+    "ex ferrō factus"
+   ]
+  },
+  "ligneus": {
+   "n": 5,
+   "d": [
+    "ex lignō factus"
+   ]
+  }
  },
  "coniunctiones": {
   "_comment": "Words that join commands. The magic does the first until it is true, then the next, in the order spoken. A later command that names no one is about what the one before was about.",
-  "et": {"d": "and: this, then that", "note": "the next command is done when this one is true"},
-  "atque": {"d": "and (more strongly)", "note": "as et"},
-  "ac": {"d": "and", "note": "as et"},
-  "que": {"d": "-que, on the second word: and", "note": "as et, joined to the front word of the next command"},
-  "deinde": {"d": "then, next", "note": "as et"},
-  "dein": {"d": "then", "note": "as deinde"},
-  "tum": {"d": "then, at that time", "note": "as et"},
-  "tunc": {"d": "then", "note": "as tum"},
-  "postea": {"d": "afterwards", "note": "as et"},
-  "posthac": {"d": "after this", "note": "as et"},
-  "inde": {"d": "from there, then", "note": "as et"},
-  "deinceps": {"d": "one after another", "note": "as et"},
-  "denique": {"d": "at last, finally", "note": "as et"},
-  "tandem": {"d": "at length, finally", "note": "as et"},
-  "mox": {"d": "soon, next", "note": "as et"},
-  "sed": {"d": "but", "note": "as et: the commands are still done in order"},
-  "autem": {"d": "but, moreover", "note": "as et"},
-  "nec": {"d": "and not", "note": "the next command, denied: what it says is kept from happening, or undone"},
-  "neque": {"d": "and not", "note": "as nec"},
-  "dum": {"d": "while: this and that at the same time", "note": "the commands on either side of it are begun together, and each goes on until it is true (\"ambulā dum lapis in arborem movētur\"; \"dum lapis movētur, ambulā\")"}
+  "et": {
+   "d": "and: this, then that",
+   "note": "the next command is done when this one is true"
+  },
+  "atque": {
+   "d": "and (more strongly)",
+   "note": "as et"
+  },
+  "ac": {
+   "d": "and",
+   "note": "as et"
+  },
+  "que": {
+   "d": "-que, on the second word: and",
+   "note": "as et, joined to the front word of the next command"
+  },
+  "deinde": {
+   "d": "then, next",
+   "note": "as et"
+  },
+  "dein": {
+   "d": "then",
+   "note": "as deinde"
+  },
+  "tum": {
+   "d": "then, at that time",
+   "note": "as et"
+  },
+  "tunc": {
+   "d": "then",
+   "note": "as tum"
+  },
+  "postea": {
+   "d": "afterwards",
+   "note": "as et"
+  },
+  "posthac": {
+   "d": "after this",
+   "note": "as et"
+  },
+  "inde": {
+   "d": "from there, then",
+   "note": "as et"
+  },
+  "deinceps": {
+   "d": "one after another",
+   "note": "as et"
+  },
+  "denique": {
+   "d": "at last, finally",
+   "note": "as et"
+  },
+  "tandem": {
+   "d": "at length, finally",
+   "note": "as et"
+  },
+  "mox": {
+   "d": "soon, next",
+   "note": "as et"
+  },
+  "sed": {
+   "d": "but",
+   "note": "as et: the commands are still done in order"
+  },
+  "autem": {
+   "d": "but, moreover",
+   "note": "as et"
+  },
+  "nec": {
+   "d": "and not",
+   "note": "the next command, denied: what it says is kept from happening, or undone"
+  },
+  "neque": {
+   "d": "and not",
+   "note": "as nec"
+  },
+  "dum": {
+   "d": "while: this and that at the same time",
+   "note": "the commands on either side of it are begun together, and each goes on until it is true (\"ambulā dum lapis in arborem movētur\"; \"dum lapis movētur, ambulā\")"
+  }
  }
 }

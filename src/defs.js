@@ -424,6 +424,7 @@ export function actOf(op) {
       if (q === 'calidus') return 'heat';
       if (q === 'uigil') return 'wake';                                   // made one who senses
       if (q === 'magnus') return 'grow';                                  // made (more) great
+      if (q === 'plenus') return 'fill';                                  // made full (primitive rule: plēnus)
       if (q === 'frigidus') return op.advs.includes('ualde') ? 'freeze' : 'cool';
       if (q === 'glacies') return 'freeze';
       if (q === 'ignis') return 'burn';

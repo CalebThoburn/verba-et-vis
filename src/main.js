@@ -1,9 +1,9 @@
 import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
 import { Lexicon, parseSpell, parseCast, norm, shown, nameDeclension } from './latin.js';
 import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys, watchedBy } from './wards.js';
-import { resolve } from './target.js';
+import { resolve, useDefinitions } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
-import { castSpell, fmtJ, ETA, PXM, G, HOLDS, BURST_L, heldBy } from './magic.js';
+import { castSpell, fmtJ, ETA, PXM, G, HOLDS, BURST_L, heldBy, PAINT } from './magic.js';
 import { Liquids } from './liquid.js';
 import { buildBody, bledOut, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal, judge } from './body.js';
 import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION, squash, applySquash, puffOf } from './sprites.js';
@@ -13,6 +13,7 @@ import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
 const [lexSrc, codex, comp, book1, ls, DEFS] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json', 'data/lexicon.ls.json', 'data/definitiones.json'].map(u => fetch(u, { cache: 'no-cache' }).then(r => r.json())));   // always the newest data, revalidated
+useDefinitions(DEFS);
 // what each stuff is, an object, a liquid or a gas, is what its definition makes it (definitiones: status)
 for (const [m, v] of Object.entries(comp.materials)) { const st = DEFS.status?.[m]; if (!st) continue; v.state = st; v.fluid = st === 'liquid'; v.gas = st === 'gas'; if (st !== 'object') v.solid = false; }
 lexSrc.extra = book1;     // every word of Pliny's volumes 1-2, books 1-7 (Whitaker's dictionary); hand-made entries take precedence
@@ -39,6 +40,8 @@ let world, atlas, me, myId = 'me', room = { lenient: false, code: null, vis: VIS
 const persons = new Map();      // id -> person (me, remote players, dummy)
 const projs = [], blocks = [], lights = [], particles = [], bubbles = [], bolts = [], holes = [];
 const liquids = new Liquids();
+// a stream sent into someone ends in them
+liquids.absorb = (d) => { const p = persons.get(d.into); return !!p && d.x > p.x - 4 && d.x < p.x + p.w + 4 && d.y > p.y && d.y < p.y + p.h; };
 const timeline = [];   // what a spell does later: when a thing it moves arrives, or after a time
 let wreck = null;                     // everything broken: loose parts of what was there (debris.js)
 let flash = 0;
@@ -222,22 +225,36 @@ function applyFx(list, from) {
         if (f.pool) { const pl = liquids.pools.find(x => x.id === f.pool); if (pl) pl.color = f.color; }
         break;
       }
+    case 'stream': {
+        // what runs like water arcs from where it was into the one it is sent into
+        const p = persons.get(f.to); if (!p) break;
+        const to = { x: p.x + p.w / 2, y: p.y + p.h * 0.4 }, dx = to.x - f.x, dy = to.y - f.y, T = Math.min(1.2, Math.max(0.4, Math.hypot(dx, dy) / 350));
+        const n = Math.min(4, Math.max(1, Math.round(f.l / 200)));
+        for (let k = 0; k < n; k++) setTimeout(() => liquids.pour(f.mat, Math.min(2, f.l), f.x, f.y, dx / T, dy / T - 0.5 * GAME_G * T, null, `stream:${f.to}:${k}`, f.to), k * 180);
+        break;
+      }
     case 'contents': {
         const p = persons.get(f.id); if (!p) break;
+        if (f.delay && !f.waited) { setTimeout(() => applyFx([{ ...f, waited: true }], from), f.delay * 1000); break; }
         const b = p.body; b.water ??= 0; b.air ??= HOLDS.air;
         const c = { x: p.x + p.w / 2, y: p.y + p.h * 0.45 };
         if (f.op === 'add') {
-          b[f.kind] = (b[f.kind] || 0) + f.l; if (f.kind === 'blood') b.bloodLoss = 5 - b.blood;
+          b[f.kind] = (b[f.kind] || 0) + f.l; if (f.stuff) b.taken = f.stuff; if (f.kind === 'blood') b.bloodLoss = b.fluidFull - b.blood;
           // what came in is gone from where it was
           if (f.from?.pool) { const pl = liquids.pools.find(q => q.id === f.from.pool); if (pl) liquids.take(pl, f.l); }
-          if (f.from?.tiles) for (const q of f.from.tiles) if (world.get(q.x, q.y) === M.aqua) world.set(q.x, q.y, M.air, true);
+          if (f.from?.tiles) for (const q of f.from.tiles) if (!f.stuff || MAT[world.get(q.x, q.y)] === f.stuff) world.set(q.x, q.y, M.air, true);
+          if (f.from?.person) {
+            // taken out of another body: from its own fluid if that is what was named, else from what it holds
+            const o = persons.get(f.from.person);
+            if (o?.body) { const ob = o.body, k = f.stuff && f.stuff === ob.fluid ? 'blood' : f.kind; ob[k] = Math.max(0, (ob[k] || 0) - f.l); if (k === 'blood') ob.bloodLoss = ob.fluidFull - ob.blood; }
+          }
           if (heldBy(b) > BURST_L) burst(p);
         } else if (f.op === 'out') {
           const had = b[f.kind] || 0, l = Math.min(had, f.l ?? had);
           b[f.kind] = had - l;
           if (f.kind === 'air') { for (let k = 0; k < 14; k++) particles.push({ x: c.x, y: c.y - 8, vx: (Math.random() - .5) * 90, vy: -Math.random() * 70, life: .6, c: 'rgba(230,240,255,.8)' }); }
-          else { const w = woundAt(p); liquids.pour(f.kind === 'blood' ? 'sanguis' : 'aqua', l, w.x, w.y, w.dir * 80, -70, null, `${p.id}:out${time}`); }
-          if (f.kind === 'blood') { b.bloodLoss = 5 - b.blood; const v = bledOut(b); if (v && !b.dead) { b.dead = true; b.cause = v; die(p, v, from); } }
+          else { const w = woundAt(p); liquids.pour(f.kind === 'blood' ? b.fluid : f.stuff || 'aqua', l, w.x, w.y, w.dir * 80, -70, null, `${p.id}:out${time}`); }
+          if (f.kind === 'blood') { b.bloodLoss = b.fluidFull - b.blood; const v = bledOut(b); if (v && !b.dead) { b.dead = true; b.cause = v; die(p, v, from); } }
         } else if (f.op === 'collapse') collapse(p, from);
         break;
       }
@@ -303,7 +320,7 @@ function personFx(p, f, from) {
     case 'unstick': p.stuck = null; break;
     case 'vis': p.vis = Math.max(0, Math.min(room.vis * 2, (p.vis || 0) + f.add)); bubble(p.id, f.add > 0 ? `+${(f.add / 1000).toFixed(1)} kJ` : `${(f.add / 1000).toFixed(1)} kJ`); break;
     case 'wake': p.stunT = 0; p.asleepT = 0; bubble(p.id, '!'); break;
-    case 'drink': p.events.drink = time; bubble(p.id, f.mat === 'aqua' ? 'gulp' : f.mat === 'sanguis' ? 'gulp… (blood)' : `gulp… (${f.mat})`); for (let k = 0; k < 6; k++) particles.push({ x: p.x + p.w / 2 + (p.face || 1) * 4, y: p.y + 8, vx: (Math.random() - .5) * 30, vy: -Math.random() * 30, life: .4, c: f.mat === 'sanguis' ? '#8a1010' : '#6aa8e8' }); break;
+    case 'drink': p.events.drink = time; bubble(p.id, `gulp… (${f.mat})`); for (let k = 0; k < 6; k++) particles.push({ x: p.x + p.w / 2 + (p.face || 1) * 4, y: p.y + 8, vx: (Math.random() - .5) * 30, vy: -Math.random() * 30, life: .4, c: f.mat === 'sanguis' ? '#8a1010' : '#6aa8e8' }); break;
     case 'blow': p.events.blow = time; break;
     case 'grow': { const k = f.by || 1.25, s0 = p.scale || 1, s1 = Math.min(3, s0 * k), r = s1 / s0; p.scale = s1; const bottom = p.y + p.h; p.w = Math.round(p.w * r); p.h = Math.round(p.h * r); p.y = bottom - p.h; p.kg = (p.kg || 70) * r ** 3; p.events.grow = time; break; }
     case 'unmake': {                    // made into something else: no body is left, not even a corpse
@@ -313,8 +330,8 @@ function personFx(p, f, from) {
     }
     case 'sleep': p.stunT = Math.max(p.stunT, f.t); p.asleepT = time + f.t; bubble(p.id, 'z z z…'); break;
     case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
-    case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; spill(p, f.kg); { const v = bledOut(p.body); if (v) { p.body.dead = true; p.body.cause = v; } } break;
-    case 'reflow': p.body.blood = Math.min(5, p.body.blood + f.l); p.body.bloodLoss = 5 - p.body.blood; break;
+    case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = p.body.fluidFull - p.body.blood; spill(p, f.kg); { const v = bledOut(p.body); if (v) { p.body.dead = true; p.body.cause = v; } } break;
+    case 'reflow': p.body.blood = Math.min(p.body.fluidFull, p.body.blood + f.l); p.body.bloodLoss = p.body.fluidFull - p.body.blood; break;
     case 'supply': p.body.supply[f.of] = Math.max(p.body.supply[f.of] || 0, time) + f.s; delete p.body.since[f.of]; break;   // magic does a part's work
     case 'purge': p.body.purged = true; break;
     case 'mend': mend(p.body, f.paths.map(path => byPath(p.body, path)).filter(Boolean)); break;
@@ -375,7 +392,7 @@ function limbFalls(p, node, pose, look) {
   if (wreck.get(id)) return;
   const away = Math.random() < 0.5 ? -1 : 1;
   wreck.fromPerson(id, p, pose, look, [key], { x: p.vx + away * 90, y: p.vy - 160 });
-  liquids.pour('sanguis', 0.3, pose.neck.x, pose.neck.y, (Math.random() - .5) * 80, -90);
+  liquids.pour(p.body.fluid, 0.3, pose.neck.x, pose.neck.y, (Math.random() - .5) * 80, -90);
 }
 function corpseFalls(p, pose) {
   const id = `corpse:${p.id}:${p.deaths}`;
@@ -406,7 +423,7 @@ function burst(p) {
     const a = Math.random() * Math.PI * 2, v = 260 + Math.random() * 200;
     wreck.fromPerson(`gib:${p.id}:${p.deaths}:${key}`, p, pose, look, [key], { x: Math.cos(a) * v, y: Math.sin(a) * v - 200 }, { corpse: false });
   }
-  for (let k = 0; k < 6; k++) { const a = -Math.PI * (k + 0.5) / 6; liquids.pour('sanguis', b.blood / 6, c.x, c.y, Math.cos(a) * 220, Math.sin(a) * 220, null, `${p.id}:burst${k}`); if (b.water > 0) liquids.pour('aqua', b.water / 6, c.x, c.y, Math.cos(a) * 180, Math.sin(a) * 200, null, `${p.id}:burstw${k}`); }
+  for (let k = 0; k < 6; k++) { const a = -Math.PI * (k + 0.5) / 6; liquids.pour(b.fluid, b.blood / 6, c.x, c.y, Math.cos(a) * 220, Math.sin(a) * 220, null, `${p.id}:burst${k}`); if (b.water > 0) liquids.pour(b.taken || 'aqua', b.water / 6, c.x, c.y, Math.cos(a) * 180, Math.sin(a) * 200, null, `${p.id}:burstw${k}`); }
   for (let k = 0; k < 30; k++) { const a = Math.random() * 7; particles.push({ x: c.x, y: c.y, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, life: .5, c: '#fff' }); }
   b.blood = 0; b.water = 0; b.air = 0; flash = Math.max(flash, 0.25);
 }
@@ -465,19 +482,23 @@ function woundAt(p) {
   return { x: p.x + p.w / 2 + p.face * 3, y, dir: p.face || 1 };
 }
 /** Blood let out at once (a cut, a draining): a gush in an arc. */
-function spill(p, l, mat = 'sanguis') { const w = woundAt(p); liquids.pour(mat, l, w.x, w.y, w.dir * 70, -60, null, p.id + ':gush' + Math.round(time * 10)); }
-const LIQ_COLOR = { sanguis: '#9a1414', aqua: '#3a6fc4', bilis: '#7a8a20' };
+function spill(p, l, mat = p.body.fluid) { const w = woundAt(p); liquids.pour(mat, l, w.x, w.y, w.dir * 70, -60, null, p.id + ':gush' + Math.round(time * 10)); }
+// a liquid's colour: the colour word of its definition (sanguis: "ūmor corporis ruber"), else its stuff's own colour
+const LIQ_COLOR = (m) => PAINT[DEFS.color?.[m]] || comp.materials[m]?.color || '#888';
 function drawLiquids(g) {
-  const col = (m, c) => c || LIQ_COLOR[m] || comp.materials[m]?.color || '#888';
+  const col = (m, c) => c || LIQ_COLOR(m);
   g.lineJoin = 'round'; g.lineCap = 'round';
   // pools: round puddles, swelling to their size as the liquid comes in
   for (const p of liquids.pools) {
     p.shown = (p.shown || 0) + (p.l - (p.shown || 0)) * 0.12;
-    const l = Math.max(0.0005, p.shown), w = Liquids.width(l), d = Liquids.depth(l);
-    const shape = new Path2D(); shape.ellipse(p.x, p.y - d / 2 + 0.3, w / 2, d / 2 + 0.6, 0, 0, Math.PI * 2);
+    const sh = Liquids.shape(p, Math.max(0.0005, p.shown)), w = sh.w, d = sh.d, px = sh.x;
+    // a puddle on open ground is round; hemmed by walls, it fills the space between them, flat on top
+    const shape = new Path2D();
+    if (p.x0 != null && Liquids.width(p.shown) > p.x1 - p.x0 + 0.5) shape.roundRect(px - w / 2, p.y - d, w, d + 0.4, [1, 1, Math.min(3, d / 2), Math.min(3, d / 2)]);
+    else shape.ellipse(px, p.y - d / 2 + 0.3, w / 2, d / 2 + 0.6, 0, 0, Math.PI * 2);
     g.strokeStyle = INK; g.lineWidth = 2; g.stroke(shape);
     g.fillStyle = col(p.mat, p.color); g.fill(shape);
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(p.x - w * 0.18, p.y - d * 0.72, w * 0.16, Math.max(0.5, d * 0.16), 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(px - w * 0.18, p.y - d * 0.72, w * 0.16, Math.max(0.5, d * 0.16), 0, 0, Math.PI * 2); g.fill();
   }
   // the stream: drops from one source, in order, drawn as one arc of liquid
   const by = new Map();
@@ -510,7 +531,7 @@ function organFalls(p, node, toward) {
   pc.owner = p.id; pc.path = node.path;
   const dx = tw.x - c.x, T = 0.6;
   wreck.kick(id, dx / T, -GAME_G * T / 2 - 40);
-  liquids.pour('sanguis', 0.15, c.x, c.y, dx / T * 0.5, -80);
+  liquids.pour(p.body.fluid, 0.15, c.x, c.y, dx / T * 0.5, -80);
 }
 function treeFx(f) {
   const t = world.trees.find(x => x.id === f.id); if (!t) return;
@@ -1204,9 +1225,9 @@ function livingHazards(p, dt) {
   if (st.bleeding > 0) {
     // what leaves the body is blood in the world: it arcs from the wound and pools on the ground
     const out = Math.min(p.body.blood, st.bleeding * dt);
-    p.body.blood -= out; p.body.bloodLoss = 5 - p.body.blood;
+    p.body.blood -= out; p.body.bloodLoss = p.body.fluidFull - p.body.blood;
     const w = woundAt(p);
-    liquids.leak('sanguis', out / dt / 1.06, dt, w.x, w.y, w.dir, null, p.id);
+    liquids.leak(p.body.fluid, out / dt / ((comp.materials[p.body.fluid]?.density || 1000) / 1000), dt, w.x, w.y, w.dir, null, p.id);
   }
   { const v = !p.body.dead && bledOut(p.body); if (v) die(p, v, p.lastHitBy); }
   if (p.body.dead && !p.deadT) die(p, p.body.cause || 'slain', p.lastHitBy);
@@ -1553,7 +1574,7 @@ function hud(dt) {
   wardsPanel();
   $('vis-bar').style.width = (100 * me.vis / room.vis) + '%'; $('vis-txt').textContent = fmtJ(me.vis);
   $('ward-bar').style.width = Math.min(100, 100 * me.wards.length / MAX_WARDS) + '%'; $('ward-txt').textContent = `${me.wards.length}`; $('ward-bar').parentElement.parentElement.title = me.wards.map(w => w.text).join('\n') || 'No wards. Write one: si cor meum moveatur, reiungatur ad venam';
-  $('blood-bar').style.width = (100 * me.body.blood / 5) + '%'; $('blood-txt').textContent = me.body.blood.toFixed(2) + ' kg';
+  $('blood-bar').style.width = (100 * me.body.blood / (me.body.fluidFull || 5)) + '%'; $('blood-txt').textContent = me.body.blood.toFixed(2) + ' kg';
   const broken = []; walk(me.body.root, n => { if (n.broken && n.n !== 'homo') broken.push(n.path.split('/').slice(1).join(' › ').replace(/\d/g, '')); });
   const st = me.status || {};
   $('bodystat').textContent = (st.burning ? '🔥 Your tunic is burning! (say "ignis exstinguatur" or jump in water) · ' : '') + (broken.length ? 'Broken: ' + broken.join(', ') : '') + (me.stunT > 0 ? ' · stunned' : '');

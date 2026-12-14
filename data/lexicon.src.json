@@ -1483,6 +1483,17 @@
     "st": "pŭrpŭrĕ"
    },
    "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "plenus",
+   "d": 12,
+   "st": "plen",
+   "gloss": "full",
+   "q": {
+    "l": "plēnŭs",
+    "st": "plēn"
+   },
+   "from": "hand: Verba et Vis"
   }
  ],
  "verbs": [
@@ -2441,6 +2452,41 @@
      "vīctŭm"
     ]
    }
+  },
+  {
+   "l": "eo",
+   "c": "eo",
+   "st": [
+    "e",
+    "i",
+    "iu",
+    "it"
+   ],
+   "gloss": "go, walk; march, advance; pass; flow; pass (time); ride; sail",
+   "intr": true,
+   "act": "move",
+   "from": "hand: Verba et Vis (Whitaker)",
+   "watch": "go"
+  },
+  {
+   "l": "pleo",
+   "c": 2,
+   "pp": [
+    "pleo",
+    "plere",
+    "pleui",
+    "pletum"
+   ],
+   "gloss": "fill",
+   "q": {
+    "pp": [
+     "plĕō",
+     "plērĕ",
+     "plēvī",
+     "plētŭm"
+    ]
+   },
+   "from": "hand: Verba et Vis"
   }
  ],
  "particles": {

@@ -290,7 +290,7 @@ const SUPPLY_S = 10;
 /** A pool of a liquid (sanguis, aqua …): it has no bonds; it is moved by being thrown, broken by being scattered,
  *  heated until it boils away, and gathered by being moved somewhere. */
 function poolAct(ctx, t, act, step, plan, o = {}) {
-  const pl = t.pool, kg = pl.l * (pl.mat === 'sanguis' ? 1.06 : 1), at = { id: pl.id, x: pl.x, y: pl.y, mat: pl.mat };
+  const pl = t.pool, kg = pl.l * (ctx.world.mats[pl.mat]?.density || 1000) / 1000, at = { id: pl.id, x: pl.x, y: pl.y, mat: pl.mat };
   const props = ctx.world.mats[pl.mat] || { c: 3600, latent: 2.26e6 };
   const dir = Math.sign(pl.x - center(ctx.caster).x) || 1;
   switch (act) {
@@ -428,8 +428,8 @@ function flowAct(ctx, t, step, plan, o) {
     }
     return;
   }
-  // blood flows when a vein is opened: the cheapest vein to reach
-  if ((t.type === 'part' && t.nodes.some(n => n.n === 'sanguis' || n.n === 'vena')) || (t.type === 'person' && (o.stanch || ctx.intent.re))) {
+  // a body's fluid flows when a channel of it is opened: the cheapest to reach
+  if ((t.type === 'part' && t.nodes.some(n => flowPart(ctx, n.n))) || (t.type === 'person' && (o.stanch || ctx.intent.re))) {
     const p = t.p; plan.wardOf = p;
     // stop the flow: close every wound that bleeds (a torn-off limb bleeds until it is joined back)
     if (o.stanch) {
@@ -451,7 +451,7 @@ function flowAct(ctx, t, step, plan, o) {
         plan.fx.push({ k: 'person', id: p.id, op: 'bleed', kg: l }, { k: 'person', id: toward.p.id, op: 'reflow', l });
         return;
       }
-      const lost = Math.max(0, 5 - p.body.blood);
+      const lost = Math.max(0, (p.body.fluidFull || 5) - p.body.blood);
       if (lost < 0.01) { plan.notes.push('No blood has been lost: there is none to flow back.'); return; }
       const kg = lost * 1.06;
       step(`gather ${lost.toFixed(2)} L of spilled blood and send it back in (1 m up, 2 m/s)`, kg * G * 1 + 0.5 * kg * 4, 'mgh + ½mv²');
@@ -469,8 +469,8 @@ function flowAct(ctx, t, step, plan, o) {
     plan.fx.push({ k: 'person', id: p.id, op: 'break', paths: c.path.map(q => q.path), cause: `bled by ${ctx.caster.name}'s word` });
     return;
   }
-  // a tree's moisture flows out when it is cut round into the pith
-  if (t.type === 'treepart' && ['sanguis', 'vena'].includes(t.sub) || t.type === 'tree') {
+  // a tree's moisture (a part of it that is a liquid, or a way for one) flows out when it is cut round into the pith
+  if (t.type === 'treepart' && flowPart(ctx, t.sub)) {
     if (o.stanch) { plan.notes.push('The sap of a standing tree is not flowing out.'); return; }
     const tb = w.mats.arbor.break;
     step('cut a ring into the pith so the moisture runs out', 0.92 * tb / 12, 'Plin. 16.39.192: girdled into the pith, "ut omnis umor stantibus defluat"');
@@ -979,7 +979,7 @@ function moveJoined(ctx, t, act, step, plan, o) {
     // the land rests on the bottom of the world and cannot itself be moved: the spell finds the way that can be
     // done, and parts the thing from the land first. Then it moves as a thing of its own (a tree's own handler
     // cuts it where a tree is cut)
-    say(`${cap(t.desc)} is ${J.why}. The land rests on the bottom of the world and cannot be moved, so the magic parts ${t.desc.replace(/^the /, 'the ')} from it.`);
+    if (t.type !== 'treepart') say(`${cap(t.desc)} is ${J.why}. The land rests on the bottom of the world and cannot be moved, so the magic parts ${t.desc.replace(/^the /, 'the ')} from it.`);
     if (!['tree', 'treepart', 'silva'].includes(t.type)) for (const [what, J1, how] of divideFromLand(ctx, t)) step(what, J1, how);
     o.parted = true;
     return false;
@@ -1452,7 +1452,7 @@ function treePartAct(ctx, t, act, step, plan, o) {
   if (t.sub) {
     const sub = t.sub, i = WOOD_ORDER.indexOf(sub);
     if (['break', 'dig', 'kill', 'detach', 'stop', 'strike'].includes(act)) {
-      if (sub === 'sanguis' || sub === 'vena') {
+      if (flowPart(ctx, sub)) {
         const m = n * w.mats.arbor.density * TILE_VOL * WOOD_F.sanguis;
         step(`boil ${m.toFixed(0)} kg of sap out of the trunk`, m * 2.26e6, 'm·L of evaporation (Plin. 16.38.181: a tree\'s moisture is its blood)');
         plan.notes.push('Girdling to the pith would let it drain for far less ("arborem neca").');
@@ -1479,6 +1479,25 @@ function treePartAct(ctx, t, act, step, plan, o) {
     step(`${act === 'detach' ? 'tear off' : 'splinter'} ${tiles.length} sections of ${t.part}`, tiles.reduce((s, q) => s + ((act === 'detach' ? w.mats[MAT[w.get(q.x, q.y)]]?.bond : w.mats[MAT[w.get(q.x, q.y)]]?.break) || 0), 0), act === 'detach' ? 'bond energy' : 'fracture energy');
     tiles.forEach(q => plan.fx.push({ k: 'shatter', x: q.x, y: q.y, m: MAT[w.get(q.x, q.y)], drops: w.mats[MAT[w.get(q.x, q.y)]]?.drops || 'lignum' }));
     if (t.part === 'truncus' || t.part === 'radix') { plan.notes.push(t.part === 'radix' ? 'Without roots, the tree falls.' : 'The tree comes down.'); plan.fx.push({ k: 'tree', id: tree.id, op: 'fell', dir: Math.sign(t.pos.x - center(ctx.caster).x) || 1, from: 'truncus' }); }
+    return;
+  }
+  // a part moved: it is cut where it grows from its parent part, and what grows from it goes with it (definitions:
+  // "rāmus … quae ex truncō crēscit", "folium … quae ex rāmō crēscit")
+  if (['fall', 'move', 'push', 'pull', 'raise', 'throw'].includes(act)) {
+    const GF = ctx.lex.D?.growsFrom || {}, parent = GF[t.part];
+    const tt = (pt) => tree.parts?.[pt] ? w.treeTiles(tree, pt) : [];
+    const kids = (pt, seen = new Set([pt])) => Object.keys(GF).filter(k => GF[k] === pt && !seen.has(k) && (seen.add(k), true)).flatMap(k => [k, ...kids(k, seen)]);
+    const carried = kids(t.part).filter(k => tt(k).length);
+    const tiles = [...new Set([t.part, ...carried])].flatMap(pt => tt(pt));
+    if (parent && tt(parent).length) step(`cut the ${t.part} where it grows from the ${parent}`, tb * 1.0, `fracture energy of one ${t.part} section (definition: "ex ${parent} crēscit")`);
+    if (carried.length) plan.notes.push(`What grows from the ${t.part} goes with it: ${carried.join(', ')}.`);
+    // cut from what is in the earth, everything above falls as a felled tree
+    if (act === 'fall' && parent && !GF[parent]) { plan.fx.push({ k: 'tree', id: tree.id, op: 'fell', dir: Math.sign(t.pos.x - center(ctx.caster).x) || 1, from: t.part }); return; }
+    const kg = tiles.reduce((s2, q) => s2 + (w.mats[MAT[w.get(q.x, q.y)]]?.density || 600) * TILE_VOL * (MAT[w.get(q.x, q.y)] === 'frons' ? 0.1 : 1), 0);
+    const away = Math.sign(t.pos.x - center(ctx.caster).x) || 1;
+    const [vx, vy, J1, how] = act === 'fall' ? [0, 0, 0, 'cut free, it falls: gravity does the rest'] : act === 'raise' ? [0, -Math.sqrt(2 * G * 2), kg * G * 2, 'mgh'] : [(act === 'pull' ? -away : away) * 4, act === 'throw' ? -3 : 0, 0.5 * kg * 16, '½mv²'];
+    if (J1) step(`${act === 'raise' ? 'lift' : 'move'} ${kgText(kg)} of ${t.part}${carried.length ? ' and what grows from it' : ''}`, J1, how);
+    plan.fx.push(...tiles.map(({ x, y }) => ({ k: 'block', x, y, m: MAT[w.get(x, y)], vx: vx * PXM, vy: vy * PXM })));
     return;
   }
   if (act === 'detach' && t.part === 'radix') return treeAct(ctx, { ...t, type: 'tree' }, 'detach', step, plan, o);
@@ -1610,16 +1629,30 @@ export function physical(ctx, t, act, step, plan, o = {}) {
       say(`${cap(name)} is whole in itself: nothing needs mending.`); return;
     }
     case 'flow': {
-      if (mp.fluid) { step(`set ${name} flowing at 2 m/s`, 0.5 * v.mass * 4, '½mv²'); leave(); fx(freeFx(ctx, t, away * 2, 0)); return; }
+      // "fluere: sīcut aqua movērī": it moves as water moves. Where the words send it, it runs there
+      const runTo = () => {
+        if (!ctx.intent.goal) return false;
+        say(`Able to run like water, ${name} runs where the words send it.`);
+        // into a body it runs as any liquid does: it fills it (contentsAct)
+        const g = ctx.intent.goal.rel === 'in' ? resolve(ctx, ctx.intent.goal, 'move') : null;
+        if (g?.type === 'person') {
+          const rho = mp.density || 1000, l = v.mass / rho * 1000, from = t.pos || pos, to = center(g.p), d = Math.hypot(to.x - from.x, to.y - from.y) / PXM;
+          step(`run ${kgs(v.mass)} of it ${d.toFixed(1)} m into ${g.desc}`, 0.5 * v.mass * 16 + v.mass * G * Math.max(0, (from.y - to.y) / PXM), '½mv² + mgh');
+          plan.fx.push(...unmakeFx(ctx, t), { k: 'stream', x: from.x, y: from.y, to: g.p.id, mat: v.mat, l }, { k: 'contents', id: g.p.id, op: 'add', kind: 'water', stuff: v.mat, l, delay: Math.min(1.2, Math.max(0.4, d / 12)) });
+          return true;
+        }
+        placeAct(ctx, t, step, plan, {}); return true;
+      };
+      if (mp.fluid) { if (runTo()) return; step(`set ${name} flowing at 2 m/s`, 0.5 * v.mass * 4, '½mv²'); leave(); fx(freeFx(ctx, t, away * 2, 0)); return; }
       if (mp.melt != null && !MELT_NONE.has(v.mat)) {
         // a solid flows once it is molten: heat it to its melting point, then melt it
         step(`heat ${v.mass.toFixed(v.mass < 10 ? 1 : 0)} kg of ${v.mat} to its melting point (${mp.melt} °C)`, v.mass * (mp.c || 800) * (mp.melt - 20), 'm·c·ΔT');
         step(`melt it (${(mp.fusion / 1000).toFixed(0)} kJ/kg)`, v.mass * mp.fusion, 'm·L of fusion');
-        say(`Molten, ${name} flows.`); leave(); fx([...freeFx(ctx, t, away * 1.5, 0), ...(t.tiles || []).map(({ x, y }) => ({ k: 'glow', x, y }))]); return;
+        say(`Molten, ${name} flows.`); if (runTo()) return; leave(); fx([...freeFx(ctx, t, away * 1.5, 0), ...(t.tiles || []).map(({ x, y }) => ({ k: 'glow', x, y }))]); return;
       }
       // what does not melt (wood, flesh, leaves) flows only when ground fine enough to pour
       step(`grind ${name} fine enough to pour`, breakJ(ctx, t, v) * 3, 'fracture energy, many times over');
-      say(`${cap(name)} does not melt: ground to dust and pulp, it pours.`); fx(breakFx(ctx, t)); return;
+      say(`${cap(name)} does not melt: ground to dust and pulp, it pours.`); if (runTo()) return; fx(breakFx(ctx, t)); return;
     }
     case 'stanch': say(`${cap(name)} is not flowing: there is nothing to stop.`); return;
     case 'burn': {
@@ -1815,7 +1848,9 @@ function forceWay(ctx, t, act, step, plan, o) {
     }
     case 'cool': case 'freeze': case 'extinguish': step(`draw heat from ${kgs(kg)} of ${mat}`, kg * (mp.c || 1000) * (act === 'freeze' ? 40 : 20), 'm·c·ΔT'); if (t.tiles?.length) plan.fx.push(...t.tiles.slice(0, 40).map(({ x, y }) => ({ k: 'unfire', x, y }))); return;
     case 'flow': if (isBody) return move(away * 2, 0, 'set flowing along the ground like water,');
-      step(`grind ${t.desc} to grains that run like water`, bondsOf(ctx, mat, kg, true) * 2, 'bond energy of every grain'); plan.fx.push(...breakFx(ctx, t), ...moveFx(away * 2, 0)); return;
+      step(`grind ${t.desc} to grains that run like water`, bondsOf(ctx, mat, kg, true) * 2, 'bond energy of every grain');
+      if (ctx.intent.goal) { plan.notes.push(`Ground to grains, ${t.desc} runs where the words send it.`); placeAct(ctx, t, step, plan, {}); return; }
+      plan.fx.push(...breakFx(ctx, t), ...moveFx(away * 2, 0)); return;
     case 'stop': step(`hold ${t.desc} still`, 0.5 * kg * 1, '½mv²'); if (isBody) plan.fx.push({ k: 'person', id: p.id, op: 'halt', dir: 'all' }); else if (t.type === 'piece') plan.fx.push({ k: 'debris', group: t.group, vx: 0, vy: 0 }); return;
     case 'sleep': say(`${cap(t.desc)} never senses and does not move of itself: it sleeps already.`); return;
     case 'light': step(`make ${t.desc} shine for 10 s`, 100 * 10, '100 W of light'); plan.fx.push({ k: 'light', x: pos.x, y: pos.y, P: 100, dur: 10 }); return;
@@ -1842,34 +1877,79 @@ function forceWay(ctx, t, act, step, plan, o) {
 export const HOLDS = { blood: 5, water: 0, air: 3 };            // a whole body, litres
 export const BURST_L = 2.2 * (HOLDS.blood + HOLDS.water + HOLDS.air);
 const ATM = 101325;
-const contentKind = (ctx, lemma) => {
+// which store of a body a stuff goes to: its own fluid (the part of its makeup that is fluid, by name in the world
+// data), its air (any gas, by its definition), or the water it has taken in (any other liquid, by its definition)
+const contentKind = (ctx, lemma, body = null) => {
   const D = ctx.lex.D || {}, l = bareF(lemma || '');
   if (!l) return null;
-  if (l === 'sanguis') return 'blood';                           // the body's own store of it (body.blood)
   const st = D.status?.[l];
-  return st === 'gas' ? 'air' : st === 'liquid' ? 'water' : null;
+  if (st === 'object' || !st) return null;
+  if (body && l === body.fluid) return 'blood';
+  if (!body && ctx.persons?.some(p => p.body?.fluid === l)) return 'blood';
+  return st === 'gas' ? 'air' : 'water';
 };
-const STUFF_OF = { blood: 'sanguis', water: 'aqua', air: 'aer' };
+const stuffName = (ctx, kind, body, lemma) => kind === 'blood' ? body?.fluid : bareF(lemma || '') || (kind === 'air' ? 'aer' : 'aqua');
 export const heldBy = (b) => (b.blood || 0) + (b.water || 0) + (b.air ?? HOLDS.air);
+/** A part that is itself a liquid or a gas by its definition (sanguis: ūmor …), or that its definition makes a way
+ *  for one (vēna: pars corporis per quam sanguis movētur). */
+function flowPart(ctx, l) {
+  const D = ctx.lex.D || {}, b = bareF(l || '');
+  return ['liquid', 'gas'].includes(D.status?.[b]) || ['liquid', 'gas'].includes(D.status?.[D.channel?.[b]]);
+}
+/** plēnus (primitive): "as much of what is named with it in the ablative as it can hold, short of bursting it". */
+function fillAct(ctx, t, step, plan) {
+  const it = ctx.intent, say = (m) => plan.notes.push(m);
+  // full of what is named in the ablative; with nothing named, of what is all around it: the air
+  let np = it.means || it.with;
+  if (!np) { np = { lemma: 'aer', mods: [] }; say('With nothing named, it fills with what is all around it: the air.'); }
+  if (t.type !== 'person') { plan.ok = false; say(`${cap(t.desc)} has no inside that holds a liquid or a gas: there is nothing to fill.`); return; }
+  const p = t.p, b = p.body, stuff = bareF(np.lemma);
+  let kind = contentKind(ctx, np.lemma, b);
+  if (!kind) {
+    // a solid runs into it only as grains that run like water (fluere: "sīcut aqua movērī")
+    const kg0 = (BURST_L - 0.5 - heldBy(b)) / 1000 * (ctx.world.mats[stuff]?.density || 1000);
+    if (ctx.world.mats[stuff]) step(`grind ${kgs(kg0)} of ${stuff} to grains that run like water`, bondsOf(ctx, stuff, kg0, true) * 2, 'bond energy of every grain');
+    say(`${cap(stuff)} is no liquid: ground to grains, it runs in as water does.`);
+    kind = 'water';
+  }
+  let l = BURST_L - 0.5 - heldBy(b); const name = p === ctx.caster ? 'you' : p.name;
+  // where it comes from: the nearest of it in the world, not the body being filled; the air is everywhere
+  const src = kind === 'air' ? null : resolve(ctx, { ...np, mods: np.mods || [] }, 'move', { exclude: (c) => c.p === p });
+  if (src?.p?.body) { const ob = src.p.body; l = Math.min(l, stuff === ob.fluid ? ob.blood : (ob[kind] || 0)); }   // another body gives only what it has
+  if (l <= 0.05) { say(`${cap(name)} ${p === ctx.caster ? 'are' : 'is'} as full as a body can be: the words are already true.`); return; }
+  const kg = l / 1000 * (ctx.world.mats[stuff]?.density || (kind === 'air' ? 1.2 : 1000));
+  const at = center(p), from = src && src.type !== 'none' ? src.pos : null;
+  if (kind !== 'air' && !from) step(`call ${kgs(kg)} of ${stuff} out of nothing`, kg * C_LIGHT * C_LIGHT, `E = mc²: there is no ${stuff} in the world to take`);
+  const d = from ? Math.hypot(at.x - from.x, at.y - from.y) / PXM : 1;
+  step(`run ${l.toFixed(1)} L of ${stuff} into ${name}${from ? `, from ${d.toFixed(0)} m off` : ''}`, 0.5 * kg * 16 + (kind === 'air' ? ATM * l / 1000 : kg * G * Math.max(0, (from ? from.y - at.y : 0) / PXM)), kind === 'air' ? '½mv² + p·ΔV' : '½mv² + mgh');
+  if (from) plan.fx.push({ k: 'stream', x: from.x, y: from.y, to: p.id, mat: stuff, l });
+  plan.fx.push({ k: 'contents', id: p.id, op: 'add', kind, l, stuff: kind === 'water' ? stuff : undefined, from: src?.type === 'pool' ? { pool: src.pool.id } : src?.p ? { person: src.p.id } : src?.tiles ? { tiles: src.tiles.slice(0, Math.max(1, Math.round(l / 216))) } : null, delay: from ? Math.min(1.2, Math.max(0.4, d / 12)) : 0 });
+  say(`${cap(name)} ${p === ctx.caster ? 'fill' : 'fills'} with ${stuff}, as full as a body can be without bursting.`);
+}
 function contentsAct(ctx, t, act, step, plan) {
-  const it = ctx.intent, kind = contentKind(ctx, it.patient?.lemma);
+  if (act === 'fill') { fillAct(ctx, t, step, plan); return true; }
+  const it = ctx.intent, kind0 = contentKind(ctx, it.patient?.lemma);
+  let kind = kind0;
   if (!kind || !['move', 'push', 'pull', 'throw', 'raise', 'fall', 'detach', 'drink'].includes(act)) return false;
   const personAt = (np) => { if (!np) return null; const c = resolve(ctx, np, 'move'); return c?.type === 'person' ? c.p : null; };
   const say = (m) => plan.notes.push(m);
   // into a body
   const into = it.goal && it.goal.rel === 'in' ? personAt(it.goal) : null;
   if (into && act !== 'drink') {
-    const b = into.body, room = BURST_L - heldBy(b);
+    const b = into.body, room = BURST_L - heldBy(b); kind = contentKind(ctx, it.patient?.lemma, b) || kind;
+    const STUFF_OF = { [kind]: stuffName(ctx, kind, b, it.patient?.lemma) };
     const have = t.type === 'pool' ? t.pool.l : t.type === 'tile' || t.tiles ? (t.tiles?.length || 1) * 216 : Infinity;
     const l = Math.min(have, room + 0.5), kg = kind === 'air' ? l * 0.0012 : l;
     step(`drive ${l.toFixed(1)} L of ${STUFF_OF[kind]} into ${into === ctx.caster ? 'yourself' : into.name}`, 0.5 * kg * 16 + (kind === 'air' ? ATM * l / 1000 : kg * G * 1), kind === 'air' ? '½mv² + p·ΔV' : '½mv² + mgh');
-    plan.fx.push({ k: 'contents', id: into.id, op: 'add', kind, l, from: t.type === 'pool' ? { pool: t.pool.id } : t.tiles ? { tiles: t.tiles.slice(0, Math.ceil(l / 216)) } : null });
+    plan.fx.push({ k: 'contents', id: into.id, op: 'add', kind, l, stuff: kind === 'water' ? bareF(it.patient?.lemma) : undefined, from: t.type === 'pool' ? { pool: t.pool.id } : t.tiles ? { tiles: t.tiles.slice(0, Math.ceil(l / 216)) } : null });
     say(l > room ? `${into === ctx.caster ? 'You hold' : into.name + ' holds'} no more than ${BURST_L.toFixed(1)} L in all: past that the body bursts.` : `${into === ctx.caster ? 'You swell' : into.name + ' swells'} with it.`);
     return true;
   }
   // out of a body: "sanguis ex Simulācrō moveātur", "āēr ex Simulācrō", "sanguis Simulācrī effluat"
   const from = (t.type === 'part' && t.nodes?.every(n => contentKind(ctx, n.n)) ? t.p : null) || (it.source ? personAt(it.source) : null);
   if (!from || into === from) return false;
+  kind = contentKind(ctx, it.patient?.lemma, from.body) || kind;
+  const STUFF_OF = { [kind]: stuffName(ctx, kind, from.body, it.patient?.lemma) };
   const b = from.body, had = kind === 'air' ? (b.air ?? HOLDS.air) : b[kind] || 0, name = from === ctx.caster ? 'you' : from.name;
   if (had <= 0.05 && heldBy(b) < 0.3) {
     // nothing left to draw out: the pull draws the body's own walls in, and the air outside crushes it
@@ -1983,9 +2063,9 @@ function drinkSpell(ctx, plan, step) {
   // what is drunk
   let src = null;
   if (what && what.type === 'tile' && w.mats[what.mat]?.fluid) src = { mat: what.mat, at: what.pos, d: distM(mouth, what.pos || mouth) };
-  else if (what && what.type === 'part' && what.nodes?.some(n => n.n === 'sanguis' || n.n === 'vena')) {
+  else if (what && what.type === 'part' && what.nodes?.some(n => flowPart(ctx, n.n))) {
     step(`open a vein of ${what.p.name} and draw ${kgs(kg)} of blood`, 50 + 0.5 * kg * 9, 'bond energy of the vein + ½mv²'); plan.fx.push({ k: 'person', id: what.p.id, op: 'break', paths: what.nodes.filter(n => n.n === 'vena').slice(0, 1).map(n => n.path), cause: 'drunk from' });
-    src = { mat: 'sanguis', at: what.pos, d: distM(mouth, what.pos || mouth), done: true };
+    src = { mat: what.p?.body?.fluid || bareF(what.nodes.find(n => flowPart(ctx, n.n))?.n), at: what.pos, d: distM(mouth, what.pos || mouth), done: true };
   } else if (what && what.type !== 'none' && !(what.type === 'tile' && w.mats[what.mat]?.fluid)) {
     const mat = stuffOf(ctx, what), mp = w.mats[mat] || {}, T = (mp.melt || mp.ignite || 1000);
     step(`make ${kgs(kg)} of ${what.desc} flow (heat it to ${T} °C) and cool it again to drink`, kg * (mp.c || 1000) * T, 'm·c·ΔT, given back as it cools');

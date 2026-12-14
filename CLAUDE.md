@@ -1,0 +1,23 @@
+# Verba et Vis: the canon (read before every change)
+
+**ALL OF A WORD'S MEANING IN THE COMPUTER COMES FROM THE DEFINITION THE PLAYER SEES, and from the meanings of
+the words that definition uses, down to the basic (primitive) words, whose rules are stated to the player.**
+
+Before committing any change, check it against these rules:
+
+1. **No code may test for a particular word** (`if (lemma === 'sanguis')`, a table keyed by lemma, a word list) to
+   give it behaviour, colour, density, a death rule, or a role. If a word needs a behaviour, either:
+   - write it into that word's definition, in Latin, so the build derives it (tools/build_definitions.mjs), or
+   - make the word a basic word in `primitiva`, with the rule stated in the text the player reads.
+2. **A rule must hold for every word whose definition has the same shape.** Examples:
+   - "a verb whose definition acts on *sē* moves its doer";
+   - "a liquid's colour is the colour word in its definition";
+   - "a stuff whose definition says the animal dies when a fraction of it leaves the body kills at that fraction".
+3. **World data is not meaning.** Data such as compositions.src.json (what a body is made of, masses, densities) describes the world. It may name parts, but it must never decide what a *word* does.
+4. **Ties.** The subject is broken by nearness to the player; the object by nearness to the subject.
+5. **The parser tries every reading** (case, meaning, attachment). It punishes only if none is valid, and it uses a valid one if there is one.
+6. **Every stem vowel is quantity-checked.** A wrong macron is punished.
+7. **Spells never fail.** What must be done first is done and charged. Only bad Latin, unknown words, absent names and abstractions fail.
+8. **Pliny grounds the vocabulary.** Definitions are Latin of basic words, with a Pliny citation where possible.
+
+Known old exceptions still to remove are listed in `CANON-DEBT.md`. Do not add to them; remove them when you can.
