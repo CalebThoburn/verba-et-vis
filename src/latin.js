@@ -947,7 +947,8 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   if (vA) used.add(vIdx);
   if (copula) used.add(copula.i);
   used.forEach(i => role.add(i));
-  const finiteVerbs = frame?.inf ? 1 : words.filter((w, i) => w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf')).length;
+  // a word that is also a noun, taken as the noun ("canis dormiat": the dog, not "you sing"), is no second command
+  const finiteVerbs = frame?.inf ? 1 : words.filter((w, i) => i !== vIdx ? w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf') && !(nounToo(w) && vA) : true).filter((w, i) => w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf')).length;
   if (copula && !vA) {
     // "fiat lux" goes through fio, but the plain "sit lux" means let there be light too.
   }
@@ -1035,7 +1036,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   });
   const pick = (n, cases) => n.cands.find(a => cases.includes(a.case) || a.case === 'any');
   // roles are set on the noun-group objects themselves, so adjectives attached to them travel along
-  let subj = null, obj = null, means = null, datN = null;
+  let subj = null, obj = null, means = null, datN = null, pnomN = null;
   const take = (n, a) => { n.a = a; return n; };
   // Every way the free nouns could share the roles (one subject, one object, one means; a noun may also be
   // left without a role) is weighed, and the best wins:
@@ -1065,6 +1066,8 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     // commas or "o" mark the word as addressed. Outside a command a word that is only vocative is no subject.
     const command = vA?.mood === 'imp';
     if (nom) o.push({ r: 'subj', a: nom, bad: (agreesV(nom) ? 0 : 1) + (!command && nom.case === 'voc' && !marked ? 1 : 0), voc: command && !marked ? 1 : 0, impMeans: isImpAct && !marked && abl ? 1 : 0 });
+    // "arbor est terra": with "esse" a second nominative is what the subject is (it need not agree with the verb)
+    if (nom && !vA && copula && !marked) o.push({ r: 'pnom', a: nom, bad: 0, pn: 1 });
     // the subject of an infinitive under a frame verb is accusative ("iube hostem cadere")
     if (frame?.inf && acc && !marked) o.push({ r: 'subj', a: acc, bad: 0, accSubj: true });
     if (acc && !marked) o.push({ r: 'obj', a: acc, bad: canObj ? 0 : 1 });
@@ -1076,12 +1079,12 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   let best = null;
   const score = (as) => {
     const has = (r) => as.find(x => x.o.r === r);
-    const s = has('subj');
+    const s = has('subj'), lonePn = has('pnom') && !s ? 3 : 0;
     // a word read as genitive must have a head that is itself in the sentence, and no circle of possessors
     const roleOf = new Map(as.map(x => [x.n, x.o]));
     const genBad = as.reduce((t, x) => t + (x.o.r === 'gen' && (!roleOf.get(x.o.head)?.r || roleOf.get(x.o.head).head === x.n) ? 3 : 0), 0)
       + [...new Set(as.filter(x => x.o.r === 'gen').map(x => x.o.head))].reduce((t, h) => t + as.filter(x => x.o.r === 'gen' && x.o.head === h).length - 1, 0) * 3;
-    return [as.reduce((t, x) => t + x.o.bad, 0) + genBad, as.reduce((t, x) => t + (x.o.voc || 0), 0), canObj && !has('obj') ? 1 : 0, as.reduce((t, x) => t + (x.o.genNom || 0), 0), as.reduce((t, x) => t + (x.o.r === 'subj' && x.o.impMeans ? 1 : 0), 0), s ? s.n.i : 1e9];
+    return [as.reduce((t, x) => t + x.o.bad, 0) + genBad + lonePn, as.reduce((t, x) => t + (x.o.voc || 0), 0), canObj && !has('obj') ? 1 : 0, as.reduce((t, x) => t + (x.o.genNom || 0), 0), as.reduce((t, x) => t + (x.o.r === 'subj' && x.o.impMeans ? 1 : 0), 0), s ? s.n.i : 1e9];
   };
   const better = (a, b) => { for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) return a[k] < b[k]; return false; };
   const walkRoles = (k, as, used) => {
@@ -1098,6 +1101,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     if (o.r === 'subj') subj = take(n, o.a);
     else if (o.r === 'obj') obj = take(n, o.a);
     else if (o.r === 'means') means = take(n, o.a);
+    else if (o.r === 'pnom') pnomN = take(n, o.a);
     else if (o.r === 'dat') datN = take(n, o.a);
     else if (o.r === 'gen') { o.head.possN = n; n.isGen = true; n.gA = o.a; }
   }
@@ -1138,6 +1142,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     else if (!copular) errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
   }
   if (subj) role.add(subj.i);
+  if (pnomN) role.add(pnomN.i);
   if (obj) role.add(obj.i);
   if (means) role.add(means.i);
   if (datN) role.add(datN.i);
@@ -1235,12 +1240,12 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
       if (pm) action = pm;
       intent.verb = predicate.a.lemma;
       if (predicate.a.partType === 'pres' && action === 'burn') action = 'burn';
-    } else if (copula.a.mood === 'subj' || copula.a.mood === 'imp') {
-      action = 'create';          // "sit lux" = let there be light
-      intent.verb = 'sum';
+    } else if (pnomN) {
+      // "arbor est terra": the subject is made to be what the second nominative names
+      action = 'become'; intent.verb = 'sum'; intent.into = np(pnomN);
     } else {
-      action = null;
-      notes.push('"est" alone only says that it exists.');
+      // "lapis est", "sit lux": that it is. Said, it is made true: if there is none, one is made
+      action = 'create'; intent.verb = 'sum'; intent.exist = true;
     }
   } else if (cores.length) {
     patient = np(subj || obj);

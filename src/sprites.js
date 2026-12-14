@@ -68,6 +68,7 @@ export const RIG_SEGS = { caput: ['top', 'neck'], torso: ['neck', 'pelvis'], arm
 
 /** World-space joint positions of a living person this frame. */
 export function poseOf(p, t) {
+  if (p.isAnimal) return beastPose(p, t);
   const f = p.face || 1, X = (x) => p.x + (f > 0 ? x : p.w - x), Y = (y) => p.y + y;
   const walking = Math.abs(p.vx) > 10 && p.onGround, sw = walking ? Math.sin(t * 14) : 0;
   const air = !p.onGround;
@@ -82,6 +83,19 @@ export function poseOf(p, t) {
   };
 }
 
+/** A four-footed creature: the same seven points, laid along: the head before, the neck at the shoulders, the
+ *  "pelvis" at the haunches; the "hands" are the forefeet. Sized by the creature (p.scale: 1 for a dog). */
+function beastPose(p, t) {
+  const k = p.scale || 1, f = p.face || 1, X = (x) => p.x + (f > 0 ? x * k : p.w - x * k), Y = (y) => p.y + y * k;
+  const walking = Math.abs(p.vx) > 10 && p.onGround, sw = walking ? Math.sin(t * 16) : 0, air = !p.onGround;
+  const at = (ox, oy, len, ang) => ({ x: X(ox + Math.sin(ang) * len), y: Y(oy + Math.cos(ang) * len) });
+  const leg = 11, a = air ? 0.6 : 0.45 * sw, b = air ? -0.6 : -0.45 * sw;
+  return {
+    top: { x: X(24), y: Y(0) }, neck: { x: X(17), y: Y(8) }, pelvis: { x: X(3), y: Y(8) },
+    hand1: at(17, 8, leg, a), hand2: at(17, 8, leg, b), foot1: at(3, 8, leg, b), foot2: at(3, 8, leg, a),
+  };
+}
+
 /** What a body looks like, read from its parts. */
 export function lookOf(p) {
   const b = p.body, R = (path) => b?.root.children.find(c => c.path === path);
@@ -90,13 +104,13 @@ export function lookOf(p) {
   const det = Object.fromEntries(Object.entries(SEG_REGION).map(([k, path]) => [k, !!R(path)?.detached]));
   det.caput = det.caput || !!R('homo/collum')?.detached;
   return {
-    skin: SKIN[p.skin || 0], hair: p.hair || '#2a1a10', color: p.color || '#a33',
+    skin: p.isAnimal ? (p.coat || '#8a6238') : SKIN[p.skin || 0], hair: p.isAnimal ? shade(p.coat || '#8a6238', 0.6) : p.hair || '#2a1a10', color: p.color || '#a33',
     tunic: !!tun && !tun.broken, burning: !!tun && tun.burning > 0,
     bald: any('homo/caput', x => x.n === 'capillus' && x.broken), hairBurning: any('homo/caput', x => x.n === 'capillus' && x.burning > 0),
     eyes: any('homo/caput', x => x.n === 'oculus' && x.broken) ? 'hurt' : 'ok',
     wound: { caput: any('homo/caput', x => x.broken && !x.side && x.n !== 'capillus') || any('homo/collum', x => x.broken), pectus: any('homo/pectus', x => x.broken && (x.n === 'cutis' || x.n === 'caro')), venter: any('homo/venter', x => x.broken) },
     bone: { arm1: any('homo/bracchium', x => x.does?.includes('moueo:membrum') && x.broken), arm2: any('homo/bracchium2', x => x.does?.includes('moueo:membrum') && x.broken), leg1: any('homo/crus', x => x.does?.includes('moueo:membrum') && x.broken), leg2: any('homo/crus2', x => x.does?.includes('moueo:membrum') && x.broken) },
-    detached: det, dead: !!b?.dead, laughing: !!b?.laughing, face: p.face || 1, casting: p.castT > 0,
+    beast: !!p.isAnimal, detached: det, dead: !!b?.dead, laughing: !!b?.laughing, face: p.face || 1, casting: p.castT > 0,
   };
 }
 
@@ -118,6 +132,7 @@ export function drawSeg(g, a, b, kind, look, key, extra = {}) {
       break;
     case 'torso':
       if (L.tunic) { px(-5.5, 0, 11, 18, L.color); px(-5.5, 16, 11, 2, shade(L.color, 0.7)); px(-5.5, 8, 11, 2, '#6b4a1a'); }
+      else if (L.beast) { px(-4, 0, 8, 17, L.skin); px(-4, 0, 3, 17, L.hair); }     // a coat, darker along the back
       else { px(-4.5, 0, 9, 17, L.skin); px(-4.5, 11, 9, 6, '#ddd'); }
       if (L.wound?.pectus) px(-2, 3, 4, 3, '#8a1010');
       if (L.wound?.venter) px(-1, 11, 3, 2, '#8a1010');
@@ -149,13 +164,17 @@ export function drawSeg(g, a, b, kind, look, key, extra = {}) {
 
 export function drawPerson(g, p, t) {
   if (p.body?.dead) return;              // the fallen body is a separate heap of the same parts
-  const P = poseOf(p, t), L = lookOf(p);
+  // one made greater ("augē mē") is drawn as at its own size, scaled about its feet
+  const k = p.scale || 1, base = k === 1 ? p : { ...p, w: p.w / k, h: p.h / k, scale: 1 };
+  const P = poseOf(base, t), L = lookOf(p);
+  if (k !== 1) { g.save(); g.translate(p.x, p.y + p.h); g.scale(k, k); g.translate(-p.x, -(p.y + base.h)); }
   const order = ['arm2', 'leg2', 'leg1', 'torso', 'caput', 'arm1'];
-  for (const k of order) {
-    if (L.detached[k]) continue;
-    const [a, b] = RIG_SEGS[k];
-    drawSeg(g, P[a], P[b], SEG_KIND[k], L, k);
+  for (const key of order) {
+    if (L.detached[key]) continue;
+    const [a, b] = RIG_SEGS[key];
+    drawSeg(g, P[a], P[b], SEG_KIND[key], L, key);
   }
+  if (k !== 1) g.restore();
 }
 export function shade(h, k) { return rgb(hex(h), k); }
 

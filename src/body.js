@@ -18,7 +18,21 @@ export function officiaFrom(D) {
   }
   return O;
 }
-export function buildBody(things, D = null) {
+/** The parts of a creature that is not a man (data/compositions: animalia gives its weight): a man's parts, on four
+ *  legs and no arms, without a tunic, each part as heavy as the creature is to a man. The forelegs keep the arms'
+ *  places in the body (their paths) so the body is drawn and broken the same way; they are legs (crura). */
+export function creatureSpec(things, kind, kg) {
+  const k = kg / (things.homo.mass || 70), bk = Math.sqrt(k);
+  const scale = (q) => ({ ...q, mass: (q.mass || 0) * k, break: q.break ? q.break * bk : q.break, bond: q.bond ? q.bond * bk : q.bond, parts: (q.parts || []).map(scale) });
+  const parts = [];
+  for (const q of things.homo.parts) {
+    if (q.n === 'tunica') continue;
+    if (q.n === 'bracchium') { const leg = things.homo.parts.find(x => x.n === 'crus'); parts.push({ ...scale(leg), as: 'bracchium', count: 2 }); continue; }
+    parts.push(scale(q));
+  }
+  return { n: kind, mass: kg, parts };
+}
+export function buildBody(things, D = null, kind = 'homo', kg = 0) {
   const O = officiaFrom(D), does = D?.does || {}, nomend = new Set(D?.nomend || []);
   const make = (spec, path) => {
     const node = {
@@ -29,11 +43,13 @@ export function buildBody(things, D = null) {
     };
     for (const p of spec.parts || []) {
       const count = p.count || 1;
-      for (let k = 0; k < count; k++) node.children.push(make(p, `${path}/${p.n}${k ? k + 1 : ''}`));
+      for (let k = 0; k < count; k++) node.children.push(make(p, `${path}/${p.as || p.n}${k ? k + 1 : ''}`));
     }
     return node;
   };
-  const root = make({ n: 'homo', parts: things.homo.parts, mass: things.homo.mass }, 'homo');
+  // every body's paths start "homo": the drawing and the wounds find their places the same way in any creature
+  const spec = kind === 'homo' ? { n: 'homo', parts: things.homo.parts, mass: things.homo.mass } : creatureSpec(things, kind, kg);
+  const root = make(spec, 'homo');
   return { root, blood: 5, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0 };
 }
 

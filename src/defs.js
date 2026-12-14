@@ -341,7 +341,9 @@ const argOf = (np) => {
 /** A basic act in a form the engine reads: { v, neg, voice, obj, subj, pps: [{p, a}], advs, into, manner, pred } */
 function opOf(c) {
   if (c.v === 'sum' && c.pred?.pos === 'part') c = { ...c, v: c.pred.head, voice: 'pas', obj: c.subj ? [c.subj] : c.obj, subj: null, pred: null };
-  const op = { v: c.v, neg: !!c.neg, voice: c.voice, obj: argOf(c.obj?.[0]), obj2: argOf(c.obj?.[1]), subj: argOf(c.subj), pred: argOf(c.pred), manner: argOf(c.manner), abl: argOf(c.abl?.[0]), advs: [...(c.advs || [])], pps: c.pps.map(p => ({ p: p.p, a: argOf(p.np) })) };
+  // "aliquem vigilem facere": with making or changing, a quality on the "someone" is what it is made
+  const qual = ['facio', 'muto'].includes(c.v) && !c.pred && c.obj?.[0] && slotOf(c.obj[0]) ? c.obj[0].adjs?.find(x => x.l !== 'suus' && x.pos !== 'part') : null;
+  const op = { v: c.v, neg: !!c.neg, voice: c.voice, obj: argOf(c.obj?.[0]), obj2: argOf(c.obj?.[1]), subj: argOf(c.subj), pred: argOf(c.pred) || (qual ? { l: qual.l, adjs: [] } : null), manner: argOf(c.manner), abl: argOf(c.abl?.[0]), advs: [...(c.advs || [])], pps: c.pps.map(p => ({ p: p.p, a: argOf(p.np) })) };
   if (c.v === 'muto') { const into = op.pps.find(p => p.p === 'in'); if (into) { op.into = into.a; op.pps = op.pps.filter(p => p !== into); } }
   return op;
 }
@@ -395,6 +397,8 @@ export function actOf(op) {
       if (from && L(from.a) === 'ostium') return 'open';
       if (to && L(to.a) === 'ostium') return 'close';
       if (L(op.obj) === 'claustrum' && has('retro')) return 'open';
+      if (['umor', 'aqua'].includes(L(op.obj)) && to && L(to.a) === 'corpus') return 'drink';     // a fluid moved into the body
+      if (L(op.obj) === 'aer' && !from && !to && has('celeriter')) return 'blow';               // air moved fast
       if (op.manner && ['aqua', 'umor'].includes(L(op.manner))) return 'flow';
       if (op.abl && ['crus', 'pes'].includes(L(op.abl))) return has('sursum') ? 'jump' : 'walk';   // moved by means of legs
       if (has('sursum') || (via && L(via.a) === 'aer')) return 'raise';
@@ -418,6 +422,8 @@ export function actOf(op) {
       const q = L(op.into) || L(op.pred);
       if (q === 'nihil') { const o = L(op.obj); return o === 'lux' ? 'darken' : o === 'motus' ? 'stop' : 'extinguish'; }
       if (q === 'calidus') return 'heat';
+      if (q === 'uigil') return 'wake';                                   // made one who senses
+      if (q === 'magnus') return 'grow';                                  // made (more) great
       if (q === 'frigidus') return op.advs.includes('ualde') ? 'freeze' : 'cool';
       if (q === 'glacies') return 'freeze';
       if (q === 'ignis') return 'burn';

@@ -283,7 +283,7 @@ function candidates(ctx, np, act) {
   const all = [];
   const add = (c) => all.push(c);
   const persons = ctx.persons;
-  const asPerson = (p, tier) => ({ type: 'person', p, ownerP: p, tier: tier + (p.body.dead ? -1 : 0), desc: p === caster ? 'yourself' : p.name + (p.body.dead ? ' (dead)' : ''), pos: personPos(ctx, p) });
+  const asPerson = (p, tier) => ({ type: 'person', p, ownerP: p, tier: tier + (p.body.dead ? -1 : 0), desc: p === caster ? 'yourself' : (p.isAnimal ? 'the ' : '') + p.name + (p.body.dead ? ' (dead)' : ''), pos: personPos(ctx, p) });
 
   if (np.self || np.lemma === 'ego') return [asPerson(caster, EXACT)];
   if (np.you) { persons.filter(p => p !== caster).forEach(p => add(asPerson(p, EXACT))); return all; }
@@ -303,9 +303,12 @@ function candidates(ctx, np, act) {
   const lemma = np.lemma;
 
   // people
-  if (ref === 'person') persons.forEach(p => add(asPerson(p, EXACT)));
-  if (ref === 'enemy') persons.filter(p => p !== caster).forEach(p => add(asPerson(p, EXACT)));
-  if (ref === 'dummy') persons.filter(p => p.isDummy).forEach(p => add(asPerson(p, EXACT)));
+  // a man is not a dog: "homo", "hostis", "simulācrum" find people; "canis" finds the dogs
+  const men = persons.filter(p => !p.isAnimal);
+  if (ref === 'person') men.forEach(p => add(asPerson(p, EXACT)));
+  if (ref === 'enemy') men.filter(p => p !== caster).forEach(p => add(asPerson(p, EXACT)));
+  if (ref === 'dummy') men.filter(p => p.isDummy).forEach(p => add(asPerson(p, EXACT)));
+  if (ref.startsWith('animal:')) persons.filter(p => p.isAnimal === ref.slice(7)).forEach(p => add(asPerson(p, EXACT)));
 
   // doors and their parts, standing or in pieces
   if (ref === 'door') world.doors.filter(d => !d.broken).forEach(d => add({ type: 'door', door: d, tier: EXACT, desc: 'the door', pos: doorCenter(d) }));

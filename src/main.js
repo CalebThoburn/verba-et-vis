@@ -53,8 +53,17 @@ const net = new Net({
 
 function newPerson(id, name, color, x, y, extra = {}) {
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
+  if (extra.isAnimal) return newBeast(id, extra.isAnimal, x, y, extra);
   lex.defineName(name);       // a player's name is a defined word of this game
   return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: room.vis, ward: SPAWN_WARD, body: buildBody(comp.things, DEFS), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
+}
+
+/** A creature the magic made ("fīat canis"): a body of its kind (body.js creatureSpec), sized by its weight. */
+function newBeast(id, kind, x, y, extra = {}) {
+  const kg = comp.animalia?.[kind] || 25, k = Math.cbrt(kg / 25);
+  const coat = ['#8a6238', '#5a4030', '#c8a070', '#3a3030'][[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % 4];
+  return { id, name: kind, color: coat, coat, x, y, w: Math.round(26 * k), h: Math.round(19 * k), scale: k, kg, vx: 0, vy: 0, face: 1, onGround: false, vis: 0, ward: 0,
+    body: buildBody(comp.things, DEFS, kind, kg), inv: {}, castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, isDummy: true, ...extra };
 }
 
 // ------------------------------------------------------------------ start
@@ -71,6 +80,9 @@ function start(seed, mode) {
     const s2 = world.spawns[1];
     persons.set('dummy', newPerson('dummy', 'Simulacrum', '#7a7a50', s2.x - 40, s2.y, { isDummy: true, ward: 0 }));
     if (mode === 'practice') { const d = persons.get('dummy'); d.x = sp.x + 120; d.y = sp.y; }
+    // a stray dog lives by the hut: kept by whoever holds the world (the host), seen by all
+    const dog = newPerson('canis1', 'canis', '#8a6238', sp.x + 70, sp.y + 25, { isAnimal: 'canis', maker: null });
+    persons.set(dog.id, dog);
   }
   $('lobby').hidden = true; ['hud', 'log', 'spellbar'].forEach(i => $(i).hidden = false);
   buildHotbar();
@@ -105,10 +117,10 @@ $('btn-join').onclick = async () => {
 };
 
 // ------------------------------------------------------------------ networking
-function snap(p) { return { id: p.id, name: p.name, color: p.color, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), face: p.face, vis: Math.round(p.vis), ward: Math.round(p.ward), body: serialize(p.body), castT: p.castT, isDummy: !!p.isDummy, kills: p.kills, deaths: p.deaths, onGround: p.onGround }; }
+function snap(p) { return { id: p.id, name: p.name, color: p.color, x: Math.round(p.x), y: Math.round(p.y), vx: Math.round(p.vx), vy: Math.round(p.vy), face: p.face, vis: Math.round(p.vis), ward: Math.round(p.ward), body: serialize(p.body), castT: p.castT, isDummy: !!p.isDummy, isAnimal: p.isAnimal || null, maker: p.maker || null, kills: p.kills, deaths: p.deaths, onGround: p.onGround }; }
 function absorb(s) {
   let p = persons.get(s.id);
-  if (!p) { p = newPerson(s.id, s.name, s.color, s.x, s.y, { remote: true, isDummy: s.isDummy }); persons.set(s.id, p); logNote(`${s.name} has entered the world.`); }
+  if (!p) { p = newPerson(s.id, s.name, s.color, s.x, s.y, { remote: true, isDummy: s.isDummy, ...(s.isAnimal ? { isAnimal: s.isAnimal, maker: s.maker } : {}) }); persons.set(s.id, p); if (!s.isAnimal) logNote(`${s.name} has entered the world.`); }
   Object.assign(p, { name: s.name, color: s.color, tx: s.x, ty: s.y, vx: s.vx, vy: s.vy, face: s.face, vis: s.vis, ward: s.ward, castT: s.castT, kills: s.kills, deaths: s.deaths, onGround: s.onGround });
   if (p.x === undefined || Math.hypot(p.x - s.x, p.y - s.y) > 120) { p.x = s.x; p.y = s.y; }
   const pose = poseOf(p, time), look = lookOf(p);
@@ -147,7 +159,7 @@ function onNet(m, from) {
 function broadcastFx(list) { if (list.length) net.send({ t: 'fx', from: myId, list }); }
 
 // ------------------------------------------------------------------ effects (shared by spells and the world sim)
-function authoritative(p) { return p.id === myId || (p.isDummy && !p.remote && (net.isHost || !net.online)); }
+function authoritative(p) { return p.id === myId || (p.isAnimal ? !p.remote : p.isDummy && !p.remote && (net.isHost || !net.online)); }
 function applyFx(list, from) {
   for (const f of list) {
     switch (f.k) {
@@ -162,6 +174,7 @@ function applyFx(list, from) {
         for (let i = 0; i < 25; i++) particles.push({ x: p.x + 6, y: p.y + 20, vx: (Math.random() - .5) * 260, vy: -Math.random() * 220, life: .5, c: Math.random() < .5 ? '#dff4ff' : '#7fc8ff', grav: 1 });
         break;
       }
+      case 'gust': for (let i = 0; i < 24; i++) particles.push({ x: f.x + f.dir * 8, y: f.y - 10 + (Math.random() - .5) * 16, vx: f.dir * (180 + Math.random() * 160), vy: (Math.random() - .5) * 40, life: Math.min(1.2, (f.d || 200) / 300), c: 'rgba(220,235,255,0.7)' }); break;
       case 'flash': for (let i = 0; i < 30; i++) particles.push({ x: f.x, y: f.y, vx: (Math.random() - .5) * 300, vy: (Math.random() - .5) * 300, life: .6, c: '#ffb020' }); break;
       case 'door': {
         const d = world.doors.find(x => x.id === f.id); if (!d) break;
@@ -197,11 +210,13 @@ function applyFx(list, from) {
         if (f.remove) { wreck.removeGroup(f.group); break; }
         if (f.burn) { const ps = wreck.list.filter(q => q.group === f.group); ps.forEach(q => { const c = wreck.center(q); for (let k = 0; k < 8; k++) particles.push({ x: c.x, y: c.y, vx: (Math.random() - .5) * 40, vy: -40 - Math.random() * 60, life: .8, c: '#ff8a20' }); }); wreck.removeGroup(f.group); break; }
         if (f.turn) { wreck.turn(f.group); break; }
+        if (f.grow) { wreck.scale(f.group, f.grow); break; }
         wreck.kick(f.group, f.vx || 0, (f.vy || 0) * VSCALE);
         break;
       }
       case 'tree': treeFx(f); break;
       case 'carry': carryFx(f, from); break;
+      case 'animal': if (!persons.has(f.id)) { const b = newPerson(f.id, f.kind, '#8a6238', f.x, f.y, { isAnimal: f.kind, maker: f.by, remote: from !== myId }); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b); } break;
       case 'contain': for (const q of wreck.list) if (q.group === f.group) { q.inside = f.in; q.carry = null; } break;
       case 'proj': projs.push({ id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, mass: f.mass, kind: f.kind, mat: f.mat, owner: f.owner, life: 6 }); break;
       case 'light': lights.push({ x: f.x, y: f.y, P: f.P, until: time + f.dur, attach: f.attach }); break;
@@ -238,8 +253,20 @@ function personFx(p, f, from) {
       if (f.hold) p.holdT = f.hold;
       break;
     case 'stun': p.stunT = f.t; break;
-    case 'walk': p.walkT = f.t; p.walkDir = f.dir; p.walkTo = f.to; p.face = f.dir; break;    // their own legs carry them
+    case 'walk': p.walkT = f.t; p.walkDir = f.dir; p.walkTo = f.to; p.walkCarried = !!f.carried; p.face = f.dir; break;    // their own legs carry them
     case 'turn': p.face = -(p.face || 1); break;
+    case 'stick': p.stuck = f.into; p.vx = 0; p.vy = 0; p.glide = null; bubble(p.id, 'stuck fast!'); break;
+    case 'unstick': p.stuck = null; break;
+    case 'vis': p.vis = Math.max(0, Math.min(room.vis * 2, (p.vis || 0) + f.add)); bubble(p.id, f.add > 0 ? `+${(f.add / 1000).toFixed(1)} kJ` : `${(f.add / 1000).toFixed(1)} kJ`); break;
+    case 'wake': p.stunT = 0; p.asleepT = 0; bubble(p.id, '!'); break;
+    case 'drink': p.events.drink = time; bubble(p.id, f.mat === 'aqua' ? 'gulp' : f.mat === 'sanguis' ? 'gulp… (blood)' : `gulp… (${f.mat})`); for (let k = 0; k < 6; k++) particles.push({ x: p.x + p.w / 2 + (p.face || 1) * 4, y: p.y + 8, vx: (Math.random() - .5) * 30, vy: -Math.random() * 30, life: .4, c: f.mat === 'sanguis' ? '#8a1010' : '#6aa8e8' }); break;
+    case 'blow': p.events.blow = time; break;
+    case 'grow': { const k = f.by || 1.25, s0 = p.scale || 1, s1 = Math.min(3, s0 * k), r = s1 / s0; p.scale = s1; const bottom = p.y + p.h; p.w = Math.round(p.w * r); p.h = Math.round(p.h * r); p.y = bottom - p.h; p.kg = (p.kg || 70) * r ** 3; p.events.grow = time; break; }
+    case 'unmake': {                    // made into something else: no body is left, not even a corpse
+      if (p.deadT > 0) { if (p.corpseId) { wreck.removeGroup(p.corpseId); p.corpseId = null; } break; }
+      p.unmade = true; die(p, f.cause || 'unmade', from); if (p.corpseId) { wreck.removeGroup(p.corpseId); p.corpseId = null; }
+      break;
+    }
     case 'sleep': p.stunT = Math.max(p.stunT, f.t); p.asleepT = time + f.t; bubble(p.id, 'z z z…'); break;
     case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
     case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; if (p.body.blood < 2.5) { p.body.dead = true; p.body.cause = 'bled white'; } break;
@@ -291,7 +318,7 @@ function die(p, cause, by) {
 }
 function respawn(p) {
   const sp = p.isDummy ? { x: world.spawns[1].x - 40, y: world.spawns[1].y } : world.spawns[p.id === 'host' || p.id === 'me' ? 0 : 1];
-  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: room.vis, ward: 0, wards: [], events: {}, body: buildBody(comp.things, DEFS), deadT: 0, stunT: 0, fallY: sp.y });
+  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: room.vis, ward: 0, wards: [], events: {}, body: buildBody(comp.things, DEFS), deadT: 0, stunT: 0, fallY: sp.y, w: 12, h: 44, scale: 1, kg: 70, unmade: false, stuck: null });
   if (p === me) $('death').hidden = true;
 }
 // ------------------------------------------------------------------ breaking into parts
@@ -342,6 +369,8 @@ function treeFx(f) {
   const t = world.trees.find(x => x.id === f.id); if (!t) return;
   const tiles = (parts) => parts.flatMap(pt => world.treeTiles(t, pt).map(q => ({ ...q, pt })));
   const drop = (pt) => pt === 'frons' ? 'frons' : 'lignum';
+  if (f.op === 'unmade') { t.dead = true; return; }
+  if (f.op === 'revive') { t.dead = false; return; }       // made to live again ('sānētur arbor')      // its stuff was made something else (tiles changed by their own effects)
   if (f.op === 'wither') {
     // the leaves fall; the dead trunk stands (Plin. 16.39.192)
     t.dead = true;
@@ -504,7 +533,7 @@ function spend(plan, text) {
   const total = plan.total || 0;
   if (total <= me.vis) {
     me.vis -= total;
-    const ids = (list) => list.forEach(f => { if (['proj', 'shatter', 'carry', 'stone'].includes(f.k) && !f.id) f.id = uid(); if (f.then) ids(f.then); });
+    const ids = (list) => list.forEach(f => { if (['proj', 'shatter', 'carry', 'stone', 'animal'].includes(f.k) && !f.id) f.id = uid(); if (f.then) ids(f.then); });
     ids(plan.fx);
     applyFx(plan.fx, myId); broadcastFx(plan.fx);
     return plan.steps.length ? 'done' : 'nothing';
@@ -797,10 +826,21 @@ function collides(x, y, w, h) {
 function legWalk(p, dt) {
   p.walkT -= dt;
   const c = p.x + p.w / 2;
-  if (p.walkT <= 0 || (p.walkTo != null && Math.abs(p.walkTo - c) < 6) || !bodyStatus(p.body).legs) { p.walkT = 0; return 0; }
+  if (p.walkT <= 0 || (p.walkTo != null && Math.abs(p.walkTo - c) < 6) || (!p.walkCarried && !bodyStatus(p.body).legs)) { p.walkT = 0; return 0; }
   return p.walkDir;
 }
+/** Where the thing a body clings to holds it now (a tile stays; a man, a door, a tree go where they go). */
+function stuckAt(p) {
+  const k = p.stuck, mid = (q) => ({ x: q.x + q.w / 2, y: q.y + q.h / 2 }), h = k.kind === 'person' ? (persons.get(k.id) && mid(persons.get(k.id))) : k.kind === 'door' ? (() => { const d = world.doors.find(x => x.id === k.id); return d && (d.attached ? { x: d.x * TILE + 8, y: d.y * TILE + 24 } : { x: d.px + 8, y: d.py + 24 }); })() : { x: (k.x + .5) * TILE, y: (k.y + .5) * TILE };
+  if (k.kind === 'tile' && world.get(k.x, k.y) === M.air) return null;       // what it clung to is gone: it is free
+  return h ? { x: h.x + (k.off?.x || 0), y: h.y + (k.off?.y || 0) } : null;
+}
 function moveBody(p, dt, grav = GAME_G) {
+  if (p.stuck) {                                   // held fast ("haereat"): it goes where its holder goes, nowhere else
+    const at = stuckAt(p);
+    if (at) { p.x = at.x - p.w / 2; p.y = at.y - p.h / 2; p.vx = 0; p.vy = 0; p.fallY = p.y; return { landed: false }; }
+    p.stuck = null;
+  }
   // held where the magic stopped them ("dēsine cadere"): no moving downward until it lets go. Moving up is not
   // falling: a jump still rises and slows as it would, and stops at its top instead of coming down
   if (p.holdT > 0) { p.holdT -= dt; p.vy = Math.min(p.vy + grav * dt, 0); p.fallY = Math.min(p.fallY ?? p.y, p.y); }
@@ -836,16 +876,16 @@ function updateMe(dt) {
   p.vis = Math.min(room.vis, p.vis + VIS_REGEN * (st.breath ? 1 : 0.3) * (st.nourished ? 1 : 0) * dt);
   p.castT = Math.max(0, p.castT - dt); p.stunT = Math.max(0, p.stunT - dt); p.knock = Math.max(0, (p.knock || 0) - dt);
   // movement
-  const speed = 150 * (st.legs === 2 ? 1 : st.legs === 1 ? 0.55 : st.paralysed ? 0 : 0.25) * (p.vis < room.vis * 0.1 ? 0.6 : 1) * (st.swift ? 1.25 : 1);   // Plin. 11.37.205: the spleen hinders running
+  const speed = 150 * (st.legs >= 2 ? 1 : st.legs === 1 ? 0.55 : st.paralysed ? 0 : 0.25) * (p.vis < room.vis * 0.1 ? 0.6 : 1) * (st.swift ? 1.25 : 1);   // Plin. 11.37.205: the spleen hinders running
   let ax = 0;
   if (p.stunT <= 0 && !st.senseless) { if (keys.has('a') || keys.has('arrowleft')) ax -= 1; if (keys.has('d') || keys.has('arrowright')) ax += 1; }
-  if (!ax && p.walkT > 0 && p.stunT <= 0 && !st.senseless) ax = legWalk(p, dt);
+  if (!ax && p.walkT > 0 && ((p.stunT <= 0 && !st.senseless) || p.walkCarried)) ax = legWalk(p, dt);
   if (p.knock > 0 && !p.onGround) { /* flying from a spell: keep momentum */ }
   else p.vx = ax * speed + (p.onGround ? 0 : p.vx * 0) ;
   if (ax && !st.stiff) p.face = ax;                 // Plin. 11.37.177: a broken neck no longer turns to look about
   const inWater = world.get(Math.floor((p.x + 6) / TILE), Math.floor((p.y + 30) / TILE)) === M.aqua;
   if (p.stunT <= 0 && !st.senseless && (keys.has('w') || keys.has(' ') || keys.has('arrowup'))) {
-    if (p.onGround) { p.vy = -430 * (st.legs === 2 ? 1 : 0.6); p.onGround = false; }
+    if (p.onGround) { p.vy = -430 * (st.legs >= 2 ? 1 : 0.6); p.onGround = false; }
     else if (inWater) p.vy = Math.max(p.vy - 1600 * dt, -180);
   }
   if (inWater) { p.vy *= 0.92; walk(p.body.root, n => n.burning = 0); }
@@ -925,10 +965,11 @@ function glide(p) {
   return true;
 }
 function updateDummy(p, dt) {
-  if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
+  if (p.body.dead) { if (p.isAnimal) return; p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }    // a creature dies once
   if (bodyClock(p) || glide(p)) return;
   p.castT = 0; p.vx *= p.onGround ? 0.8 : 1; p.stunT = Math.max(0, (p.stunT || 0) - dt);
-  if (p.walkT > 0 && p.stunT <= 0) { const a = legWalk(p, dt); if (a) p.vx = a * 150 * (bodyStatus(p.body).legs === 2 ? 1 : 0.55); }
+  if (p.walkT > 0 && p.stunT <= 0) { const a = legWalk(p, dt); if (a) p.vx = a * 150 * (bodyStatus(p.body).legs >= 2 ? 1 : 0.55); }
+  else if (p.isAnimal && p.stunT <= 0) beastWill(p, dt);
   if (p.onGround) p.fallY = p.y;
   const { landed } = moveBody(p, dt);
   if (!p.onGround && p.vy < 0) p.fallY = Math.min(p.fallY, p.y);
@@ -938,6 +979,23 @@ function updateDummy(p, dt) {
     p.fallY = p.y;
   }
   livingHazards(p, dt);
+}
+
+/** What a creature does of itself: it keeps near the one who made it, and leaps what blocks its way. */
+function beastWill(p, dt) {
+  const st = bodyStatus(p.body); if (!st.legs || st.senseless) return;
+  const lead = persons.get(p.maker);
+  if (!lead || lead.body.dead) {                     // a stray: it wanders, now this way, now that
+    p.wanderT = (p.wanderT || 0) - dt;
+    if (p.wanderT <= 0) { p.wanderT = 1.5 + Math.random() * 3; p.wanderDir = Math.random() < 0.4 ? 0 : Math.random() < 0.5 ? -1 : 1; }
+    if (p.wanderDir) { p.vx = p.wanderDir * 70; p.face = p.wanderDir; if (p.onGround && collides(p.x + p.wanderDir * 4, p.y, p.w, p.h)) { p.vy = -360; p.onGround = false; } }
+    return;
+  }
+  const dx = (lead.x + lead.w / 2) - (p.x + p.w / 2);
+  if (Math.abs(dx) < 2.5 * PXM) return;
+  const dir = Math.sign(dx), x0 = p.x;
+  p.vx = dir * 160 * (st.legs >= 2 ? 1 : 0.5); p.face = dir;
+  if (p.onGround && collides(p.x + dir * 4, p.y - TILE - 2, p.w, p.h) === false && collides(p.x + dir * 4, p.y, p.w, p.h)) { p.vy = -380; p.onGround = false; }
 }
 
 function place() {
@@ -1343,6 +1401,7 @@ function loop(now) {
     sendTick = 0;
     net.send({ t: 'state', p: snap(me) });
     if (net.isHost) { const d = persons.get('dummy'); if (d) net.send({ t: 'state', p: snap(d) }); }
+    for (const b of persons.values()) if (b.isAnimal && !b.remote) net.send({ t: 'state', p: snap(b) });     // the creatures one's own magic made
   }
   render(); hud(dt);
   requestAnimationFrame(loop);

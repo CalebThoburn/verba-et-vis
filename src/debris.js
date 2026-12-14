@@ -75,6 +75,16 @@ export class Wreckage {
   kick(group, vx, vy, spread = 0) {
     for (const p of this.list) if (p.group === group) { p.sleep = 0; p.still = 0; p.carry = null; for (const q of p.pts) { const r = (Math.random() - .5) * spread; q.px = q.x - (vx + r) * H; q.py = q.y - (vy - Math.abs(r)) * H; } }
   }
+  /** Made larger by k in every length ("augē lapidem"): its points spread from its middle, its weight by k³. */
+  scale(group, k) {
+    const ps = this.list.filter(p => p.group === group); if (!ps.length) return;
+    const all = ps.flatMap(p => p.pts), cx = all.reduce((s, q) => s + q.x, 0) / all.length, cy = all.reduce((s, q) => s + q.y, 0) / all.length;
+    for (const p of ps) {
+      p.sleep = 0; p.still = 0; p.mass *= k ** 3;
+      for (const q of p.pts) { q.x = cx + (q.x - cx) * k; q.y = cy + (q.y - cy) * k; q.px = q.x; q.py = q.y; }
+      for (const sg of p.segs) { sg.len *= k; if (sg.extra?.w) sg.extra.w *= k; }
+    }
+  }
   /** Half a turn: every point of the group set opposite where it was, about the group's middle. */
   turn(group) {
     const ps = this.list.filter(p => p.group === group); if (!ps.length) return;

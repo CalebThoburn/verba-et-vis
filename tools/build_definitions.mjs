@@ -112,6 +112,8 @@ for (const p of bodyParts) if (!WORLD[p]) WORLD[p] = `part:${partName[p]}`;
 // where the old hand lexicon named a world kind, keep its name for it (the engine's own spelling)
 for (const e of src.nouns) if (e.ref && WORLD[bare(e.l)]) WORLD[bare(e.l)] = e.ref;
 WORLD.silua = 'group:silva';
+// a creature the engine can make and keep alive (data/compositions: animalia) is found as one
+for (const a of Object.keys(comp.animalia || {})) if (a !== '_comment' && !WORLD[a]) WORLD[a] = 'animal:' + a;
 const genusOf = (l) => { const e = D.nomina[l]; if (!e || !e.ast[0]) return null; return e.ast[0].genus; };
 const ABSTRACT = new Set(['locus', 'tempus', 'uerbum', 'motus', 'sensus', 'anima', 'is', 'sonus', 'color', 'momentum', 'materia']);
 for (const l of Object.keys(D.nomina).concat([...basic].filter(b => D.basic[b]?.kind === 'noun'))) {

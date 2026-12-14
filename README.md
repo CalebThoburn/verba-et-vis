@@ -102,6 +102,49 @@ Every preposition says where. With a verb of motion the accusative is where the 
 - **What came from a thing is still its own (the genitive).** A heart torn out is still *cor simulacrī*, a plank of a broken door is the door's, and a log is its tree's.
 - **What the words name but is gone is made again,** where it belongs. *cor simulacrī* when the simulacrum has none makes a new heart in its body first. Flesh comes only out of nothing, at E = mc².
 
+## A spell never fails
+
+If the Latin is good, the words are made true, and the speaker pays what it costs. If doing it needs something done first, the magic does that too, and charges for it. Some examples:
+- **Parting from the land.** The land rests on the bottom of the world and cannot be moved. So *arbor cadat* severs the trunk; *terra movētur* and *lignum tollātur* part that body of stuff from the ground about it, face by face, and then move it.
+- **A legless body.** *lapis ambulet* or a legless man: the magic does the legs' work. A jump in mid-air gets the push the ground would give.
+- **Water.** It has no bonds, so *aqua frangātur* scatters it.
+- **Things that will not burn.** A stone that cannot burn is made to glow.
+- **Membranes.** A membrane that does not knit is made anew.
+- **Bodies inside bodies.** A whole body put "in" another is pressed against it. A thing too big for a body tears the body open; one too big for a door goes through the planks.
+- **Missing things.** A place named that is not here (*movē lapidem ad canem*) is made where you look. A thing to throw that is not here is made in your hand.
+- **Bodies stick too.** *Bromus saxō haereat* glues you to the rock; you are held there until something parts you. *ambulā* parts you first, at the cost of the bond.
+- **Strength.** Energy is never made: *vīs mea augeātur* draws it from the nearest other living body, losing a tenth.
+- **Anything else.** When nothing else fits, the act is done by plain force: moved, broken, heated, mended, as the act says.
+
+What still does not work is bad speech:
+- grammar the magic strikes with lightning;
+- a word it does not know or cannot define;
+- a name of no one here;
+- an abstraction that has no body.
+
+## "est"
+
+*lapis est* says a stone is. If there is one, that is already true; if not, one is made. *arbor est terra*, *iānua est saxum* and *simulācrum est lapis* have two nominatives, which is good Latin with *esse*: the first is made to be the second. Tiles have their stuff changed. Anything else is unmade, and the same weight of the new stuff, or a new thing of that name, is made where it was. Unmaking a stuff and making the other cost their bond energies (a game rule). Unmaking flesh means tearing every tissue, about 2 kJ/kg.
+
+## More words: *excitāre*, *bibere*, *flāre*, *augēre*, *canis*
+
+- ***excitāre*, "aliquem vigilem facere" (*vigil*: "quī sentit").** It ends sleep or stunning, mends a broken brain, and brings back the dead. A thing that never sensed is given what senses.
+- ***bibere*, "ūmōrem per gulam in corpus movēre".**
+  - Half a litre is drawn from the nearest water to the lips and moved down the throat.
+  - *bibe sanguinem Durzae* opens a vein; a solid named is first made to flow.
+  - With no drinker named, it is the speaker, or the creature the words are about (*canis bibat*).
+- ***flāre*, "āerem celeriter movēre".** A gust from the one who blows toward what is named, or where you look. It blows out fire, pushes light things, and staggers a man.
+- ***augēre*, "aliquid magis magnum facere".** A thing is made a quarter larger every way:
+  - a body or a beast is built of new flesh at the energy flesh holds (~7 MJ/kg, so very dear);
+  - a fire spreads;
+  - a stone or piece grows;
+  - a body of earth or a tree has tiles built onto it where it meets the air.
+- ***canis*, "animal quod quattuor crūribus ambulat".**
+  - A stray dog lives by the hut and wanders. A dog made by magic follows its maker and leaps what blocks it.
+  - It has a body like a man's, on four legs, at a dog's weight, so it can be broken, can bleed, sleep, drink and die. It dies once.
+  - Other creatures in the data (*lupus*, *equus*, …) would be made the same way, once defined.
+  - Making one costs the energy its flesh holds (25 kg ≈ 175 MJ), so making one is beyond a normal duel's energy.
+
 ## Only the definition decides
 
 What a verb does, and what a ward watches for, comes from the definition the player reads, through its basic act. Nothing comes from an English gloss.

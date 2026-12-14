@@ -48,11 +48,11 @@ export const HAND_KIND = {
 const bare = (l) => String(l || '').normalize('NFKD').replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '').toLowerCase().replace(/v/g, 'u').replace(/j/g, 'i');
 // what a ward watches for is what the verb's definition says, read from its basic act:
 //   the thing itself moves (passive "movērī", or no object): cadere "deōrsum movērī" is moving downward (not landing)
-const SELF_KIND = { fall: 'descend', raise: 'rise', jump: 'jump', walk: 'walk', move: 'go', pull: 'approach', push: 'depart', stop: 'still', turn: 'turn', sleep: 'sleep', kill: 'die', flow: 'flow', heat: 'warm', light: 'shine', speak: 'speak' };
+const SELF_KIND = { wake: 'wake', grow: 'grow', fall: 'descend', raise: 'rise', jump: 'jump', walk: 'walk', move: 'go', pull: 'approach', push: 'depart', stop: 'still', turn: 'turn', sleep: 'sleep', kill: 'die', flow: 'flow', heat: 'warm', light: 'shine', speak: 'speak' };
 //   it does a fixed thing (morī "animam … mittere", lūcēre "lūcem facere", loquī "verba dīcere")
-const FIXED_KIND = { kill: 'die', light: 'shine', speak: 'speak', strike: 'hit', heat: 'warm' };
+const FIXED_KIND = { drink: 'drink', blow: 'blow', kill: 'die', light: 'shine', speak: 'speak', strike: 'hit', heat: 'warm' };
 //   it acts on something: the state of that thing is watched (null), except a blow, felt by what is struck
-const OBJ_KIND = { strike: 'hit', heat: 'warm' };
+const OBJ_KIND = { strike: 'hit', heat: 'warm', wake: 'wake', grow: 'grow' };
 export function verbKind(lex, lemma) {
   const e = lex?.entries.get(lemma), first = e?.defd ? e.acts?.[0]?.[0] : null;
   if (first) {
@@ -199,6 +199,9 @@ function kindValue(b, ctx) {
     case 'flow': return b.cand?.type === 'part' || b.cand?.type === 'person' ? st.bleeding > 0 : null;
     case 'go': return p ? !p.body.dead && (Math.hypot(p.vx || 0, p.vy || 0) > 30 || !!p.glide) : null;
     case 'sleep': return p ? (p.stunT || 0) > 0 : null;
+    case 'drink': return p ? (p.events?.drink || 0) : null;       // a moment: when it last drank
+    case 'blow': return p ? (p.events?.blow || 0) : null;
+    case 'grow': return p ? (p.events?.grow || 0) : null;
     case 'wake': return p ? !p.body.dead && !((p.stunT || 0) > 0) : null;
     case 'stand': return p ? !p.body.dead && !(p.stunT > 0) && p.onGround && Math.abs(p.vx || 0) < 10 : null;
     case 'lie': return p ? !!p.body.dead || (p.stunT || 0) > 0 : null;
