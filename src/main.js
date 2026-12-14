@@ -1658,10 +1658,10 @@ const esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;'
 function codexHome() {
   const groups = { Nouns: lexSrc.nouns, 'Adjectives (states)': lexSrc.adjectives, Verbs: lexSrc.verbs.filter(v => v.c !== 'sum' && v.c !== 'fio') };
   let h = `<p class="small">The words of power are the lemmas below, and each one is attested in Pliny's text (${codex.source}). Pliny's text supplies the definitions and the composition of things; grammar is generated, so every form of a word works. Click a word, or search any word to find it in all 37 books.</p>`;
-  for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(lex.brief(e.l))}">${esc(lex.cite(e.l))}</span>`).join('');
+  for (const [k, list] of Object.entries(groups)) h += `<h3>${k}</h3>` + list.filter(e => attested.has(e.l)).map(e => `<span class="lemma" data-l="${e.l}" title="${esc(lex.brief(e.l))}">${esc(lex.headword(e.l))}</span>`).join('');
   if (codex.dropped.length) h += `<p class="small">Cut from the magic because Pliny never uses them: ${codex.dropped.join(', ')}.</p>`;
   if (lex.names?.size) h += `<h3>Names in this game</h3><p class="small">Each player's name is a word of this game only: ${[...lex.names.values()].map(n => `<b>${esc(n.name)}</b>: ${esc(n.d[0])}`).join(' · ')} (numerus ${[...lex.names.values()][0].level}).</p>`;
-  h += `<h3>Basic words</h3><p class="small">Every definition comes down, without a circle, to these: the magic does the verbs itself, and finds the nouns in the world.</p>` + Object.entries(DEFS.basic).map(([w, b]) => `<span class="lemma" data-l="${lex.lemmaOf(w, b.kind) || w}" title="${esc(b.why)}">${esc(lex.cite(lex.lemmaOf(w, b.kind) || w))}</span>`).join('');
+  h += `<h3>Basic words</h3><p class="small">Every definition comes down, without a circle, to these: the magic does the verbs itself, and finds the nouns in the world.</p>` + Object.entries(DEFS.basic).map(([w, b]) => `<span class="lemma" data-l="${lex.lemmaOf(w, b.kind) || w}" title="${esc(b.why)}">${esc(lex.headword(lex.lemmaOf(w, b.kind) || w))}</span>`).join('');
   h += '<h3>How things are built</h3>';
   for (const [k, th] of Object.entries(comp.things)) {
     const c = codex.compositions[k];
@@ -1711,7 +1711,7 @@ async function codexSearch(q) {
     const lemmas = [...new Set(a.analyses.map(x => x.verb || x.lemma))];
     for (const l of lemmas) {
       const e = lex.entries.get(l), c = codex.lemmas[l];
-      h += `<h3>${esc(lex.cite(l))}${e?.kind === 'verb' && lex.cite(l) !== l ? ` <span class="small">(${esc(l)})</span>` : ''} ${e ? `<span class="small">${e.act ? ` · magic: <b>${e.act}</b>` : e.state ? ` · state: <b>${e.state}</b>` : ''}${e.from ? ` <i>(${esc(e.from)})</i>` : ''}</span>` : ''}</h3>`;
+      h += `<h3>${esc(lex.headword(l))}${e?.kind === 'verb' && lex.cite(l) !== l ? ` <span class="small">(${esc(l)})</span>` : ''} ${e ? `<span class="small">${e.act ? ` · magic: <b>${e.act}</b>` : e.state ? ` · state: <b>${e.state}</b>` : ''}${e.from ? ` <i>(${esc(e.from)})</i>` : ''}</span>` : ''}</h3>`;
       h += defHtml(l);
       h += `<div class="small">“${esc(q)}” = ${a.analyses.filter(x => (x.verb || x.lemma) === l).map(x => [x.pos, x.case, x.num, x.gen, x.mood, x.morphVoice, x.person && 'p' + x.person, x.partType].filter(Boolean).join(' ')).join(' | ')}${a.via !== 'exact' ? ` (heard as ${a.heard})` : ''}</div>`;
       if (c) { h += `<div class="small">${c.count} occurrences in Pliny; most in book${Object.keys(c.books).length > 1 ? 's' : ''} ${Object.entries(c.books).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([b, n]) => `${b} (${n})`).join(', ')}</div>`; c.passages.forEach(p => h += `<blockquote><span class="ref">Plin. NH ${p.ref}</span> ${esc(p.text)}</blockquote>`); }

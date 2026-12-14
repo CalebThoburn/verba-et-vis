@@ -740,6 +740,14 @@ export class Lexicon {
     (this._cite ||= new Map()).set(l, inf);
     return inf;
   }
+  /** How the dictionary heads a word: a noun by its nominative singular and its gender ("canis m.", "aqua f.",
+   *  "lignum n."; a noun with no singular by its nominative plural: "forēs f."), anything else as cite() names it. */
+  headword(l) {
+    const e = this.entries.get(l), c = this.cite(l);
+    if (e?.kind !== 'noun' || !e.g) return c;
+    const g = String(e.g).split(/[\s,/]+/).filter(Boolean).map(x => x[0] + '.').join(' / ');
+    return `${c} ${g}`;
+  }
   /** Forms of a lemma (for the codex and corpus search). */
   formsOf(lemma) {
     const out = new Set(this.hand.byLemma.get(lemma) || []);
