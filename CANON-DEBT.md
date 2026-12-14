@@ -21,6 +21,9 @@ Do not add to this list. When you remove one, delete its line.
 - **src/debris.js `SEG_NAMES`.** Names of body parts for the pieces of a broken body. This should come from compositions.src.json.
 - **src/main.js.** `'aqua'` is the fallback stuff for a body's held water when nothing recorded what went in.
 
+- **Becoming a plant.** By their definitions plants have an *anima* (*arbor*: "rēs vīva"; *vīvus*: "quī animam habet"). So by the rule for becoming, a person made into a tree should live on as the tree. But the magic cannot yet make a living tree: it makes a log. Until it can, becoming a plant unmakes the person.
+- **Bodies of other kinds.** Only kinds in compositions.src.json `animalia` that also have a definition can be given to a person; at present that is *canis* and *homo*.
+
 ## Removed (2026-12-14)
 
 - Every check for `sanguis` / `vena` in magic.js, main.js, body.js and target.js. Now:

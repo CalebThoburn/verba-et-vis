@@ -1125,8 +1125,9 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     // commas or "o" mark the word as addressed. Outside a command a word that is only vocative is no subject.
     const command = vA?.mood === 'imp';
     if (nom) o.push({ r: 'subj', a: nom, bad: (agreesV(nom) ? 0 : 1) + (!command && nom.case === 'voc' && !marked ? 1 : 0), voc: command && !marked ? 1 : 0, impMeans: isImpAct && !marked && abl ? 1 : 0 });
-    // "arbor est terra": with "esse" a second nominative is what the subject is (it need not agree with the verb)
-    if (nom && !vA && copula && !marked) o.push({ r: 'pnom', a: nom, bad: 0, pn: 1 });
+    // "arbor est terra": with "esse" a second nominative is what the subject is (it need not agree with the verb);
+    // with "fierī" what it comes to be ("Simulācrum fīat canis")
+    if (nom && ((!vA && copula) || vA?.lemma === 'fio') && !marked) o.push({ r: 'pnom', a: nom, bad: 0, pn: 1 });
     // the subject of an infinitive under a frame verb is accusative ("iube hostem cadere")
     if (frame?.inf && acc && !marked) o.push({ r: 'subj', a: acc, bad: 0, accSubj: true });
     if (acc && !marked) o.push({ r: 'obj', a: acc, bad: canObj ? 0 : 1 });
@@ -1271,7 +1272,10 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     const pm = prefixMod(vA);
     if (pm && ['break', 'move', 'push', 'pull', 'detach', 'throw', 'raise', 'fall', 'open'].includes(action)) action = pm === 'repair' && action !== 'break' ? action : pm;
     intent.verb = vA.lemma;
-    if (vA.lemma === 'fio' || vA.lemma === 'creo') {
+    if (vA.lemma === 'fio' && pnomN && subj) {
+      // "Simulācrum fīat canis": the subject comes to be what the second nominative names
+      patient = np(subj); action = 'become'; intent.into = np(pnomN);
+    } else if (vA.lemma === 'fio' || vA.lemma === 'creo') {
       patient = np(subj || obj);
       action = predicate ? (predicate.e?.state || actOf(predicate.a.verb)) : 'create';
     } else if (passive || intrans || (vEntry?.dep && !obj)) {

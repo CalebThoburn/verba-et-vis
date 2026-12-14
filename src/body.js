@@ -57,6 +57,27 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
   return { root, fluid: fl?.n || null, fluidFull: fl?.mass || 5, blood: fl?.mass || 5, water: 0, air: 3, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {} };
 }
 
+/** One body become another kind ("mūtā mē in canem"): a new body of that kind, in which every part both bodies have
+ *  (the same part, in the same place) is kept as it was, wounds and all; what the blood, water and air were, in
+ *  proportion. The parts both have, and the paths of those kept, are given by sharedParts. */
+export function reshapeBody(old, things, D, kind, kg) {
+  const nb = buildBody(things, D, kind, kg), was = new Map();
+  walk(old.root, x => was.set(x.path, x));
+  for (const path of sharedParts(old, nb)) {
+    const o = was.get(path), n = byPath(nb, path);
+    Object.assign(n, { broken: o.broken, burning: o.burning, detached: o.detached, torn: o.torn });
+  }
+  const f = old.fluidFull ? old.blood / old.fluidFull : 1;
+  nb.blood = nb.fluidFull * f; nb.bloodLoss = nb.fluidFull - nb.blood;
+  nb.water = old.water || 0; nb.air = old.air ?? nb.air;
+  return nb;
+}
+/** The paths of the parts two bodies both have: the same part, in the same place. */
+export function sharedParts(a, b) {
+  const was = new Map(); walk(a.root, x => was.set(x.path, x.n));
+  const out = []; walk(b.root, x => { if (x !== b.root && was.get(x.path) === x.n) out.push(x.path); });
+  return out;
+}
 export function walk(node, f) { f(node); node.children.forEach(c => walk(c, f)); }
 const named = (x, n) => x.n === n || x.aka.includes(n);
 export function partsNamed(body, n, within) { const r = []; walk(within || body.root, x => { if (named(x, n) && !x.broken) r.push(x); }); return r; }

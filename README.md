@@ -183,6 +183,21 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## Becoming another creature
+
+When one thing becomes another, what both have is kept.
+- **What both kinds have, by their definitions, passes from one to the other.** *animal* is "corpus quod animam habet", and *homo* and *canis* are both *animal*, so the *anima* passes. The one who had it lives on in the new body.
+  - *mūtā mē in canem* makes you a dog. You don't die, and you can still speak (a dog has a tongue).
+  - *Simulācrum fīat canis* works too: *fierī* with two nominatives means "comes to be".
+- **Every part both bodies have is kept as it is, wounds and all.** Only what one has and the other lacks is unmade or built, and only that is charged.
+  - Man to dog is cheap: mostly unmaking (about 74 MJ, most of it building forelegs).
+  - Dog to man is dear: about 44 kg of flesh to build (about 1.2 GJ).
+- **What carries over:**
+  - A creature born a beast keeps a beast's will and wanders.
+  - A person in a beast's body does not wander.
+  - A person who dies in another body comes back as a man.
+- **What has nothing in common with the new thing** (a man made a stone) is unmade, as before.
+
 ## Range, readings, and tearing free
 
 - **"To" and "away from" are measured by range**: 1.5 m from the thing's edge.

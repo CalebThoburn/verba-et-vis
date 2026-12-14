@@ -262,6 +262,19 @@ for (const [l, e] of Object.entries(D.nomina)) for (const c of e.ast?.[0]?.does 
 D.growsFrom = {};
 const growFrom = (l, seen = new Set()) => { if (seen.has(l)) return null; seen.add(l); const a = D.nomina[l]?.ast?.[0]; if (!a) return null; for (const c of a.does || []) if (c.v === 'cresco') { const q = (c.pps || []).find(x => x.p === 'ex' || x.p === 'e'); if (q?.np?.head) return q.np.head; } return a.genus ? growFrom(a.genus, seen) : null; };
 for (const l of Object.keys(D.nomina)) { const g = growFrom(l); if (g) D.growsFrom[l] = g; }
+// what a thing has: "animal: corpus quod animam habet", "vīvus: quī animam habet" (a quality's having is its
+// bearer's), and all its kind has. When one thing becomes another, what both have is kept (magic.js becomeAct)
+D.has = {};
+const havesOf = (a) => [...(a?.does || []), ...(a?.restrict || [])].filter(c => c.v === 'habeo' && !c.neg).flatMap(c => (c.obj || []).map(o => o.head || o.np?.head || o).filter(x => typeof x === 'string'));
+const hasOf = (l, seen = new Set()) => {
+  if (seen.has(l)) return []; seen.add(l);
+  const a = D.nomina[l]?.ast?.[0]; if (!a) return [];
+  const out = new Set(havesOf(a));
+  for (const q of a.quals || []) for (const x of havesOf(D.adiectiva[q]?.ast?.[0])) out.add(x);
+  if (a.genus) for (const x of hasOf(a.genus, seen)) out.add(x);
+  return [...out];
+};
+for (const l of Object.keys(D.nomina)) { const h = hasOf(l); if (h.length) D.has[l] = h; }
 // held by a body: a liquid or a gas that its definition says is the body's ("ūmor corporis"; "āēr quī in corpus movētur")
 D.heldInBody = {};
 for (const [l, e] of Object.entries(D.nomina)) {

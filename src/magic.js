@@ -4,7 +4,7 @@
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
 import { joined, massAt, kgText } from './links.js';
-import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable, status as bodyStatus, buildBody } from './body.js';
+import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable, status as bodyStatus, buildBody, sharedParts } from './body.js';
 import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M, stateMatch, wherePhrases, isWhere } from './target.js';
 
 export const G = 9.81;
@@ -2090,8 +2090,40 @@ function unmakeFx(ctx, t) {
   return [];
 }
 /** "arbor est terra", "lapis est aqua", "simulācrum est lapis": the thing is made to be what the second noun names. */
+/** A body become a body of another kind ("mūtā mē in canem", "Simulācrum fīat canis"). What both kinds have by their
+ *  definitions (D.has: "animal: corpus quod animam habet") passes from the one to the other, and the one who had it
+ *  lives on in the new body. Every part both bodies have is kept as it is; only what the one has and the other has
+ *  not is unmade or built. Returns false when the words name no body the magic can give, or the two share nothing. */
+function reshapeAct(ctx, t, step, plan) {
+  const lemma = bareF(ctx.intent.into.lemma), ref = refOf(ctx, lemma) || '', A = ctx.comp?.animalia || {};
+  const toKind = A[lemma] && lemma !== '_comment' ? lemma : ['person', 'enemy'].includes(ref) ? 'homo' : null;
+  if (!toKind || t.type !== 'person') return false;
+  const p = t.p, fromKind = p.isAnimal || 'homo', who = p === ctx.caster ? 'you' : p.name, say = (m) => plan.notes.push(m);
+  const H = ctx.lex.D?.has || {}, kept = (H[bareF(fromKind)] || []).filter(x => (H[lemma] || H[toKind] || []).includes(x));
+  if (!kept.length) return false;
+  if (toKind === fromKind) { say(`${cap(who)} ${p === ctx.caster ? 'are' : 'is'} a ${lemma} already: the words are true.`); return true; }
+  const kg = toKind === 'homo' ? (ctx.comp.things.homo.mass || 70) : A[toKind];
+  const nb = buildBody(ctx.comp.things, ctx.lex.D, toKind, kg), shared = new Set(sharedParts(p.body, nb));
+  const leaves = (b) => { const r = []; walk(b.root, x => { if (!x.children.length && x !== b.root) r.push(x); }); return r; };
+  const old = new Map(leaves(p.body).map(x => [x.path, x]));
+  let unmade = 0, built = 0; const gone = new Set(), made = new Set(), stuffs = new Map();
+  for (const x of leaves(p.body)) if (!shared.has(x.path)) { unmade += x.mass; gone.add(regionOf(p.body, x)?.n || x.n); stuffs.set(x.material || 'caro', (stuffs.get(x.material || 'caro') || 0) + x.mass); }
+  for (const x of leaves(nb)) {
+    if (!shared.has(x.path)) { built += x.mass; made.add(regionOf(nb, x)?.n || x.n); continue; }
+    const d = x.mass - old.get(x.path).mass;                           // a part both have, made the other's size
+    if (d < 0) { unmade -= d; stuffs.set('caro', (stuffs.get('caro') || 0) - d); } else built += d;
+  }
+  say(`What a ${fromKind} and a ${lemma} both have, by their definitions, passes from the one to the other: ${kept.join(', ')}. ${cap(who)} ${p === ctx.caster ? 'live' : 'lives'} on in the new body.`);
+  say(`${shared.size} parts both bodies have are kept as they are, wounds and all.`);
+  for (const [m, k] of stuffs) if (k > 0.001) step(`unmake ${kgs(k)} of ${m} that a ${lemma} has not${m === 'caro' && gone.size ? ` (${[...gone].join(', ')}, and the rest made smaller)` : ''}`, bondsOf(ctx, m, k, true), m === 'caro' ? 'tearing every tissue apart, ~2 kJ/kg' : 'bond energy');
+  if (built > 0.001) step(`build ${kgs(built)} of living flesh that a ${fromKind} has not${made.size ? ` (${[...made].join(', ')})` : ''}`, built * FLESH_J, 'the energy flesh holds, ~7 MJ/kg (what eating it gives)');
+  plan.fx.push({ k: 'person', id: p.id, op: 'become', kind: toKind, kg });
+  if (p !== ctx.caster) plan.wardOf = p;
+  return true;
+}
 function becomeAct(ctx, t, step, plan) {
   if (!ctx.intent.into) { plan.ok = false; plan.notes.push(ctx.intent.refuse || 'Into what? The words do not say.'); return; }
+  if (reshapeAct(ctx, t, step, plan)) return;
   const w = ctx.world, into = ctx.intent.into, lemma = into.lemma, ref = refOf(ctx, lemma) || '', say = (m) => plan.notes.push(m);
   const tl = t.type === 'tree' ? ['radix', 'truncus', 'ramus', 'frons'].flatMap(pt => w.treeTiles(t.tree, pt))
     : t.type === 'silva' ? t.trees.flatMap(tr => ['radix', 'truncus', 'ramus', 'frons'].flatMap(pt => w.treeTiles(tr, pt)))
