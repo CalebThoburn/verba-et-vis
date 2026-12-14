@@ -32,6 +32,7 @@ export function resolve(ctx, np, act, opts = {}) {
 }
 function whyNone(ctx, np) {
   if (!np.pos || np.pos === 'dem') return 'There is nothing there.';
+  if (np.name || np.pos === 'name') return `no one called ${np.name || np.lemma} is in this world.`;
   const ref = refOf(ctx, np.lemma);
   if (!ref) {
     const e = ctx.lex.entries.get(np.lemma), b = ctx.lex.brief?.(np.lemma), g = b ? ` (${b})` : '';
@@ -120,10 +121,17 @@ export const MOTION = ['move', 'push', 'pull', 'raise', 'fall', 'throw', 'detach
  *  in/ex: inside it (a part of a body, a thing lodged in it, buried, under water); ad, prope: beside it;
  *  super/suprā, sub/īnfrā: above, below; ante, post, trāns: on the speaker's side of it, or the far side;
  *  inter: between two; cum: with it; sine: away from it. */
+/** The range of a thing: within it, a thing is AT it ("ad": moving to it is done when inside); outside it, a
+ *  thing is AWAY from it ("ab": moving away is done only when outside). Metres from the edge of the thing. */
+export const NEAR_M = 1.5;
+/** How far (m) a point is from the edge of a thing: 0 inside it. */
+export function gapM(ctx, pt, h) {
+  const E = extentOf(ctx, h), dx = Math.max(E.x0 - pt.x, 0, pt.x - E.x1), dy = Math.max(E.y0 - pt.y, 0, pt.y - E.y1);
+  return Math.hypot(dx, dy) / PXM_T;
+}
 export function placeFit(ctx, c, x) {
   const rel = x.rel || 'in';
   if (rel === 'without') return placeFit(ctx, c, { ...x, rel: 'with' }) >= 1 ? -1 : 3;
-  if (rel === 'away') return 0;
   if (['in', 'out', 'at', 'with', 'down'].includes(rel) && x.self) return c.ownerP === ctx.caster && c.type !== 'piece' || inside(ctx, c)?.p === ctx.caster ? 3 : distM(center(ctx.caster), c.pos) < 1.5 ? 1 : -1;
   const ref = x.self ? null : refOf(ctx, x.lemma);
   if (ref?.startsWith('tile:') && ['in', 'out'].includes(rel) && !c.tiles?.length && !ctx.world?.mats[ref.slice(5)]?.fluid) {
@@ -147,8 +155,9 @@ export function placeFit(ctx, c, x) {
     let f = -1;
     switch (rel) {
       case 'in': case 'out': f = holds(ctx, h, c) ? 3 : d < 1.2 ? 1 : -1; break;
-      case 'at': case 'around': case 'with': f = holds(ctx, h, c) || d < 1.5 ? 3 : d < 3 ? 1 : -1; break;
-      case 'away': return 0;                // "ab": away from it wherever it is; it does not say which thing
+      case 'at': case 'around': case 'with': f = holds(ctx, h, c) || gapM(ctx, c.pos, h) <= NEAR_M ? 3 : gapM(ctx, c.pos, h) <= 2 * NEAR_M ? 1 : -1; break;
+      // "ab": what is moved away from a thing starts within its range (or is part of it); what is out of range is away already
+      case 'away': f = holds(ctx, h, c) || (c.p && h.p === c.p) || gapM(ctx, c.pos, h) <= NEAR_M ? 3 : -1; break;
       case 'down': f = holds(ctx, h, c) || (over && c.pos.y < E.y0 + 8) ? 3 : d < 1.5 ? 1 : -1; break;
       case 'over': f = over && c.pos.y < E.y0 ? 3 : -1; break;
       case 'under': f = over && c.pos.y > E.y1 ? 3 : -1; break;

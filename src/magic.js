@@ -5,7 +5,7 @@
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
 import { joined, massAt, kgText } from './links.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable, status as bodyStatus, buildBody } from './body.js';
-import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView } from './target.js';
+import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M } from './target.js';
 
 export const G = 9.81;
 export const ETA = 0.25;                 // a body turns food into work at ~25%
@@ -33,6 +33,21 @@ const distM = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) / PXM;
  *  least of those that can happen (data/definitiones.json: "aperire: aliquid ex ostio movere | aliquid in partes
  *  dividere" opens a door on its hinges, and cuts a stone open). A definition of several acts does them in turn. */
 export function castSpell(ctx) {
+  // the words may be read more than one way (latin.js: intent.readings). The first reading is done if it can happen
+  // in the world; if it cannot, the next that can is done. Only when none can does the spell fail
+  const first = castSpell0(ctx), alts = ctx.intent.readings || [];
+  if (first.ok || !alts.length) return first;
+  for (const r of alts) {
+    const it = { ...ctx.intent, ...r, readings: null }, plan = castSpell0({ ...ctx, intent: it, _subjAt: null });
+    if (!plan.ok) continue;
+    const said = (n) => n ? n.name || n.lemma : '';
+    plan.notes.unshift(`The words can be read two ways. Read first, ${first.notes.slice(-1)[0] || 'they cannot happen'}. So they are read the other way: ${r.agent ? `done by ${said(r.agent)}` : r.source ? `moved away from ${said(r.source)}` : 'the other reading'}.`);
+    plan.intent = it;
+    return plan;
+  }
+  return first;
+}
+function castSpell0(ctx) {
   const { intent, lex } = ctx;
   // a word the magic's own dictionary does not define: it will not guess
   const lemmas = [];
@@ -225,10 +240,11 @@ function castOne(ctx) {
   const inp = intent.agent || intent.means;
   let I = null;
   if (inp && !inp.self) {
-    I = resolve(ctx, inp, 'use', { exclude: (c) => sameThing(c, t) });
+    // the doer is not the target itself; but a body may be the doer to itself or its own part ("caput ā Simulācrō movētur")
+    I = resolve(ctx, inp, 'use', { exclude: (c) => sameThing(c, t) && c.type !== 'person' });
     if (!I || I.type === 'none') {
       const e = lex.entries.get(inp.lemma);
-      if (!e || e.absent === 'abstract' || inp.pos === 'dem') { plan.base = 0; plan.ok = false; say(`${intent.agent ? 'The one you call' : 'The means you name'}: ${I?.why || 'nothing answers'}`); return finish(plan, ctx); }
+      if (!e || e.absent === 'abstract' || inp.pos === 'dem' || inp.name) { plan.base = 0; plan.ok = false; say(`${intent.agent ? 'The one you call' : 'The means you name'}: ${I?.why || 'nothing answers'}`); return finish(plan, ctx); }
       // the doer is not here: make it beside the target, then let it act
       const sub = { ...plan, steps: [], fx: [], notes: [] }, at = t.pos || ctx.cursor;
       createThing({ ...ctx, cursor: { x: at.x - 30, y: at.y } }, inp, 'create', (w, J, h) => sub.steps.push({ what: w, J, how: h }), sub);
@@ -237,12 +253,14 @@ function castOne(ctx) {
       I = mk ? { type: 'piece', group: mk.id, piece: { name: inp.lemma }, mat: mk.mat, mass: mk.mass, pos: { x: mk.x, y: mk.y }, desc: `the new ${inp.lemma}`, fresh: true } : null;
     }
     if (I?.type === 'person' && I.p === ctx.caster) I = null;
+    // a body acting on a part of itself is no tool against it: the magic does the act, as the body would
+    if (I && I.type === 'person' && t.p && I.p === t.p) { plan.notes.push(`${cap(I.desc)} acts on ${I.p === t.p && t.type === 'person' ? 'itself' : 'a part of itself'}: no tool is needed, the magic does it in its place.`); I = null; }
   }
   const o = { strength, speed, instrument: I ? instrumentOf(ctx, I) : null };
   if (I && !o.instrument) { const v = matterOf(ctx, I); o.instrument = { name: I.desc, mass: v.mass || 0, mat: v.mat || I.type, hard: 0, fire: I.type === 'fire', free: [], pos: I.pos || ctx.cursor, src: null }; }
 
   // "movē lapidem ad hostem", "saxum in aquam movētur": the thing is carried where the words say
-  if (!o.instrument && (intent.goal || intent.source) && (['move', 'push', 'pull', 'raise', 'fall'].includes(act) || (act === 'detach' && (intent.goal || t.type !== 'part'))) && placeAct(ctx, t, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
+  if (!o.instrument && (intent.goal || intent.source || intent.fromHolder) && (['move', 'push', 'pull', 'raise', 'fall'].includes(act) || (act === 'detach' && (intent.goal || intent.source || t.type !== 'part'))) && placeAct(ctx, t, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
   if (['walk', 'jump'].includes(act) && t.type !== 'person') {
     if (t.type === 'part') { const q = { type: 'person', p: t.p, pos: personPos(ctx, t.p), desc: t.p === ctx.caster ? 'you' : t.p.name }; plan.notes.push(`${cap(t.desc)} is joined to ${q.desc === 'you' ? 'you' : q.desc}: the body is what walks.`); personAct(ctx, q, act, step, plan, o); }
     else forceWay(ctx, t, act, step, plan, o);
@@ -740,7 +758,10 @@ function surfaceAbove(w, pt) {
 }
 function placeAct(ctx, t, step, plan, o, made = null) {
   const w = ctx.world, it = ctx.intent, say = (m) => plan.notes.push(m);
-  const G_ = made || (it.goal ? landmark(ctx, it.goal, t) : null), S0 = it.source ? landmark(ctx, it.source, t) : null;
+  const G_ = made || (it.goal ? landmark(ctx, it.goal, t) : null);
+  // a verb with ex-/ab- and no source named: out of what holds it (the body it is part of, or what it is in)
+  const holder = !it.source && it.fromHolder ? (t.type === 'part' ? { type: 'person', p: t.p, pos: personPos(ctx, t.p), desc: t.p === ctx.caster ? 'you' : t.p.name } : insideOf(ctx, t)) : null;
+  const S0 = holder || (it.source ? landmark(ctx, it.source, t) : null);
   const S = S0?.type === 'none' && !made ? (say(`${S0.why || 'There is no such thing'}: it is in nothing of that name, so it need not be taken out.`), null) : S0;
   if (G_ && G_.type === 'none') {
     // the words name a place that is not here: the magic makes it, where you look, and the thing goes there
@@ -750,10 +771,10 @@ function placeAct(ctx, t, step, plan, o, made = null) {
     return placeAct(ctx, t, step, plan, o, { type: 'made', pos: ctx.cursor, desc: `the new ${it.goal.lemma}` });
   }
 
-  const rel = it.goal?.rel || 'at', srel = it.source?.rel || 'out';
+  const rel = it.goal?.rel || 'at', srel = holder ? it.fromHolder : it.source?.rel || 'out';
   const name = t.desc;
   // what the words say it comes out of must hold it, or be where it is
-  const inS = S ? placeFit(ctx, t, { ...it.source, rel: srel }) : 0;
+  const inS = holder ? 3 : S ? placeFit(ctx, t, { ...it.source, rel: srel }) : 0;   // what holds it holds it
   if (S && inS < 1 && srel !== 'away') {
     say(`${cap(name)} is not ${srel === 'out' ? 'in' : srel === 'down' ? 'on' : 'at'} ${S.desc}: there is nothing to take it ${srel === 'out' ? 'out of' : srel === 'down' ? 'down from' : 'away from'}.`);
     if (!G_) return true;
@@ -761,8 +782,29 @@ function placeAct(ctx, t, step, plan, o, made = null) {
   // already where it is to be?
   if (G_ && !(S && inS >= 3) && placeFit(ctx, t, it.goal) >= 3 && !(rel === 'in' && !insideOf(ctx, t) && G_.type === 'person')) { say(`${cap(name)} is ${relWord(rel)} ${G_.desc} already: the words are true.`); return true; }
   if (G_ && rel === 'in' && G_.type === 'person' && t.type === 'part' && t.p === G_.p) { say(`${cap(name)} is in ${G_.desc} already: the words are true.`); return true; }
+  // "away from" is done only out of the thing's range (target.js NEAR_M); what is out of it already is away already
+  const SL = S && S.type === 'pair' ? S.two[0] : S;
+  // a part joined to the body the words take it from can never leave that body's range while joined, and what is torn
+  // away (the act "detach") comes away alone: either way the joint is torn first, and the part goes by itself
+  const sever = t.type === 'part' && t.nodes?.length && ((SL && SL.p === t.p) || it.action === 'detach') ? t.p : null;
+  if (!G_ && !S) {
+    // the words name as its source only the thing itself (a thing is never its own landmark): it cannot leave itself
+    if (it.source?.name && t.p?.name === it.source.name) { plan.ok = false; plan.notes.length = 0; say(`${cap(name)} cannot be moved away from itself: wherever it goes, it is itself`); }
+    return true;
+  }
+  if (!G_ && SL && srel === 'away' && !sever) {
+    const g0 = gapM(ctx, t.pos, SL);
+    if (g0 > NEAR_M) { say(`${cap(name)} is out of the range of ${SL.desc} already (${g0.toFixed(1)} m from it, more than ${NEAR_M} m): the words are true.`); return true; }
+  }
   const plan0 = plan.steps.length;
-  const H = holdOf(ctx, t, step, plan);
+  let H;
+  if (sever) {
+    const who = sever === ctx.caster ? 'you' : sever.name;
+    say(SL && SL.p === sever ? `${cap(name)} is part of ${who}: joined, it can never be out of ${SL.desc}'s range, so the magic tears it free first.` : `${cap(name)} is torn from ${who}, and goes by itself.`);
+    partAct(ctx, t, 'detach', step, plan, { instrument: null });
+    const n = t.nodes[0]; let kg = 0; for (const x of t.nodes) walk(x, q => { kg += q.mass || 0; });
+    H = { name: n.n, mass: Math.max(0.3, kg), src: { kind: 'bodypart', pid: sever.id, path: n.path, id: `bp:${sever.id}:${n.path}` }, from: t.pos, organ: n.n, held: null };
+  } else H = holdOf(ctx, t, step, plan);
   if (!H) { plan.steps.length = plan0; return false; }
   const from = H.from, casterX = center(ctx.caster).x, m = PXM;
   let to = null, then = [], speed = o.speed >= 40 ? 10 : o.speed <= 12 ? 1.5 : 4, how = '';
@@ -805,14 +847,15 @@ function placeAct(ctx, t, step, plan, o, made = null) {
     // only where it comes from: out of it, away from it, down off it
     if (srel === 'out' || inS >= 3 && srel !== 'away') {
       if (S.type === 'person' || S.type === 'part' || H.held?.type === 'person') { const L = S.type === 'pair' ? S.two[0] : S; to = beside(L, Math.sign(casterX - L.pos.x) || 1); }
-      else if (S.type === 'tile' || H.held?.type === 'tile' || refOf(ctx, it.source.lemma)?.startsWith('tile:')) to = surfaceAbove(w, from);
+      else if (S.type === 'tile' || H.held?.type === 'tile' || refOf(ctx, it.source?.lemma)?.startsWith('tile:')) to = surfaceAbove(w, from);
       else to = beside(S, Math.sign(casterX - S.pos.x) || 1);
       how = `out of ${S.desc}`;
     } else if (srel === 'down') { to = beside(S, Math.sign(casterX - S.pos.x) || 1); to.y = Math.max(to.y, from.y); how = `down off ${S.desc}`; }
     else {
-      // "ab": away from it, wherever it is: 2 m further from it, along the line from it to the thing
-      const dx = from.x - S.pos.x, dy = from.y - S.pos.y, L = Math.hypot(dx, dy) || 1;
-      to = { x: from.x + (dx || 1) / L * 2 * m, y: from.y + Math.min(0, dy / L * 2 * m) }; how = `away from ${S.desc}`;
+      // "ab": away from it, wherever it is: on its far side from the thing, just out of its range (NEAR_M)
+      const side = sideOf(SL), y = Math.min(from.y, SL.pos.y + 0.3 * m);
+      let k = 0; while (k < 30 * m && gapM(ctx, { x: from.x + side * k, y }, SL) <= NEAR_M + 0.3) k += 4;
+      to = { x: from.x + side * k, y }; how = `away from ${S.desc}, out of its range`;
     }
   }
   // the way there, bored open where it is shut

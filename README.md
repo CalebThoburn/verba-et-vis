@@ -167,6 +167,20 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
 - That losing half of it kills comes from *cuius dīmidiō ex corpore mōtō animal moritur*.
 - That a vein carries it comes from *vēna*'s definition.
 
+## Range, readings, and tearing free
+
+- **"To" and "away from" are measured by range**: 1.5 m from the thing's edge.
+  - Moving *ad* a thing is done once the moved thing is within that range.
+  - Moving *ab* a thing is done once it is outside it.
+  - What is there already is not moved, and costs nothing.
+- **Joined parts are torn free first.** A part joined to what it must leave can never leave that thing's range, so the joint is torn first.
+  - *Caput Simulācrī ab Simulācrō movētur* beheads Simulācrum and carries the head out of range. It no longer drags the whole body.
+  - *Ex-* / *ab-* verbs with no source named take the thing out of what holds it: *caput Simulācrī ēraptum est*.
+- **Every reading is kept.** *Ā/ab* with a passive verb can name the doer or the source, and both readings are kept.
+  - The source reading is tried first when *ab* names the very whole the thing belongs to.
+  - If the first reading cannot happen in the world, the other is done.
+- **A body may act on itself or its own parts.** *Simulācrum ab Simulācrō movētur*: it moves itself.
+
 ## *īre*, *truncus*, *plēre*; flowing solids
 
 - ***īre*** ("sē ad aliquid movēre") moves its doer: *ī ad Simulācrum*, *Simulācrum eat ad mē*.

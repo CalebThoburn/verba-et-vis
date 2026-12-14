@@ -16,8 +16,14 @@ Before committing any change, check it against these rules:
 3. **World data is not meaning.** Data such as compositions.src.json (what a body is made of, masses, densities) describes the world. It may name parts, but it must never decide what a *word* does.
 4. **Ties.** The subject is broken by nearness to the player; the object by nearness to the subject.
 5. **The parser tries every reading** (case, meaning, attachment). It punishes only if none is valid, and it uses a valid one if there is one.
+   - "Valid" includes the world: when grammar allows more than one reading (*ā/ab* with a passive verb, as doer or as source), the parser keeps them all (`intent.readings`).
+   - The magic does the first one that can happen (magic.js `castSpell`).
 6. **Every stem vowel is quantity-checked.** A wrong macron is punished.
 7. **Spells never fail.** What must be done first is done and charged. Only bad Latin, unknown words, absent names and abstractions fail.
-8. **Pliny grounds the vocabulary.** Definitions are Latin of basic words, with a Pliny citation where possible.
+8. **"To" and "away from" are measured by range** (target.js `NEAR_M`, from the thing's edge).
+   - Moving *to* a thing is done only within its range; moving *away from* it only outside its range.
+   - What is already there is not moved.
+   - A part joined to the thing it must leave can never leave that thing's range, so the joint is torn first. The same holds for *ex-* / *ab-* verbs with no source named: their source is what holds the thing.
+9. **Pliny grounds the vocabulary.** Definitions are Latin of basic words, with a Pliny citation where possible.
 
 Known old exceptions still to remove are listed in `CANON-DEBT.md`. Do not add to them; remove them when you can.

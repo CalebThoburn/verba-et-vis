@@ -768,7 +768,7 @@ export class Lexicon {
           if (!an.length) continue;
           const pq = PREFIX_Q[p], heard = p + '+' + r, ext = an.map(a => ({ ...a, prefix: p, prefixMeaning: meaning }));
           const res = fit(ext, t.slice(p.length), 'prefix', heard, pq ? shown(pq) : t.slice(0, p.length));
-          if (pq && !qOK(t.slice(0, p.length), pq)) return { word: raw, analyses: ext, via: 'quantity', heard, want: shown(pq) + (res.want ? res.want.slice(shown(pq).length) : t.slice(p.length)) };
+          if (pq && !qOK(t.slice(0, p.length), pq)) { const want = shown(pq) + (res.want ? res.want.slice(shown(pq).length) : t.slice(p.length)); return { word: raw, analyses: ext, via: 'quantity', heard, want, wants: [want] }; }
           return res;
         }
       }
@@ -952,7 +952,7 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   let fuzzy = 0;
   const errors = [];   // every mistake here calls down lightning on the speaker
   words.forEach((w, i) => {
-    if (w.via === 'quantity') { fuzzy += 1; errors.push({ i, word: w.word, kind: 'quantity', msg: `"${w.word}" is misspoken: say ${w.wants.map(x => `"${x}"`).join(' or ')} (hold Shift on a vowel to make it long).` }); }
+    if (w.via === 'quantity') { fuzzy += 1; errors.push({ i, word: w.word, kind: 'quantity', msg: `"${w.word}" is misspoken: say ${(w.wants || [w.want]).map(x => `"${x}"`).join(' or ')} (hold Shift on a vowel to make it long).` }); }
     if (w.via === 'fuzzy') { fuzzy += w.distance; errors.push({ i, word: w.word, kind: 'misspelled', msg: `"${w.word}" is misspelled. Did you mean "${w.heard}"?` }); }
     if (w.via === 'prefix') notes.push(`"${w.word}" heard as ${w.heard} (prefix ${w.analyses[0].prefix}- = "${w.analyses[0].prefixMeaning}").`);
     if (w.via === 'unknown') errors.push({ i, word: w.word, kind: 'unknown', msg: `"${w.word}" is not a word of power: Pliny never wrote it, or it is not in the lexicon.` });
@@ -1253,7 +1253,9 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     const p = verbA?.prefix || lex.entries.get(verbA?.lemma)?.prefix;
     if (!p) return null;
     if (p === 're') { intent.re = true; return null; }      // re-: back to the way it was ("reiungatur": joined again to what it was joined to)
-    // ex-, ab-: out of, away from (where it moves), never a parting: only dīvidere parts (data/definitiones)
+    // ex-, ab-: out of, away from where it is. With no source named, that is what holds it: the body it is part of,
+    // or what it is in (magic.js placeAct: intent.fromHolder). It parts only if it must, to be out of that's range
+    if (['e', 'ex', 'ab', 'a', 'abs'].includes(p)) { intent.fromHolder = ['ab', 'a', 'abs'].includes(p) ? 'away' : 'out'; return null; }
     if (['dis', 'di'].includes(p)) return 'break';
     if (['con', 'com', 'co'].includes(p)) return 'repair';
     if (p === 'de') return 'fall';
@@ -1275,7 +1277,15 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
       // "ianua a lapide aperiatur": with a passive verb, a/ab + ablative names the doer
       // only one who can act is a doer; "ab arbore" is away from the tree, wherever it is
       const living = (x) => x.a.pos === 'name' || ['ego', 'tu', 'is', 'ille', 'hic', 'sui'].includes(x.a.lemma) || ['person', 'enemy'].includes(lex.entries.get(x.a.lemma)?.ref);
-      if (passive && srcNP && ['a', 'ab'].includes(srcNP.prep) && living(srcNP)) { agent = ppNP(srcNP); intent.source = null; }
+      // Both readings are kept: the one tried first is the doer when it can act, except that ā/ab of the very whole the
+      // thing belongs to ("caput Simulācrī ab Simulācrō") is where it is moved from. The magic does the first reading
+      // that can happen in the world (magic.js castSpell: intent.readings)
+      if (passive && srcNP && ['a', 'ab'].includes(srcNP.prep)) {
+        const asAgent = { agent: ppNP(srcNP), source: null }, asSource = { agent: null, source: intent.source };
+        let whole = patient, own = false; for (let k = 0; whole?.poss && k < 6; k++) { whole = whole.poss; if ((whole.name || whole.lemma) === (srcNP.a.pos === 'name' ? srcNP.a.lemma : srcNP.a.lemma)) own = true; }
+        const order = living(srcNP) && !own ? [asAgent, asSource] : [asSource, asAgent];
+        agent = order[0].agent; intent.source = order[0].source; intent.readings = order.slice(1);
+      }
     } else {
       patient = np(obj || (isImpAct ? null : null));
       agent = np(subj);
