@@ -20,7 +20,6 @@ Do not add to this list. When you remove one, delete its line.
 - **src/sprites.js.** The surface sheen and alpha of `aqua`. This should come from the matter state (liquid) and the colour, for every liquid.
 - **src/debris.js `SEG_NAMES`.** Names of body parts for the pieces of a broken body. This should come from compositions.src.json.
 - **src/main.js.** `'aqua'` is the fallback stuff for a body's held water when nothing recorded what went in.
-
 - **Becoming a plant.** By their definitions plants have an *anima* (*arbor*: "rēs vīva"; *vīvus*: "quī animam habet"). So by the rule for becoming, a person made into a tree should live on as the tree. But the magic cannot yet make a living tree: it makes a log. Until it can, becoming a plant unmakes the person.
 - **Bodies of other kinds.** Only kinds in compositions.src.json `animalia` that also have a definition can be given to a person; at present that is *canis* and *homo*.
 
