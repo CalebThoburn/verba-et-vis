@@ -207,7 +207,12 @@ How full a body is becomes a pressure on its walls, and that pressure over the w
 What a liquid does is written once, in the basic word *ūmidus*, and every liquid follows it. That covers water, blood, sap, and anything made to flow, whether molten or ground fine enough to pour.
 - **Flowing.** It leaves its source as drops in an arc. Drops move in small steps, so even very fast blood cannot pass through a wall. A drop let out inside a wall comes out on the open side.
 - **Pooling.** Where drops stop, they gather into a pool. Pools of the same stuff that touch become one.
-- **Bodies.** A tile's worth (216 L) lying together is a body of that liquid. A body runs down, spreads, and levels its surface.
+- **Bodies, in sixteenths.** More than a pool can hold (one sixteenth of a tile, 13.5 L) lies as a body of that liquid. It starts as a layer 1/16 of a tile deep and grows by sixteenths up to a full tile, with a small wave on top.
+  - A body pours what it can into the open, or into the same liquid below it.
+  - It shares with the open tiles beside it.
+  - Each row of it that rests on something evens out across the row. The odd sixteenths stay where there was most, so the surface does not jitter.
+  - A 1/16 layer spreads no thinner.
+  - Being "in" a liquid (swimming, breathing, being wet) means being under its surface, however deep it is.
   - A drop or pool that falls into a body of its own stuff adds to it. One that falls into another liquid is lost in it.
   - Each stuff has its own liquid tile: water, blood, molten iron, pulped wood. A liquid tile is drawn in its stuff's colour and holds to nothing.
 - **Making things flow.** *arbor fluat*, *ferrum fluat* and *aqua fluat* turn the thing into its own stuff as a liquid, which then follows the same rule. So *sī arbor fluat* fires while the pulped tree runs.

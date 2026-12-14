@@ -124,7 +124,8 @@ function drawLeaves(g, world, x0, y0, cols, rows, at) {
   g.fillStyle = tone(FILL.frons, 1.2); g.fill(hi);
 }
 
-/** A body of any liquid: flat, a little clear, with a bright line where it meets the air; coloured by its stuff. */
+/** A body of any liquid, as deep as each tile of it is (sixteenths): a little clear, coloured by its stuff, with a
+ *  small wave and a bright line where it meets the air. */
 function drawWater(g, world, x0, y0, cols, rows, at, t) {
   const bodies = new Map(), top = new Path2D();
   let any = false;
@@ -134,9 +135,11 @@ function drawWater(g, world, x0, y0, cols, rows, at, t) {
     any = true;
     const col = world.liquidColor?.(name) || '#3f86d6';
     let body = bodies.get(col); if (!body) bodies.set(col, body = new Path2D());
-    const px = x * TILE, py = y * TILE, open = at(x, y - 1) === 'air';
+    // as deep as it is, by sixteenths of a tile; where it meets the air, a small wave runs along its top
+    const px = x * TILE, py = y * TILE, n = world.level(x, y), open = n < 16 || !world.liquidAt(x, y - 1);
     if (open) {
-      const wv = (k) => py + 2 + Math.sin(t * 2.5 + (px + k) / 7) * 0.9;
+      const depth = TILE * n / 16, top0 = py + TILE - depth, amp = Math.min(0.9, depth * 0.35);
+      const wv = (k) => top0 + amp + Math.sin(t * 2.5 + (px + k) / 7) * amp;
       body.moveTo(px - 0.3, wv(0)); for (let k = 4; k <= TILE; k += 4) body.lineTo(px + k + (k === TILE ? 0.3 : 0), wv(k));
       body.lineTo(px + TILE + 0.3, py + TILE + 0.3); body.lineTo(px - 0.3, py + TILE + 0.3); body.closePath();
       top.moveTo(px, wv(0)); for (let k = 4; k <= TILE; k += 4) top.lineTo(px + k, wv(k));

@@ -2,12 +2,14 @@
 // anything made a liquid (molten, or ground fine enough to pour). It leaves its source as a stream of drops in an
 // arc; the drops land and gather into a pool; a pool lies on the ground as one round body that grows as more comes
 // into it, and pools of the same stuff that touch run together into one. A pool with no ground under it falls; one
-// at a ledge spills over it. When a pool holds a tile's worth, that much of it lies as a body of the liquid (tiles),
-// and a body runs down and levels itself. A drop that falls into a body of its own stuff adds to it; into a body
+// at a ledge spills over it. When a pool holds more than a pool can (a sixteenth of a tile, 13.5 L), it lies as a
+// body of the liquid: a layer a sixteenth of a tile deep, and deeper by sixteenths up to a full tile. A body runs
+// down into what is open below it and levels with its neighbours, a sixteenth at a time. A drop that falls into a body of its own stuff adds to it; into a body
 // of another liquid, it is lost in it.
 import { TILE, H as WORLD_H, W as WORLD_W, M, MAT, LIQUID_OF } from './world.js';
 
 export const L_PER_TILE = 1000 * 0.6 ** 3;      // litres in one tile of liquid
+export const L_PER_16 = L_PER_TILE / 16;        // litres in a sixteenth of a tile: the least a body of liquid lies as
 
 export class Liquids {
   constructor() { this.drops = []; this.pools = []; this.seq = 0; this.active = new Set(); this.moved = []; this.changes = []; this.fed = new Map(); this.makesBodies = true; this.time = 0; }
@@ -74,14 +76,12 @@ export class Liquids {
       p.grow = Math.max(0, (p.grow || 0) - dt * 2);
       if (water(p.x, p.y + 2)) { this.feed(world, p.mat, p.x, p.y + 2, p.l); this.pools.splice(i, 1); continue; }
       if (water(p.x, p.y - 2)) { this.feed(world, p.mat, p.x, p.y - 2, p.l); this.pools.splice(i, 1); continue; }     // a body has run over it
-      // a tile's worth lies as a body of the liquid, where the pool lies
-      while (p.l >= L_PER_TILE) {
-        p.l -= L_PER_TILE;
-        if (!this.makesBodies) continue;                 // another peer makes the body; its tiles come over the network
-        const tx = Math.floor(p.x / TILE), ty = Math.floor((p.y - 1) / TILE);
-        this.put(world, p.mat, tx, ty);
+      // more than a pool can be lies as a body of the liquid, where the pool lies, in sixteenths of a tile
+      if (p.l >= L_PER_16) {
+        const n = Math.floor(p.l / L_PER_16); p.l -= n * L_PER_16;
+        if (this.makesBodies) { const left = this.put(world, p.mat, Math.floor(p.x / TILE), Math.floor((p.y - 1) / TILE), n); p.l += left * L_PER_16; }
       }
-      if (p.l < 0.002) { this.pools.splice(i, 1); continue; }
+      if (p.l < 1e-5) { this.pools.splice(i, 1); continue; }
       if (solid(p.x, p.y - 1)) {                    // buried by something put on it: it is pushed up on top
         let y = p.y - 1; while (y > 0 && solid(p.x, y - 1)) y--; p.y = Math.floor(y / TILE) * TILE; continue;
       }
@@ -99,72 +99,95 @@ export class Liquids {
         p.l -= run;
         this.drops.push({ mat: p.mat, l: run, x: ex + side * 2, y: p.y - 1, vx: side * 25, vy: 0, delay: 0, color: p.color, src: p.id + ':spill' + side, born: ++this.seq });
       }
-      if (p.l < 0.002) this.pools.splice(i, 1);
+      if (p.l < 1e-5) this.pools.splice(i, 1);
     }
     this.merge();
   }
-  /** A tile of `mat` as a liquid at (tx, ty), or on top of what is there; false if there is no room. */
-  put(world, mat, tx, ty) {
-    const id = LIQUID_OF[mat]; if (id == null) return false;
-    for (let k = 0; k < 8 && world.in(tx, ty) && world.get(tx, ty) !== M.air; k++) ty--;
-    if (!world.in(tx, ty) || world.get(tx, ty) !== M.air || world.solid(tx, ty)) return false;
-    world.set(tx, ty, id); this.changes.push([ty * WORLD_W + tx, id]); return true;
+  /** Lay n sixteenths of `mat` as a liquid at (tx, ty): into the same liquid there, or the open above what is there;
+   *  what will not fit rises to the tile above. Returns the sixteenths there was no room for. */
+  put(world, mat, tx, ty, n = 16) {
+    const id = LIQUID_OF[mat]; if (id == null) return n;
+    for (let k = 0; k < 24 && n > 0 && world.in(tx, ty); k++, ty--) {
+      const m = world.get(tx, ty);
+      if (m === M.air && !world.solid(tx, ty)) { const a = Math.min(16, n); this.set(world, tx, ty, id, a); n -= a; continue; }
+      if (m === id) { const have = world.level(tx, ty), a = Math.min(16 - have, n); if (a > 0) { this.set(world, tx, ty, id, have + a); n -= a; } continue; }
+      if (world.isLiquidId(m)) continue;              // another liquid: it lies on top of it
+      if (k > 8) break;                                // buried under what is solid: look no further
+    }
+    return n;
   }
-  /** `l` litres of `mat` come into the body of liquid at (px, py): into its own stuff it adds, and a tile's worth
-   *  more raises it a tile; into another liquid it is lost in it. */
+  /** Set a liquid tile's level (0: air), and note it for the network and for those who watch it flow. */
+  set(world, x, y, m, n) {
+    world.setLiquid(x, y, m, n);
+    this.changes.push([y * WORLD_W + x, n > 0 ? m : M.air, n]);
+  }
+  /** `l` litres of `mat` come into the body of liquid at (px, py): into its own stuff it adds, a sixteenth at a time
+   *  as it comes to that much; into another liquid it is lost in it. */
   feed(world, mat, px, py, l) {
     const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
     if (world.liquidAt(tx, ty) !== mat || !this.makesBodies) return;
     const k = mat + ':' + tx, v = (this.fed.get(k) || 0) + l;
-    if (v < L_PER_TILE) { this.fed.set(k, v); return; }
-    this.fed.set(k, v - L_PER_TILE);
-    let y = ty; while (y > 0 && world.liquidAt(tx, y - 1) === mat) y--;
-    this.put(world, mat, tx, y - 1);
+    const n = Math.floor(v / L_PER_16); this.fed.set(k, v - n * L_PER_16);
+    if (!n) return;
+    let y = ty; while (y > 0 && world.liquidAt(tx, y - 1) === mat) y--;      // its surface
+    this.put(world, mat, tx, y, n);
   }
   /** A tile changed: what is next to it may now run. */
   wake(x, y) { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) this.active.add((y + j) * WORLD_W + (x + i)); }
-  /** Bodies of liquid run down and level: each tick, bottom up, a liquid tile falls into the open below it, or runs
-   *  to a side that is open and lower, or (pressed by liquid above it) to a side that is open, or (at the top) over
-   *  the body's surface to the nearest place lower than itself. Returns nothing;
-   *  what changed is in this.changes, and what moved is in this.moved (for those who watch it flow). */
+  /** Bodies of liquid run down and level, by sixteenths: each tick, bottom up, a liquid tile pours what it can into
+   *  the open or the same liquid below it; what stays shares with the tiles beside it until they stand within a
+   *  sixteenth of each other; and a layer at the edge of a drop runs over it. What changed is in this.changes, and
+   *  what moved in this.moved (for those who watch it flow). */
   flowBodies(world, dt) {
     const TICK = 1 / 12;
     this.flowT = (this.flowT || 0) + dt;
     this.moved = this.moved.filter(m => this.time - m.t < 0.6);
     if (!this.makesBodies) { this.flowT = 0; return; }
     if (!this.seeded) { this.seeded = true; for (let i = 0; i < world.t.length; i++) if (world.isLiquidId(world.t[i])) this.active.add(i); }
-    let n = 0;
-    while (this.flowT >= TICK && n++ < 3) {
+    let ticks = 0;
+    while (this.flowT >= TICK && ticks++ < 3) {
       this.flowT -= TICK; this.tick = (this.tick || 0) + 1;
       const act = [...this.active].filter(i => i >= 0 && i < world.t.length).sort((a, b) => b - a);
       this.active.clear();
       const open = (x, y) => world.in(x, y) && world.t[y * WORLD_W + x] === M.air && !world.solid(x, y);
+      const moved = (m, x, y, dx, dy) => this.moved.push({ mat: MAT[m], x: (x + 0.5) * TILE, y: (y + 0.5) * TILE, vx: dx * TILE / TICK, vy: dy * TILE / TICK, t: this.time });
       for (const i of act) {
         const m = world.t[i]; if (!world.isLiquidId(m)) continue;
         const x = i % WORLD_W, y = Math.floor(i / WORLD_W);
-        let to = null;
-        if (open(x, y + 1)) to = [x, y + 1];
-        else {
-          const sides = (this.tick + x) % 2 ? [-1, 1] : [1, -1];
-          for (const s of sides) if (open(x + s, y) && open(x + s, y + 1)) { to = [x + s, y]; break; }
-          if (!to && world.isLiquidId(world.get(x, y - 1))) for (const s of sides) if (open(x + s, y)) { to = [x + s, y]; break; }
-          // at the top, it runs over the body's surface to the nearest place lower than itself: a body levels
-          if (!to && !world.isLiquidId(world.get(x, y - 1))) for (const s of sides) {
-            for (let k = 1; k <= 24 && !to; k++) {
-              const cx = x + s * k;
-              if (!open(cx, y)) break;
-              if (open(cx, y + 1)) to = [cx, y + 1];
-              else if (!world.isLiquidId(world.get(cx, y + 1))) break;
-            }
-            if (to) break;
+        let a = world.level(x, y);
+        // down: into the open, or into the same liquid not yet full
+        if (open(x, y + 1)) { this.set(world, x, y + 1, m, a); this.set(world, x, y, m, 0); moved(m, x, y + 1, 0, 1); continue; }
+        if (world.t[(y + 1) * WORLD_W + x] === m && world.level(x, y + 1) < 16) {
+          const b = world.level(x, y + 1), t = Math.min(a, 16 - b);
+          this.set(world, x, y + 1, m, b + t); a -= t; this.set(world, x, y, m, a); moved(m, x, y + 1, 0, 1);
+          if (!a) continue;
+        }
+        // sideways: share with the open or the same liquid beside it, down to a sixteenth's difference
+        const sides = (this.tick + x) % 2 ? [-1, 1] : [1, -1];
+        for (const s of sides) {
+          const nx = x + s;
+          if (open(nx, y)) {
+            if (open(nx, y + 1) || a === 1) { if (open(nx, y + 1)) { this.set(world, nx, y, m, a); a = 0; this.set(world, x, y, m, 0); moved(m, nx, y, s, 0); break; } continue; }   // over the edge it runs whole
+            const t = Math.floor(a / 2); this.set(world, nx, y, m, t); a -= t; this.set(world, x, y, m, a); moved(m, nx, y, s, 0);
           }
         }
-        if (!to) continue;
-        const tint = world.tint?.get(i);
-        world.set(x, y, M.air); world.set(to[0], to[1], m);
-        if (tint) { world.tint.delete(i); world.tint.set(to[1] * WORLD_W + to[0], tint); }
-        this.changes.push([i, M.air], [to[1] * WORLD_W + to[0], m]);
-        this.moved.push({ mat: MAT[m], x: (to[0] + 0.5) * TILE, y: (to[1] + 0.5) * TILE, vx: (to[0] - x) * TILE / TICK, vy: (to[1] - y) * TILE / TICK, t: this.time });
+      }
+      // level: a run of the same liquid lying side by side in a row, each resting on something (what is solid,
+      // another liquid, or its own liquid full), shares its sixteenths evenly; the odd ones stay where most is
+      const rested = (x, y, m) => { const b = world.t[(y + 1) * WORLD_W + x]; return !world.in(x, y + 1) || world.solid(x, y + 1) || (world.isLiquidId(b) && (b !== m || world.level(x, y + 1) === 16)); };
+      const done = new Set();
+      for (const i of act) {
+        const m = world.t[i]; if (!world.isLiquidId(m) || done.has(i)) continue;
+        const y = Math.floor(i / WORLD_W); let x0 = i % WORLD_W, x1 = x0;
+        if (!rested(x0, y, m)) continue;
+        while (world.t[y * WORLD_W + x0 - 1] === m && rested(x0 - 1, y, m)) x0--;
+        while (world.t[y * WORLD_W + x1 + 1] === m && rested(x1 + 1, y, m)) x1++;
+        const cells = []; for (let x = x0; x <= x1; x++) { done.add(y * WORLD_W + x); cells.push({ x, n: world.level(x, y) }); }
+        const hi = Math.max(...cells.map(c => c.n)), lo = Math.min(...cells.map(c => c.n));
+        if (hi - lo < 2) continue;
+        const total = cells.reduce((t, c) => t + c.n, 0), base = Math.floor(total / cells.length);
+        let rem = total - base * cells.length;
+        for (const c of [...cells].sort((a, b) => b.n - a.n || a.x - b.x)) { const n = base + (rem-- > 0 ? 1 : 0); if (n !== c.n) { this.set(world, c.x, y, m, n); moved(m, c.x, y, Math.sign(n - c.n), 0); } }
       }
     }
   }

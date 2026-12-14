@@ -265,7 +265,7 @@ function kindValue(b, ctx) {
   const self = b.cand && ['person', 'part'].includes(b.cand.type) ? ctx.persons.find(q => q.id === b.cand.p.id) : b.agentId ? ctx.persons.find(q => q.id === b.agentId) : null;
   const p = (b.subj?.p && ctx.persons.find(q => q.id === b.subj.p.id)) || self;
   const st = p ? status(p.body) : null;
-  const inTile = (q, dy) => { const x = Math.floor((q.x + 6) / 16), y = Math.floor((q.y + dy) / 16); return !!w.liquidAt?.(x, y); };     // in a body of any liquid
+  const inTile = (q, dy) => !!w.submerged?.(q.x + 6, q.y + dy);     // under the surface of any liquid     // in a body of any liquid
   switch (b.kind) {
     case 'die': if (!p && (b.cand?.tree || b.cand?.trees)) return (b.cand.trees || [b.cand.tree]).some(t => t.dead || !w.treeAlive(t)); return p ? !!p.body.dead : null;
     case 'live': return p ? !p.body.dead : null;

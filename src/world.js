@@ -54,7 +54,8 @@ export class World {
     this.trees = [];                     // each tree: its roots, trunk, branches and foliage, as tile lists
     this.spawns = [];
     this.sky = new Int16Array(W);
-    this.edits = new Map();              // host: idx -> material (for late joiners)
+    this.edits = new Map();              // host: idx -> material (for late joiners); a liquid's level rides above bit 8
+    this.lvl = new Uint8Array(W * H);    // how full a liquid tile is, in sixteenths (0: full)
     this.tint = new Map();               // idx -> { color, name }: a colour the magic gave the tile
     this.generate();
   }
@@ -64,7 +65,7 @@ export class World {
   matName(x, y) { return MAT[this.get(x, y)]; }
   set(x, y, m, record = true) {
     if (!this.in(x, y)) return;
-    this.t[y * W + x] = m;
+    this.t[y * W + x] = m; this.lvl[y * W + x] = 0;
     this.version = (this.version || 0) + 1;      // links.js recounts what is joined to what
     if (m === M.air || !this.mats[MAT[m]]?.ignite) this.fire[y * W + x] = 0;
     if (record) this.edits.set(y * W + x, m);
@@ -76,6 +77,20 @@ export class World {
   /** The stuff of the liquid at (x, y), or null. */
   liquidAt(x, y) { if (!this.in(x, y)) return null; const m = this.t[y * W + x]; return this.isLiquidId(m) ? MAT[m] : null; }
   isLiquid(x, y) { return this.liquidAt(x, y) !== null; }
+  /** How full the liquid at (x, y) is, in sixteenths of a tile (0 if there is none). */
+  level(x, y) { if (!this.in(x, y)) return 0; const i = y * W + x; return this.isLiquidId(this.t[i]) ? (this.lvl[i] || 16) : 0; }
+  /** Is the point (px, py), in pixels, under the surface of a liquid (as deep as that tile of it is)? */
+  submerged(px, py) { const x = Math.floor(px / TILE), y = Math.floor(py / TILE), n = this.level(x, y); return n > 0 && py >= (y + 1) * TILE - TILE * n / 16; }
+  /** Lay n sixteenths of liquid m at (x, y); 0 leaves air. */
+  setLiquid(x, y, m, n, record = true) {
+    if (!this.in(x, y)) return;
+    const i = y * W + x;
+    if (n <= 0) { if (this.t[i] !== M.air) this.set(x, y, M.air, record); return; }
+    if (this.t[i] !== m) this.set(x, y, m, record);
+    this.lvl[i] = n >= 16 ? 0 : n;
+    if (record) this.edits.set(i, m | (this.lvl[i] << 8));
+    this.onSet?.(x, y);
+  }
   solidMat(m) { return m !== M.air && !LIQ[m] && !this.mats[MAT[m]]?.fluid && !!this.mats[MAT[m]]?.solid; }
   solid(x, y) {
     if (!this.in(x, y)) return true;

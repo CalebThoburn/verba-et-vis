@@ -488,7 +488,7 @@ function flowAct(ctx, t, step, plan, o) {
       const from = { x: (q.x + .5) * TILE, y: (q.y + .5) * TILE }, dir = (back ? -1 : 1) * (Math.sign(aim.x - from.x) || 1);
       const rise = Math.max(0, (from.y - aim.y) / PXM);
       step(`set ${mass.toFixed(0)} kg of ${t.mat} flowing at ${v} m/s${rise > 0.1 ? `, ${rise.toFixed(1)} m uphill` : ''}`, 0.5 * mass * v * v + mass * G * rise, rise > 0.1 ? '½mv² + mgh: water does not climb by itself' : '½mv²');
-      plan.fx.push({ k: 'pour', mat: t.mat, l: TILE_VOL * 1000, x: from.x, y: from.y, vx: dir * v * PXM, vy: rise > 0.1 ? -Math.sqrt(2 * G * rise) * PXM : 0, tiles: [q] });     // it runs as a liquid
+      plan.fx.push({ k: 'pour', mat: t.mat, l: TILE_VOL * 1000 * (w.level?.(q.x, q.y) || 16) / 16, x: from.x, y: from.y, vx: dir * v * PXM, vy: rise > 0.1 ? -Math.sqrt(2 * G * rise) * PXM : 0, tiles: [q] });     // it runs as a liquid
     }
     return;
   }

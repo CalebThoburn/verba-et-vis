@@ -24,7 +24,7 @@ function build(world) {
     lab[start] = id;
     while (stack.length) {
       const i = stack.pop(), x = i % W, y = (i - x) / W;
-      body.tiles.push({ x, y }); body.kg += tileKg(world, world.t[i]);
+      body.tiles.push({ x, y }); body.kg += tileKg(world, world.t[i]) * (world.lvl?.[i] ? world.lvl[i] / 16 : 1);     // a liquid tile only as full as it is
       if (y === H - 1) body.land = true;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;

@@ -176,11 +176,11 @@ function absorb(s) {
 function onNet(m, from) {
   if (net.isHost && from !== 'host') net.relay(m, from);
   switch (m.t) {
-    case 'flow': if (!net.isHost) for (const [i, k] of m.c) world.set(i % W, Math.floor(i / W), k); break;     // bodies of liquid run as the host's world runs them
+    case 'flow': if (!net.isHost) for (const [i, k, n] of m.c) world.setLiquid(i % W, Math.floor(i / W), k, k === M.air ? 0 : (n ?? 16)); break;     // bodies of liquid run as the host's world runs them
     case 'welcome':
       room.lenient = m.lenient; room.vis = m.vis || VIS_DEFAULT;
       start(m.seed, 'guest');
-      for (const [i, mat] of m.edits) { world.t[i] = mat; world.updateSky(i % W); }
+      for (const [i, mat] of m.edits) { world.t[i] = mat & 255; world.lvl[i] = mat >> 8; world.updateSky(i % W); }
       m.doors.forEach(d => { const o = world.doors.find(x => x.id === d.id); if (o) Object.assign(o, d); });
       (m.deadTrees || []).forEach(id => { const t = world.trees.find(x => x.id === id); if (t) t.dead = true; });
       m.persons.forEach(absorb);
@@ -1224,7 +1224,7 @@ function updateMe(dt) {
   if (p.knock > 0 && !p.onGround) { /* flying from a spell: keep momentum */ }
   else p.vx = ax * speed + (p.onGround ? 0 : p.vx * 0) ;
   if (ax && !st.stiff) p.face = ax;                 // Plin. 11.37.177: a broken neck no longer turns to look about
-  const inWater = world.isLiquid(Math.floor((p.x + 6) / TILE), Math.floor((p.y + 30) / TILE));
+  const inWater = world.submerged(p.x + 6, p.y + 30);
   if (p.stunT <= 0 && !st.senseless && (keys.has('w') || keys.has(' ') || keys.has('arrowup'))) {
     if (p.onGround) { p.vy = -430 * (st.legs >= 2 ? 1 : 0.6); p.onGround = false; }
     else if (inWater) p.vy = Math.max(p.vy - 1600 * dt, -180);
