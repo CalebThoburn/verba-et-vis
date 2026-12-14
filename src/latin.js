@@ -825,7 +825,9 @@ function lev(a, b, cap) {
 // ---------- sentence parsing ----------
 /** Does an adjective/participle analysis agree with a noun analysis? */
 function agrees(adj, n) {
-  if (n.pos === 'name' || n.pos === 'dem') return true;
+  if (n.pos === 'dem') return true;
+  // a name is declined (Bromus, Bromī; Durza, Durzae): it agrees in case and number; its gender is the bearer's
+  if (n.pos === 'name') return n.case === 'any' || adj.case === 'any' || (adj.case === n.case && (!n.num || adj.num === n.num));
   if (n.case !== 'any' && adj.case !== 'any' && adj.case !== n.case) return false;
   if (adj.case === 'any') return true;          // indeclinable (centum, decem)
   if (adj.num !== n.num) return false;
@@ -1333,6 +1335,9 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
       if (pm) action = pm;
       intent.verb = predicate.a.lemma;
       if (predicate.a.partType === 'pres' && action === 'burn') action = 'burn';
+      // "caput ēreptum est", "iānua aperta est": said as a fact (sum, indicative), it is true if SUCH a thing exists.
+      // The magic looks for one first (magic.js castAct: intent.such); only if there is none does it make one so
+      if (action && copula?.a.mood === 'ind' && !intent.neg && patient && !patient.self && !patient.you) { intent.such = action; intent.suchWord = predicate.w.word; }
     } else if (pnomN) {
       // "arbor est terra": the subject is made to be what the second nominative names
       action = 'become'; intent.verb = 'sum'; intent.into = np(pnomN);

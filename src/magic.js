@@ -5,7 +5,7 @@
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
 import { joined, massAt, kgText } from './links.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable, status as bodyStatus, buildBody } from './body.js';
-import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M } from './target.js';
+import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M, stateMatch } from './target.js';
 
 export const G = 9.81;
 export const ETA = 0.25;                 // a body turns food into work at ~25%
@@ -104,6 +104,17 @@ function castSeq(ctx, seq) {
  *  the cost is the sum. A singular names the one that fits best. */
 function castAct(ctx) {
   const np = ctx.intent.patient, every = !!np?.mods?.includes('all');
+  // "caput ēreptum est": is there such a thing? If one is in the world (of the owner the words name), the words are
+  // true already and cost nothing; if none is, the magic makes one so: the one the words pick (ties: nearest)
+  if (ctx.intent.such && np && !ctx.presetTarget) {
+    const st = ctx.intent.such, word = ctx.intent.suchWord || ctx.intent.verb;
+    const such = rankNP(ctx, np, st).filter(c => stateMatch(c, st) === true);
+    if (such.length >= (np.num === 'pl' ? 2 : 1)) {
+      const plan = { steps: [], fx: [], notes: [...ctx.intent.notes, `${cap(such[0].desc)} is ${word}: such a ${np.lemma} is in the world, so the words are true already.`], targetDesc: such[0].desc, targetPos: such[0].pos, wardOf: null, ok: true, base: 0 };
+      return finish(plan, ctx);
+    }
+    ctx = { ...ctx, intent: { ...ctx.intent, notes: [...ctx.intent.notes, `No ${np.lemma} ${np.poss ? `of ${np.poss.name || np.poss.lemma} ` : ''}is ${word}: to make the words true, the magic makes one so.`] } };
+  }
   if (!ctx.presetTarget && np && (np.num === 'pl' || every) && !np.self && !['throw', 'create'].includes(ctx.intent.action) && ctx.intent.action) {
     // a block of tiles is many things: each tile is one of them ("ligna": every piece of wood, wall or plank)
     const all = rankNP(ctx, np, ctx.intent.action);
@@ -133,7 +144,7 @@ function castAct(ctx) {
   return castOne(ctx);
 }
 function castOne(ctx) {
-  const { intent, lex } = ctx;
+  let { intent } = ctx; const { lex } = ctx;
   const plan = { steps: [], fx: [], notes: [...intent.notes], targetDesc: '', targetPos: null, wardOf: null, ok: true };
   const say = (m) => plan.notes.push(m);
   if (intent.words.some(w => w.via === 'unknown')) { plan.ok = false; plan.base = 0; say('The magic will not act on a word it does not know: the spell fizzles.'); return finish(plan, ctx); }
@@ -230,6 +241,26 @@ function castOne(ctx) {
     if (!np && intent.verb) say(`"${lex.cite(intent.verb)}": who or what? The words name no one. Name it in the sentence ("dormiat Durza"), or call it by name ("Durza, dormī").`);
     else say(t?.why || 'The words find nothing in the world to act upon.');
     return finish(plan, ctx);
+  }
+  // An adjective or participle that says what state the thing is in ("arborem mortuam", "caput ēreptum") is part of
+  // what the words say. Ranking prefers a thing that is so already (target.js); if none is, the magic makes the chosen
+  // one so first, and charges for it. Comparisons (the biggest, the nearest), stuff and colour only choose
+  const COMPARE = ['size+', 'size-', 'far', 'near', 'raise', 'fall'];
+  for (const st of intent.patient?.desc || []) {
+    if (COMPARE.includes(st) || st.includes(':') || st === intent.action || stateMatch(t, st) !== false) continue;
+    const by = (intent.words || []).find(w => w.analyses?.some(an => (an.verb && lex.entries.get(an.verb)?.act === st) || lex.entries.get(an.lemma)?.state === st));
+    const word = by?.word || st, byA = by?.analyses.find(an => (an.verb && lex.entries.get(an.verb)?.act === st) || lex.entries.get(an.lemma)?.state === st);
+    if (st === 'detach' && t.type === 'part' && ['move', 'push', 'pull', 'raise', 'fall', 'throw'].includes(intent.action)) {
+      // torn away and moved: it is torn from its body and goes by itself (placeAct tears the joint)
+      say(`${cap(t.desc)} is not ${word}: to make the words true, the magic first tears it away.`);
+      if (!intent.goal && !intent.source) { ctx = { ...ctx, intent: { ...intent, fromHolder: intent.fromHolder || 'away' } }; intent = ctx.intent; }
+      continue;
+    }
+    const sub = castOne({ ...ctx, presetTarget: t, intent: { ...intent, verb: byA?.verb || byA?.lemma || intent.verb, action: st, patient: { ...intent.patient, desc: [] }, goal: null, source: null, agent: null, means: null, fromHolder: null, readings: null, such: null, exist: false, notes: [] } });
+    if (!sub.ok) { say(`${cap(t.desc)} is not ${word}, and the magic cannot make it so: it acts on it as it is.`); continue; }
+    say(`${cap(t.desc)} is not ${word}: to make the words true, the magic first makes it so.`);
+    plan.steps.push(...sub.steps.map(x => ({ ...x, what: `first, ${x.what}` }))); plan.fx.push(...sub.fx);
+    if (sub.wardOf) plan.wardOf = sub.wardOf;
   }
   plan.targetDesc = t.desc; plan.targetPos = t.pos; plan.target = t;
   const act = intent.action;
@@ -800,7 +831,7 @@ function placeAct(ctx, t, step, plan, o, made = null) {
   let H;
   if (sever) {
     const who = sever === ctx.caster ? 'you' : sever.name;
-    say(SL && SL.p === sever ? `${cap(name)} is part of ${who}: joined, it can never be out of ${SL.desc}'s range, so the magic tears it free first.` : `${cap(name)} is torn from ${who}, and goes by itself.`);
+    say(SL && SL.p === sever ? `${cap(name)} is part of ${who}: joined, it can never be out of the range of ${SL.desc}, so the magic tears it free first.` : `${cap(name)} is torn from ${who}, and goes by itself.`);
     partAct(ctx, t, 'detach', step, plan, { instrument: null });
     const n = t.nodes[0]; let kg = 0; for (const x of t.nodes) walk(x, q => { kg += q.mass || 0; });
     H = { name: n.n, mass: Math.max(0.3, kg), src: { kind: 'bodypart', pid: sever.id, path: n.path, id: `bp:${sever.id}:${n.path}` }, from: t.pos, organ: n.n, held: null };

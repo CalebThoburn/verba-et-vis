@@ -277,7 +277,7 @@ function ownedBy(c, o) {
   if (o.type === 'silva') return o.trees.includes(c.tree);
   return false;
 }
-function stateMatch(c, st) {
+export function stateMatch(c, st) {
   if (c.type === 'door') {
     if (st === 'close') return !c.door.open; if (st === 'open') return c.door.open;
     if (st === 'burn') return c.door.fire > 0; if (st === 'detach') return !c.door.attached;

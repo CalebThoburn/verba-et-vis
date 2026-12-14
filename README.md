@@ -167,6 +167,17 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
 - That losing half of it kills comes from *cuius dīmidiō ex corpore mōtō animal moritur*.
 - That a vein carries it comes from *vēna*'s definition.
 
+## Adjectives and participles
+
+- **A perfect participle works like an adjective.** It describes the thing by the state its verb leaves it in: *caput ēreptum* is a torn-off head, *arbor mortua* a dead tree, *iānua clausa* a shut door.
+  - The thing that is already in that state is chosen first.
+  - If none is, the chosen one is made so first, and that is charged: *movē Simulācrum mortuum* kills it, then moves it.
+  - Comparisons (*magnus*, the nearest), stuff and colour only choose; they are not made true.
+- **With *est* / *sunt*, it asks whether such a thing exists.** *Caput ēreptum est* is true if any torn-off head is in the world (of the owner named, if one is). Then it costs nothing.
+  - If there is none, the magic makes one so: the one the words pick, by the tie rules. With no owner named, that is the speaker's own.
+  - *Sit* and *fīat* still act on the thing the words pick.
+- **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
+
 ## Range, readings, and tearing free
 
 - **"To" and "away from" are measured by range**: 1.5 m from the thing's edge.
