@@ -32,6 +32,12 @@ export function creatureSpec(things, kind, kg) {
   }
   return { n: kind, mass: kg, parts };
 }
+/** A body's spec at another weight: every part in proportion. */
+function scaledSpec(spec, kg) {
+  const k = kg / (spec.mass || 70), bk = Math.sqrt(k);
+  const scale = (q) => ({ ...q, mass: (q.mass || 0) * k, break: q.break ? q.break * bk : q.break, bond: q.bond ? q.bond * bk : q.bond, holds: q.holds ? q.holds * k : q.holds, parts: (q.parts || []).map(scale) });
+  return { ...scale(spec), n: spec.n, mass: kg };
+}
 export function buildBody(things, D = null, kind = 'homo', kg = 0) {
   const O = officiaFrom(D), does = D?.does || {}, nomend = new Set(D?.nomend || []);
   const make = (spec, path) => {
@@ -48,7 +54,7 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
     return node;
   };
   // every body's paths start "homo": the drawing and the wounds find their places the same way in any creature
-  const spec = kind === 'homo' ? { n: 'homo', parts: things.homo.parts, mass: things.homo.mass } : creatureSpec(things, kind, kg);
+  const spec = kind === 'homo' ? (kg && Math.abs(kg - (things.homo.mass || 70)) > 0.5 ? scaledSpec(things.homo, kg) : { n: 'homo', parts: things.homo.parts, mass: things.homo.mass }) : creatureSpec(things, kind, kg);
   const root = make(spec, 'homo');
   // the body's own fluid is the part of its makeup that is fluid (compositions: homo's "sanguis", 5 kg); body.blood
   // is how much of it is in the body now. Which words are held by a body, and what losing them does, is read from
@@ -63,6 +69,8 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
  *  proportion. The parts both have, and the paths of those kept, are given by sharedParts. */
 export function reshapeBody(old, things, D, kind, kg) {
   const nb = buildBody(things, D, kind, kg), was = new Map();
+  // what a body wears is not the body: a body made of another has no clothes but what it already wore
+  nb.root.children = nb.root.children.filter(x => !(x.material && x.material !== 'caro') || byPath(old, x.path));
   walk(old.root, x => was.set(x.path, x));
   for (const path of sharedParts(old, nb)) {
     const o = was.get(path), n = byPath(nb, path);

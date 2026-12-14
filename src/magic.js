@@ -2,7 +2,7 @@
 // words true, and the caster pays exactly what that event costs in joules.
 //   "ianua erepta est"      -> shear 2 hinges + the bolt, fling 31 kg  (~5.6 kJ of work)
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
-import { TILE, TILE_M, W, H, M, MAT } from './world.js';
+import { TILE, TILE_M, W, H, M, MAT, LIQUID_OF } from './world.js';
 import { joined, massAt, kgText } from './links.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable, status as bodyStatus, buildBody, sharedParts } from './body.js';
 import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M, stateMatch, wherePhrases, isWhere } from './target.js';
@@ -2195,8 +2195,12 @@ function reshapeAct(ctx, t, step, plan) {
   const H = ctx.lex.D?.has || {}, kept = (H[bareF(fromKind)] || []).filter(x => (H[lemma] || H[toKind] || []).includes(x));
   if (!kept.length) return false;
   if (toKind === fromKind) { say(`${cap(who)} ${p === ctx.caster ? 'are' : 'is'} a ${lemma} already: the words are true.`); return true; }
-  const kg = toKind === 'homo' ? (ctx.comp.things.homo.mass || 70) : A[toKind];
-  const nb = buildBody(ctx.comp.things, ctx.lex.D, toKind, kg), shared = new Set(sharedParts(p.body, nb));
+  // the same flesh, reshaped: the new body weighs what the old one did, less what it wore (which falls away)
+  const worn = p.body.root.children.filter(x => x.material && x.material !== 'caro' && !x.detached);
+  const kg = bodyKg(p, ctx.comp) - (toKind === 'homo' ? 0 : worn.reduce((s, x) => s + x.mass, 0));
+  const nb = buildBody(ctx.comp.things, ctx.lex.D, toKind, kg);
+  nb.root.children = nb.root.children.filter(x => !(x.material && x.material !== 'caro') || byPath(p.body, x.path));
+  const shared = new Set(sharedParts(p.body, nb));
   const leaves = (b) => { const r = []; walk(b.root, x => { if (!x.children.length && x !== b.root) r.push(x); }); return r; };
   const old = new Map(leaves(p.body).map(x => [x.path, x]));
   let unmade = 0, built = 0; const gone = new Set(), made = new Set(), stuffs = new Map();
@@ -2208,11 +2212,59 @@ function reshapeAct(ctx, t, step, plan) {
   }
   say(`What a ${fromKind} and a ${lemma} both have, by their definitions, passes from the one to the other: ${kept.join(', ')}. ${cap(who)} ${p === ctx.caster ? 'live' : 'lives'} on in the new body.`);
   say(`${shared.size} parts both bodies have are kept as they are, wounds and all.`);
-  for (const [m, k] of stuffs) if (k > 0.001) step(`unmake ${kgs(k)} of ${m} that a ${lemma} has not${m === 'caro' && gone.size ? ` (${[...gone].join(', ')}, and the rest made smaller)` : ''}`, bondsOf(ctx, m, k, true), m === 'caro' ? 'tearing every tissue apart, ~2 kJ/kg' : 'bond energy');
-  if (built > 0.001) step(`build ${kgs(built)} of living flesh that a ${fromKind} has not${made.size ? ` (${[...made].join(', ')})` : ''}`, built * FLESH_J, 'the energy flesh holds, ~7 MJ/kg (what eating it gives)');
+  for (const x of worn) if (!byPath(nb, x.path)) { stuffs.delete(x.material); unmade -= x.mass; gone.delete(x.n); }
+  if (toKind !== 'homo' && worn.length) { plan.fx.push({ k: 'person', id: p.id, op: 'detach', paths: worn.map(x => x.path), cause: 'fell away', toward: { x: t.pos.x, y: t.pos.y + 10 } }); say(`What ${who} wore (${worn.map(x => x.n).join(', ')}) is not ${p === ctx.caster ? 'your' : 'their'} body: it falls away.`); }
+  // the flesh is not made or unmade: it is taken apart where the one body has what the other has not, and joined
+  // again into what the other has
+  const moved = Math.max(unmade, built);
+  if (moved > 0.001) step(`rework ${kgs(moved)} of flesh: from what a ${fromKind} has and a ${lemma} has not${gone.size ? ` (${[...gone].join(', ')})` : ''}, into what a ${lemma} has${made.size ? ` (${[...made].join(', ')})` : ''}`, bondsOf(ctx, 'caro', moved, true) * 2, 'tissue taken apart and joined again, ~2 kJ/kg each way');
+  say(`The same ${kgs(kg)} of flesh, reshaped: nothing is made and nothing lost.`);
   plan.fx.push({ k: 'person', id: p.id, op: 'become', kind: toKind, kg });
   if (p !== ctx.caster) plan.wardOf = p;
   return true;
+}
+// ------------------------------------------------------------ one stuff turned into another
+// What goes in comes out: the same mass. What it costs is how hard the change is (compositions: constat, the
+// elements each stuff is made of and its energy of formation; elementa, each element's nuclear binding):
+//   its grain taken apart (fracture energy);
+//   the molecules that must change taken apart: as much of the stuff's energy of formation as its makeup differs
+//     from what it is to be (none, between stuffs of the same makeup);
+//   the nuclei that must become other elements taken apart: the binding of every nucleus of an element there is more
+//     of than the new stuff has (a lone proton, hydrogen, is free already).
+// What the new molecules and nuclei give off as they form is not the magic's: it goes out as heat. Nothing is made
+// out of nothing, and nothing is lost.
+const NUC_J = 6.02214e26 * 1.602177e-13;            // J per kg of nucleons, per MeV of binding per nucleon
+function transmute(ctx, fromKg, toKg) {
+  const K = ctx.comp?.constat || {}, El = ctx.comp?.elementa || {};
+  const unknown = [...Object.keys(fromKg), ...Object.keys(toKg)].filter(m => !K[m]);
+  if (unknown.length) return { unknown: [...new Set(unknown)] };
+  const els = (kgs) => { const e = {}; for (const [m, kg] of Object.entries(kgs)) for (const [x, f] of Object.entries(K[m].elementa)) e[x] = (e[x] || 0) + f * kg; return e; };
+  const ef = els(fromKg), et = els(toKg), M = Object.values(fromKg).reduce((s, x) => s + x, 0);
+  const xs = Object.keys({ ...ef, ...et });
+  const nucNet = xs.reduce((s, x) => s + ((ef[x] || 0) - (et[x] || 0)) * (El[x]?.be || 0) * NUC_J, 0);           // binding lost (+) or gained (−)
+  const nucCost = xs.reduce((s, x) => s + Math.max(0, (ef[x] || 0) - (et[x] || 0)) * (El[x]?.be || 0) * NUC_J, 0);  // the nuclei taken apart
+  const rebuilt = xs.reduce((s, x) => s + Math.max(0, (et[x] || 0) - (ef[x] || 0)), 0);
+  const chemOf = (kgs) => Object.entries(kgs).reduce((s, [m, kg]) => s + kg * K[m].formatio, 0);
+  const chemNet = chemOf(toKg) - chemOf(fromKg);
+  const sameStuff = Object.keys(fromKg).length === Object.keys(toKg).length && Object.keys(fromKg).every(m => toKg[m] != null);
+  const differ = rebuilt / (M || 1);                                                 // how much of its makeup must change
+  const chemCost = sameStuff ? 0 : Math.max(Math.abs(chemNet), differ * Object.entries(fromKg).reduce((s, [m, kg]) => s + kg * Math.abs(K[m].formatio), 0));
+  const heat = chemCost + nucCost - (chemNet + nucNet);
+  const sig = (e) => Object.entries(e).filter(([, kg]) => kg > 1e-6).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([x]) => x).join(', ');
+  return { chemCost, nucCost, heat: Math.max(0, heat), rebuilt, fromEl: sig(ef), toEl: sig(et) };
+}
+/** Charge a change of stuff, step by step, and say what it gives off. Returns the energy spent (J). */
+function chargeTransmute(ctx, desc, fromKg, toKg, step, plan) {
+  const say = (m) => plan.notes.push(m), K = ctx.comp?.constat || {}, T = transmute(ctx, fromKg, toKg);
+  const kgIn = Object.values(fromKg).reduce((s, x) => s + x, 0), q = (m) => K[m]?.quid || m;
+  const grain = Object.entries(fromKg).reduce((s, [m, kg]) => s + bondsOf(ctx, m, kg, true), 0);
+  step(`take apart the grain of ${desc} (${kgs(kgIn)})`, grain, 'fracture energy of its structure');
+  if (T.unknown) { say(`What ${T.unknown.join(' and ')} ${T.unknown.length > 1 ? 'are' : 'is'} made of, the world does not say: only its grain is reworked.`); return grain; }
+  if (T.chemCost > 0) step(`take apart its molecules (${Object.keys(fromKg).map(q).join('; ')}), to make ${Object.keys(toKg).map(q).join('; ')}`, T.chemCost, 'its energy of formation, as much as its makeup must change');
+  if (T.nucCost > 0 || T.rebuilt > 1e-9) step(`take apart the nuclei that must become other elements (${T.fromEl} → ${T.toEl}: ${kgs(T.rebuilt)} of it rebuilt)`, T.nucCost, 'the nuclear binding of every nucleus taken apart (8 MeV a nucleon, ~8×10¹⁴ J/kg)');
+  if (T.heat > 1) { say(`As the new ${T.rebuilt > 1e-9 ? 'nuclei and ' : ''}molecules form they give off ${fmtJ(T.heat)}, which goes out as heat.`); if (T.heat > 1e6) plan.fx.push({ k: 'flash', x: plan.targetPos?.x || 0, y: plan.targetPos?.y || 0 }); }
+  say(`The same ${kgs(kgIn)} goes in and comes out: nothing is made out of nothing, and nothing is lost.`);
+  return grain + T.chemCost + T.nucCost;
 }
 function becomeAct(ctx, t, step, plan) {
   if (!ctx.intent.into) { plan.ok = false; plan.notes.push(ctx.intent.refuse || 'Into what? The words do not say.'); return; }
@@ -2221,33 +2273,49 @@ function becomeAct(ctx, t, step, plan) {
   const tl = t.type === 'tree' ? ['radix', 'truncus', 'ramus', 'frons'].flatMap(pt => w.treeTiles(t.tree, pt))
     : t.type === 'silva' ? t.trees.flatMap(tr => ['radix', 'truncus', 'ramus', 'frons'].flatMap(pt => w.treeTiles(tr, pt)))
     : ['tile', 'treepart'].includes(t.type) ? t.tiles : null;
-  const name = (q) => MAT[w.get(q.x, q.y)];
-  if (ref.startsWith('tile:') && tl) {
-    // the stuff of every tile is unmade and made the other
-    const m = ref.slice(5), same = (n) => n === m || (m === 'terra' && n === 'herba');
-    const change = tl.filter(q => !same(name(q)) && w.get(q.x, q.y) !== M.air);
-    if (!change.length) { say(`${cap(t.desc)} is ${lemma} already: the words are true.`); return; }
-    const kgT = (w.mats[m]?.density || 1000) * TILE_VOL;
-    const J = change.reduce((s, q) => s + bondsOf(ctx, name(q), (w.mats[name(q)]?.density || 1000) * TILE_VOL) + bondsOf(ctx, m, kgT), 0);
-    step(`unmake ${change.length} tiles of ${[...new Set(change.map(name))].join(' and ')}, and make them ${m}`, J, 'the bonds of the one stuff broken, the other’s made (a game rule)');
-    plan.fx.push(...change.map(({ x, y }) => ({ k: 'tile', x, y, m })));
+  const name = (q) => MAT[w.get(q.x, q.y)], at = t.pos || ctx.cursor;
+  plan.targetPos = at;
+  if (ref === 'fire') { const kg = massOfThing(ctx, t); step(`set ${kgs(kg)} of it alight where it stood`, kg * 1700 * 300, 'm·c·ΔT to burning'); plan.fx.push({ k: 'flash', x: at.x, y: at.y }); return; }
+  // what it is made of now: every tile by its own stuff, as full as it is; else the thing's own stuff
+  const fromKg = {};
+  if (tl) for (const q of tl) { const m = name(q); if (m === 'air') continue; fromKg[m] = (fromKg[m] || 0) + (w.mats[m]?.density || 1000) * TILE_VOL * (w.level?.(q.x, q.y) ? w.level(q.x, q.y) / 16 : 1); }
+  else fromKg[stuffOf(ctx, t)] = massOfThing(ctx, t);
+  const KG = Object.values(fromKg).reduce((s, x) => s + x, 0);
+  // what it is to be: a stuff, or a thing of a known make, of the same mass
+  const toMat = ref.startsWith('tile:') ? ref.slice(5) : ref === 'stone' ? 'saxum' : null;
+  const mk = toMat ? null : makeup(ctx, lemma);
+  if (mk?.absent === 'abstract') { plan.ok = false; say(`"${lemma}" is not a body: there is no matter the magic could turn it into.`); return; }
+  const same = (n) => n === toMat || (toMat === 'terra' && n === 'herba');
+  if (toMat && Object.keys(fromKg).every(same)) { say(`${cap(t.desc)} is ${lemma} already: the words are true.`); return; }
+  if (!toMat && ref && refOf(ctx, t.n || ctx.intent.patient?.lemma) === ref) { say(`${cap(t.desc)} is a ${lemma} already: the words are true.`); return; }
+  const toKg = {};
+  if (toMat) toKg[toMat] = KG;
+  else { const tot = mk.leaves.reduce((s, l) => s + l.kg, 0) || 1; for (const l of mk.leaves) { const m = l.mat || bareF(lemma); toKg[m] = (toKg[m] || 0) + l.kg / tot * KG; } }
+  chargeTransmute(ctx, t.desc, fromKg, toKg, step, plan);
+  // where it was, it is now the other: tiles turned in place (as many as that mass of it fills); else a thing
+  const isLiquid = (m) => !!w.mats[m]?.fluid || ctx.lex.D?.status?.[m] === 'liquid';
+  if (tl && toMat && (M[toMat] !== undefined || LIQUID_OF[toMat] !== undefined)) {
+    const rho = w.mats[toMat]?.density || 1000, order = [...tl].filter(q => w.get(q.x, q.y) !== M.air).sort((a, b) => b.y - a.y || a.x - b.x);
+    if (isLiquid(toMat)) {
+      let n16 = Math.round(KG / rho / (TILE_VOL / 16));
+      for (const q of order) { const n = Math.min(16, n16); n16 -= n; plan.fx.push(n > 0 ? { k: 'tile', x: q.x, y: q.y, m: toMat, level: n } : { k: 'tile', x: q.x, y: q.y, m: 'air' }); }
+      if (n16 > 0) plan.fx.push({ k: 'pour', mat: toMat, l: n16 * TILE_VOL / 16 * 1000, x: at.x, y: at.y - 8, vx: 0, vy: 0 });
+    } else {
+      const per = rho * TILE_VOL; let left = KG;
+      for (const q of order) { if (left >= per * 0.999) { plan.fx.push({ k: 'tile', x: q.x, y: q.y, m: toMat }); left -= per; } else plan.fx.push({ k: 'tile', x: q.x, y: q.y, m: 'air' }); }
+      if (left > 0.01) { const len = Math.max(3, Math.min(24, Math.cbrt(left / 1000) * PXM)); plan.fx.push({ k: 'spawn', id: `mk${Math.random().toString(36).slice(2, 8)}`, n: toMat, mat: toMat, mass: left, x: at.x, y: at.y - len - 8, len, color: w.mats[toMat]?.color }); say(`The ${kgs(left)} of ${toMat} that does not fill a whole tile lies loose.`); }
+      const tiles = order.length, whole = Math.floor(KG / per + 1e-9);
+      if (whole !== tiles) say(`${toMat} is ${rho > KG / tiles / TILE_VOL ? 'denser' : 'lighter'} than what it was: the same ${kgs(KG)} fills ${whole} tile${whole === 1 ? '' : 's'} where it filled ${tiles}.`);
+    }
     (t.trees || (t.tree ? [t.tree] : [])).forEach(tr => plan.fx.push({ k: 'tree', id: tr.id, op: 'unmade' }));
     return;
   }
-  // otherwise the thing is unmade and, where it was, the same weight is made of what the words name
-  const kg = massOfThing(ctx, t), from = stuffOf(ctx, t), at = t.pos || ctx.cursor;
-  if (refOf(ctx, t.n || ctx.intent.patient?.lemma) === ref && ref) { say(`${cap(t.desc)} is a ${lemma} already: the words are true.`); return; }
-  step(`unmake ${t.desc} (${kgs(kg)} of ${from})`, bondsOf(ctx, from, kg, true), from === 'caro' ? 'tearing every tissue apart, ~2 kJ/kg' : 'bond energy');
   plan.fx.push(...unmakeFx(ctx, t));
-  if (ref.startsWith('tile:') || ref === 'stone') {
-    const m = ref === 'stone' ? 'saxum' : ref.slice(5);
-    step(`make ${kgs(kg)} of ${m} where it was`, bondsOf(ctx, m, kg), 'bond energy (a game rule: unmade and made alike)');
-    const len = Math.max(3, Math.min(24, Math.cbrt(kg / 1000) * PXM));
-    plan.fx.push({ k: 'spawn', id: `mk${Math.random().toString(36).slice(2, 8)}`, n: ref === 'stone' ? 'lapis' : m, mat: m, mass: kg, x: at.x, y: at.y - len, len, color: w.mats[m]?.color });
-    return;
-  }
-  if (ref === 'fire') { step(`set ${kgs(kg)} of it alight where it stood`, kg * 1700 * 300, 'm·c·ΔT to burning'); plan.fx.push({ k: 'flash', x: at.x, y: at.y }); return; }
-  createThing({ ...ctx, cursor: at, intent: { ...ctx.intent, goal: null } }, { lemma }, 'create', step, plan, t);
+  if (toMat && isLiquid(toMat)) { plan.fx.push({ k: 'pour', mat: toMat, l: KG / (w.mats[toMat]?.density || 1000) * 1000, x: at.x, y: at.y, vx: 0, vy: 0 }); return; }
+  const id = `mk${Math.random().toString(36).slice(2, 8)}`, len = Math.max(3, Math.min(24, Math.cbrt(KG / 1000) * PXM));
+  if (mk?.creature) { plan.fx.push({ k: 'animal', id: 'an' + id, kind: lemma, kg: KG, x: at.x, y: at.y, by: ctx.caster.id }); say(`A ${lemma} of ${kgs(KG)}: as heavy as what it was made from.`); return; }
+  const m = toMat || mk?.mat || 'res';
+  plan.fx.push({ k: 'spawn', id, n: toMat ? (ref === 'stone' ? 'lapis' : toMat) : lemma, mat: m, mass: KG, x: at.x, y: at.y - len, len, color: w.mats[m]?.color || mk?.color });
 }
 /** "excitā simulācrum": made one who senses again: sleep is ended, a stunned man comes to, a brain is mended,
  *  the dead are brought back; a thing that never sensed is given what senses. */

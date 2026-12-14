@@ -183,6 +183,24 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## Turning one thing into another (mūtāre, esse)
+
+A thing is turned into the other, not unmade and remade. The same mass goes in and comes out, and the energy is spent only on the change. World data in compositions says what each stuff is made of:
+- `constat`: each stuff's elements, by mass, and its energy of formation;
+- `elementa`: each element's nuclear binding energy.
+
+What is charged:
+1. **The grain**, the old structure, taken apart (fracture energy).
+2. **The molecules that must change**, taken apart: as much of the stuff's energy of formation as its makeup differs. Stuffs made of the same things cost nothing here (wood into a tree).
+3. **The nuclei that must become other elements**, taken apart: about 8 MeV a nucleon, near 8 × 10¹⁴ J/kg. Stone into gold is ruinously dear, as it should be. Spare hydrogen is already a free proton.
+
+What the new molecules and nuclei give off as they form goes out as heat, and the notes say how much.
+
+Where the result goes:
+- **Tiles** turn in place, as many as that mass fills. A denser stuff fills fewer tiles, and the remainder lies loose. A liquid fills by sixteenths and pours the rest.
+- **Anything else** becomes the new thing where it was, at the same mass. A 2 kg stone made a dog is a 2 kg dog.
+- **A body made another kind** keeps its flesh and its mass. A man made a dog is a 69 kg dog: only the 17 kg of flesh moved between parts is reworked, about 270 kJ. What he wore falls away, and a dog made a man has no clothes.
+
 ## Breath, blood and the organs, as the body is
 
 The organs are defined as the body works, not as Pliny thought it did. Where the two differ, the word's note in the dictionary says what Pliny believed.

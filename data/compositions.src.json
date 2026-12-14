@@ -961,5 +961,263 @@
   "stiff": 50000,
   "burst": 60000,
   "crush": 150000
+ },
+ "elementa": {
+  "_comment": "The elements stuffs are made of (world data): atomic mass, and the nuclear binding energy per nucleon (MeV). Changing one element into another means rebuilding nuclei: the difference in binding is the energy it takes, or gives off.",
+  "H": {
+   "A": 1.008,
+   "be": 0
+  },
+  "Be": {
+   "A": 9.012,
+   "be": 6.463
+  },
+  "C": {
+   "A": 12.011,
+   "be": 7.68
+  },
+  "N": {
+   "A": 14.007,
+   "be": 7.476
+  },
+  "O": {
+   "A": 15.999,
+   "be": 7.976
+  },
+  "Na": {
+   "A": 22.99,
+   "be": 8.112
+  },
+  "Al": {
+   "A": 26.98,
+   "be": 8.332
+  },
+  "Si": {
+   "A": 28.086,
+   "be": 8.448
+  },
+  "K": {
+   "A": 39.1,
+   "be": 8.557
+  },
+  "Ca": {
+   "A": 40.08,
+   "be": 8.551
+  },
+  "Fe": {
+   "A": 55.845,
+   "be": 8.79
+  },
+  "Ag": {
+   "A": 107.87,
+   "be": 8.553
+  },
+  "Au": {
+   "A": 196.97,
+   "be": 7.916
+  }
+ },
+ "constat": {
+  "_comment": "What each stuff is made of (world data): the mass fraction of each element, and its energy of formation from those elements (J/kg; below zero, it gave off that much in forming). Turning one stuff into another costs the difference: chemistry where the elements are the same, rebuilding nuclei where they are not.",
+  "aqua": {
+   "elementa": {
+    "H": 0.112,
+    "O": 0.888
+   },
+   "formatio": -15870000.0,
+   "quid": "water, H2O"
+  },
+  "umor": {
+   "elementa": {
+    "H": 0.112,
+    "O": 0.888
+   },
+   "formatio": -15870000.0,
+   "quid": "taken as water"
+  },
+  "bilis": {
+   "elementa": {
+    "H": 0.11,
+    "O": 0.86,
+    "C": 0.02,
+    "N": 0.01
+   },
+   "formatio": -15300000.0,
+   "quid": "water, bile salts"
+  },
+  "sucus": {
+   "elementa": {
+    "H": 0.11,
+    "O": 0.86,
+    "C": 0.03
+   },
+   "formatio": -15000000.0,
+   "quid": "water and sugars"
+  },
+  "sanguis": {
+   "elementa": {
+    "O": 0.7534,
+    "C": 0.1032,
+    "H": 0.1084,
+    "N": 0.031,
+    "Na": 0.0036,
+    "Fe": 0.0005
+   },
+   "formatio": -13400000.0,
+   "quid": "water (four fifths), proteins, iron"
+  },
+  "caro": {
+   "elementa": {
+    "O": 0.6633,
+    "C": 0.1837,
+    "H": 0.102,
+    "N": 0.0306,
+    "Ca": 0.0153,
+    "Na": 0.0026,
+    "K": 0.0026
+   },
+   "formatio": -12100000.0,
+   "quid": "water (seven tenths), protein, fat"
+  },
+  "terra": {
+   "elementa": {
+    "O": 0.5171,
+    "Si": 0.2896,
+    "Al": 0.0827,
+    "Fe": 0.0362,
+    "Ca": 0.0207,
+    "C": 0.0155,
+    "H": 0.0124,
+    "K": 0.0155,
+    "Na": 0.0103
+   },
+   "formatio": -14300000.0,
+   "quid": "silica, clay, iron oxide, lime, water, humus"
+  },
+  "herba": {
+   "elementa": {
+    "O": 0.5171,
+    "Si": 0.2792,
+    "Al": 0.0827,
+    "Fe": 0.0341,
+    "Ca": 0.0207,
+    "C": 0.0259,
+    "H": 0.0145,
+    "K": 0.0155,
+    "Na": 0.0103
+   },
+   "formatio": -14100000.0,
+   "quid": "earth with grass on it"
+  },
+  "harena": {
+   "elementa": {
+    "Si": 0.467,
+    "O": 0.533
+   },
+   "formatio": -15160000.0,
+   "quid": "silica, SiO2"
+  },
+  "saxum": {
+   "elementa": {
+    "O": 0.49,
+    "Si": 0.336,
+    "Al": 0.074,
+    "Fe": 0.03,
+    "Ca": 0.014,
+    "Na": 0.028,
+    "K": 0.028
+   },
+   "formatio": -15000000.0,
+   "quid": "granite: quartz and feldspar"
+  },
+  "lignum": {
+   "elementa": {
+    "C": 0.45,
+    "H": 0.062,
+    "O": 0.488
+   },
+   "formatio": -7400000.0,
+   "quid": "cellulose and lignin, a little water"
+  },
+  "arbor": {
+   "elementa": {
+    "C": 0.42,
+    "H": 0.065,
+    "O": 0.512,
+    "N": 0.003
+   },
+   "formatio": -8000000.0,
+   "quid": "living wood"
+  },
+  "radix": {
+   "elementa": {
+    "C": 0.42,
+    "H": 0.065,
+    "O": 0.512,
+    "N": 0.003
+   },
+   "formatio": -8000000.0,
+   "quid": "living wood"
+  },
+  "ramus": {
+   "elementa": {
+    "C": 0.42,
+    "H": 0.065,
+    "O": 0.512,
+    "N": 0.003
+   },
+   "formatio": -8000000.0,
+   "quid": "living wood"
+  },
+  "frons": {
+   "elementa": {
+    "H": 0.095,
+    "O": 0.78,
+    "C": 0.12,
+    "N": 0.005
+   },
+   "formatio": -12900000.0,
+   "quid": "leaves: water (seven tenths) and cellulose"
+  },
+  "linum": {
+   "elementa": {
+    "C": 0.444,
+    "H": 0.062,
+    "O": 0.494
+   },
+   "formatio": -5940000.0,
+   "quid": "cellulose"
+  },
+  "ferrum": {
+   "elementa": {
+    "Fe": 1.0
+   },
+   "formatio": 0,
+   "quid": "iron"
+  },
+  "argentum": {
+   "elementa": {
+    "Ag": 1.0
+   },
+   "formatio": 0,
+   "quid": "silver"
+  },
+  "aurum": {
+   "elementa": {
+    "Au": 1.0
+   },
+   "formatio": 0,
+   "quid": "gold"
+  },
+  "gemma": {
+   "elementa": {
+    "Be": 0.05,
+    "Al": 0.1,
+    "Si": 0.313,
+    "O": 0.537
+   },
+   "formatio": -16800000.0,
+   "quid": "beryl, Be3Al2Si6O18"
+  }
  }
 }

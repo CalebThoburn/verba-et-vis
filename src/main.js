@@ -96,7 +96,7 @@ function newBeast(id, kind, x, y, extra = {}) {
  *  reshapeAct: what both kinds have, the anima, passes on). A man's kind is drawn as a man, any other as a beast. */
 function reform(p, kind, kg, body = null) {
   const prev = { x: p.x + p.w / 2, y: p.y + p.h };
-  if (kind === 'homo') Object.assign(p, { isAnimal: null, w: 12, h: 44, scale: 1, kg: 70 });
+  if (kind === 'homo') Object.assign(p, { isAnimal: null, w: 12, h: 44, scale: 1, kg: kg || 70 });
   else { const k = Math.cbrt(kg / 25); Object.assign(p, { isAnimal: kind, coat: p.coat || p.color, w: Math.round(26 * k), h: Math.round(19 * k), scale: k, kg }); }
   if (body) p.body = body;
   p.form = kind;
@@ -207,7 +207,7 @@ function authoritative(p) { return p.id === myId || (p.wild ? !p.remote : p.isDu
 function applyFx(list, from) {
   for (const f of list) {
     switch (f.k) {
-      case 'tile': world.set(f.x, f.y, M[f.m] ?? 0); if (f.m !== 'air' && persons.get(from)) persons.get(from).events.build = time; break;
+      case 'tile': if (f.level) world.setLiquid(f.x, f.y, LIQUID_OF[f.m] ?? M[f.m], f.level); else world.set(f.x, f.y, M[f.m] ?? 0); if (f.m !== 'air' && persons.get(from)) persons.get(from).events.build = time; break;
       case 'fire': if (world.mats[world.matName(f.x, f.y)]?.ignite) world.fire[f.y * W + f.x] = f.t; break;
       case 'unfire': world.fire[f.y * W + f.x] = 0; break;
       case 'glow': world.heat[f.y * W + f.x] = 1; break;
@@ -327,7 +327,7 @@ function applyFx(list, from) {
       }
       case 'tree': treeFx(f); break;
       case 'carry': carryFx(f, from); break;
-      case 'animal': if (!persons.has(f.id)) { const b = newPerson(f.id, f.kind, '#8a6238', f.x, f.y, { isAnimal: f.kind, maker: f.by, remote: from !== myId }); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b); } break;
+      case 'animal': if (!persons.has(f.id)) { const b = newPerson(f.id, f.kind, '#8a6238', f.x, f.y, { isAnimal: f.kind, maker: f.by, remote: from !== myId }); if (f.kg) reform(b, f.kind, f.kg, buildBody(comp.things, DEFS, f.kind, f.kg)); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b); } break;
       case 'contain': for (const q of wreck.list) if (q.group === f.group) { q.inside = f.in; q.carry = null; } break;
       case 'proj': projs.push({ id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, mass: f.mass, kind: f.kind, mat: f.mat, owner: f.owner, life: 6 }); break;
       case 'light': lights.push({ x: f.x, y: f.y, P: f.P, until: time + f.dur, attach: f.attach }); break;
