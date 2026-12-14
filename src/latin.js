@@ -543,6 +543,8 @@ export class Lexicon {
       for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!this.hand.map.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this.more.add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
     }
     if (src.defs) this.applyDefs(src.defs);
+    // "omnis": every one of them (in sight); it picks out no quality, it widens the choice to all
+    const om = this.entries.get('omnis'); if (om) { om.mod = 'all'; delete om.quality; }
   }
   /** The magic's own dictionary (data/definitiones.json) decides what every word does: a verb's act (and the other
    *  ways it may happen), a noun's place in the world, an adjective's state. A word it does not define means nothing
@@ -637,7 +639,8 @@ export class Lexicon {
     const { e, kind } = this.wide[n], seen = new Set();
     let list; try { list = GEN[kind](e); } catch { list = []; }
     for (const a of list) {
-      if (this.hand.map.has(a.form)) continue;
+      // a hand-made form wins, except that a noun of the wider vocabulary is kept beside a hand form that is no noun
+      if (this.hand.map.has(a.form) && (kind !== 'noun' || this.hand.map.get(a.form).some(x => x.pos === 'noun'))) continue;
       const key = a.form + '#' + keyOf(a);
       if (seen.has(key)) continue;
       seen.add(key);
@@ -668,7 +671,18 @@ export class Lexicon {
     return out.length ? out : undefined;
   }
   readings(w) {
-    if (this.hand.map.has(w)) return this.hand.map.get(w);
+    if (this.hand.map.has(w)) {
+      // a hand-made verb form that is also a noun of the wider vocabulary ("pellis": you push, and a skin) is both
+      const hand = this.hand.map.get(w);
+      if (hand.some(a => a.pos === 'noun')) return hand;
+      if (!this.both) this.both = new Map();
+      if (!this.both.has(w)) {
+        const extra = [];
+        for (const n of this._candidates(w)) { if (this.wide[n].kind !== 'noun') continue; const r = this._paradigm(n).get(w); if (r) extra.push(...r.filter(x => x.pos === 'noun')); }
+        this.both.set(w, extra.length ? [...hand, ...extra] : hand);
+      }
+      return this.both.get(w);
+    }
     if (this.found.has(w)) { const r = this.found.get(w); this.found.delete(w); this.found.set(w, r); return r || undefined; }
     const out = [];
     for (const n of this._candidates(w)) { const r = this._paradigm(n).get(w); if (r) out.push(...r); }
@@ -718,7 +732,11 @@ export class Lexicon {
    *  agrees with none is heard, at the cost of a misspoken word, with via 'quantity' and the form it should be. */
   analyze(raw) {
     const w = norm(raw), t = String(raw).normalize('NFC').toLowerCase(), R = (x) => this.readings(x);
+    // of two words with the same form, the one the magic's dictionary defines is meant ("dormit": dormiō, not
+    // the stray "dormeō"; "venit": veniō, not vēneō, to be sold)
+    const known = (an) => { const und = (a) => this.entries.get(a.lemma)?.undefined; return an.filter(a => !und(a) || !an.some(b => b.pos === a.pos && b !== a && !und(b))); };
     const fit = (an, typed, via, heard, pre = '', extra = {}) => {
+      an = known(an);
       const ok = an.filter(a => qOK(typed, a.q));
       if (ok.length) return { word: raw, analyses: ok, via, heard, ...extra };
       const alts = [...new Set(an.map(a => pre + shown(a.q || a.form)))].slice(0, 3);
@@ -820,7 +838,7 @@ function hint(lex, a, want) {
   }
   return '';
 }
-export const INVERSE = { flow: 'stanch', stanch: 'flow', move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
+export const INVERSE = { flow: 'stanch', stanch: 'flow', move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'stop', fall: 'stop', push: 'stop', pull: 'stop', throw: 'stop', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
 
 /** Where each preposition puts a thing, by the case it takes. With the accusative a place it goes to; with the
  *  ablative a place it is at; ex/ē, ab/ā, dē (and extrā) a place it comes out of, away from, down from. */
@@ -910,8 +928,15 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     const asFrame = { ...a, mood: frame.mood, person: frame.person, num: frame.num, inf: true };
     if (a.lemma === 'sum') copula = { i, a: asFrame }; else { vIdx = i; vA = asFrame; }
   });
+  // a word that is a noun too ("pellis": a skin, or you push) is the verb only when nothing else can be:
+  // not beside another verb, nor beside "est" and a participle ("pellis simulacrī rapta est")
+  const nounToo = (w) => w.analyses.some(a => ['noun', 'name', 'pron'].includes(a.pos));
+  const verbish = (w) => w.analyses.some(a => a.pos === 'verb' && a.mood !== 'inf' && a.lemma !== 'sum');
+  const plainVerb = words.some((w, i) => !used.has(i) && verbish(w) && !nounToo(w));
+  const hasCopula = words.some((w, i) => !used.has(i) && w.analyses.some(a => a.pos === 'verb' && a.lemma === 'sum'));
   if (!frame?.inf) words.forEach((w, i) => {
     if (used.has(i)) return;
+    if (nounToo(w) && verbish(w) && (plainVerb || hasCopula)) return;
     for (const a of w.analyses) {
       if (a.pos !== 'verb' || a.mood === 'inf') continue;
       if (a.lemma === 'sum') { if (!copula) copula = { i, a }; continue; }
@@ -1009,7 +1034,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   });
   const pick = (n, cases) => n.cands.find(a => cases.includes(a.case) || a.case === 'any');
   // roles are set on the noun-group objects themselves, so adjectives attached to them travel along
-  let subj = null, obj = null, means = null;
+  let subj = null, obj = null, means = null, datN = null;
   const take = (n, a) => { n.a = a; return n; };
   // Every way the free nouns could share the roles (one subject, one object, one means; a noun may also be
   // left without a role) is weighed, and the best wins:
@@ -1027,9 +1052,13 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   const frameForms = frame?.forms || [];
   const agreesV = (a) => (frame?.inf && a.case !== 'acc') ? (frame.mood === 'imp' || a.case === 'any' || a.pos === 'dem' || frameForms.some(f => (a.pos === 'pron' ? f.person === a.person : f.person === 3) && f.num === a.num)) : !vA || vA.mood === 'imp' || vA.mood === 'inf' || a.case === 'any' || a.pos === 'dem' ||
     vForms.some(f => (a.pos === 'pron' ? f.person === a.person : f.person === 3) && f.num === a.num);
+  // a verb of joining takes a dative: what the thing is joined to, clings to ("lapis iānuae haeret")
+  const vE = vA ? lex.entries.get(vA.lemma) : null, takesDat = !!vE && (vE.act === 'join' || vE.acts?.some(seq => seq.includes('join')));
   const options = (n) => {
     const marked = vocMarked.has(n.i), o = [];
-    for (const h of n.heads || []) o.push({ r: 'gen', a: n.g, head: h, bad: 0, genNom: n.cands.some(a => ['nom', 'any'].includes(a.case)) ? 1 : 0 });
+    const dat = n.cands.find(a => a.case === 'dat');
+    for (const h of n.heads || []) o.push({ r: 'gen', a: n.g, head: h, bad: takesDat && dat ? 1 : 0, genNom: n.cands.some(a => ['nom', 'any'].includes(a.case)) ? 1 : 0 });
+    if (dat && !marked) o.push({ r: 'dat', a: dat, bad: takesDat ? 0 : 2 });
     const nom = pick(n, ['nom']) || pick(n, ['voc']), acc = pick(n, ['acc']), abl = n.cands.find(a => a.case === 'abl');
     // in a command the "subject" is the one addressed: a vocative. That reading is the last resort, unless
     // commas or "o" mark the word as addressed. Outside a command a word that is only vocative is no subject.
@@ -1068,6 +1097,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     if (o.r === 'subj') subj = take(n, o.a);
     else if (o.r === 'obj') obj = take(n, o.a);
     else if (o.r === 'means') means = take(n, o.a);
+    else if (o.r === 'dat') datN = take(n, o.a);
     else if (o.r === 'gen') { o.head.possN = n; n.isGen = true; n.gA = o.a; }
   }
   const cores = free.filter(n => !n.isGen);
@@ -1109,6 +1139,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   if (subj) role.add(subj.i);
   if (obj) role.add(obj.i);
   if (means) role.add(means.i);
+  if (datN) role.add(datN.i);
   free.filter(n => n.isGen).forEach(n => role.add(n.i));
 
   const genOf = (a) => a.pos === 'name' ? (/um$/.test(a.lemma) ? 'n' : /a$/.test(a.lemma) ? 'f' : 'm') : a.gen || null;
@@ -1147,6 +1178,8 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   intent.without = pp(nps.find(n => n.role === 'without'));
   for (const n of nps.filter(x => x.role === 'cause')) notes.push(`"${n.prep} ${n.w.word}" says why: the magic does not ask why, only what is to be.`);
   intent.means = np(means);
+  // the dative a joining verb takes is where the thing is joined: a goal "ad" it
+  if (datN && !intent.goal) intent.goal = { ...np(datN), rel: 'at', prep: null, dative: true };
 
   // decide action
   let action = null, patient = null, agent = null;
@@ -1274,6 +1307,18 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     const inv = INVERSE[action];
     if (inv) { notes.push(`"non" inverts the act: ${action} → ${inv}.`); action = inv; }
     else { notes.push(`"non ${action}" asks for nothing to happen.`); action = 'nothing'; }
+  }
+  // "dēsine cadere", with no one named: the speaker stops their own falling. Only an act that can do no harm
+  // (stopping, quenching, stanching, closing, cooling) falls back on the speaker; "dēsine vīvere" does not.
+  if (!patient && !agent && frame && NEG_FRAME.has(bareLemma(frame.lemma)) && ['stop', 'extinguish', 'stanch', 'close', 'cool', 'darken'].includes(action)) {
+    patient = { lemma: 'ego', self: true, pos: 'pron', num: 'sg', mods: [], desc: [] };
+    notes.push('No one is named: it is the speaker who stops.');
+  }
+  // "sē": the doer itself. "Bromus sē vertit": Bromus is turned; with no subject named, the one spoken of
+  if (patient?.lemma === 'sui') {
+    const doer = agent || (subj && np(subj)) || null;
+    if (doer && doer.lemma !== 'sui') { patient = { ...doer, mods: [...(doer.mods || [])] }; agent = null; notes.push(`"sē" is ${doer.name || doer.lemma} itself.`); }
+    else errors.push({ i: patient.at ?? 0, word: 'sē', kind: 'form', msg: '"sē" is the doer itself, but the sentence names no doer: say who ("lapis sē vertit").' });
   }
   intent.action = action; intent.patient = patient; intent.agent = agent;
   // the other ways the verb's definitions say it may happen: the magic does the one that can happen most easily

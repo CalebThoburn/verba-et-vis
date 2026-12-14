@@ -385,6 +385,8 @@ export function actOf(op) {
     case 'moueo': {
       if (op.neg) return 'stop';
       const from = pp(op, 'ex', 'e', 'ab', 'a', 'de'), to = pp(op, 'in', 'ad'), via = pp(op, 'per');
+      const round = pp(op, 'circa', 'circum');
+      if (round && isSelf(round.a)) return 'turn';                 // moved round itself: turned
       if (L(op.obj) === 'anima' && from) return 'kill';
       if (from && L(from.a) === 'ostium') return 'open';
       if (to && L(to.a) === 'ostium') return 'close';
@@ -426,7 +428,7 @@ export function actOf(op) {
       return 'create';
     }
     case 'dico': return 'speak';
-    case 'sentio': return 'sense';
+    case 'sentio': return op.neg ? 'sleep' : 'sense';             // to perceive nothing: sleep
     case 'sum': {
       if (op.pred && op.pred.l && op.predVerb) return null;
       if (op.advs.includes('sursum')) return 'raise';

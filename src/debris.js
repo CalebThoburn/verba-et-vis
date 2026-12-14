@@ -75,6 +75,12 @@ export class Wreckage {
   kick(group, vx, vy, spread = 0) {
     for (const p of this.list) if (p.group === group) { p.sleep = 0; p.still = 0; p.carry = null; for (const q of p.pts) { const r = (Math.random() - .5) * spread; q.px = q.x - (vx + r) * H; q.py = q.y - (vy - Math.abs(r)) * H; } }
   }
+  /** Half a turn: every point of the group set opposite where it was, about the group's middle. */
+  turn(group) {
+    const ps = this.list.filter(p => p.group === group); if (!ps.length) return;
+    const all = ps.flatMap(p => p.pts), cx = all.reduce((s, q) => s + q.x, 0) / all.length, cy = all.reduce((s, q) => s + q.y, 0) / all.length;
+    for (const p of ps) { p.sleep = 0; p.still = 0; for (const q of p.pts) { q.x = 2 * cx - q.x; q.y = 2 * cy - q.y; q.px = q.x; q.py = q.y; } }
+  }
   /** Carry a group through the air to a point, keeping its shape. */
   carryGroup(group, from, to, t0, dur) {
     for (const p of this.list) if (p.group === group || (Array.isArray(group) && group.includes(p.group))) {
@@ -126,7 +132,7 @@ export class Wreckage {
     }
   }
   draw(g) {
-    for (const p of this.list) if (!p.inside) for (const s of p.segs) drawSeg(g, p.pts[s.a], p.pts[s.b], s.kind, p.look, s.key, s.extra || {});
+    for (const p of this.list) if (!p.inside || p.inside.on) for (const s of p.segs) drawSeg(g, p.pts[s.a], p.pts[s.b], s.kind, p.look, s.key, s.extra || {});
   }
 }
 export { SEG_NAMES };

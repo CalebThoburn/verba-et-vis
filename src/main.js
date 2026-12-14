@@ -1,6 +1,6 @@
 import { World, TILE, TILE_M, W, H, M, MAT, rng } from './world.js';
 import { Lexicon, parseSpell, parseCast, norm, shown, nameDeclension } from './latin.js';
-import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys } from './wards.js';
+import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys, watchedBy } from './wards.js';
 import { resolve } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
 import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
@@ -10,7 +10,7 @@ import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
-const [lexSrc, codex, comp, book1, ls, DEFS] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json', 'data/lexicon.ls.json', 'data/definitiones.json'].map(u => fetch(u).then(r => r.json())));
+const [lexSrc, codex, comp, book1, ls, DEFS] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json', 'data/lexicon.ls.json', 'data/definitiones.json'].map(u => fetch(u, { cache: 'no-cache' }).then(r => r.json())));   // always the newest data, revalidated
 lexSrc.extra = book1;     // every word of Pliny's volumes 1-2, books 1-7 (Whitaker's dictionary); hand-made entries take precedence
 lexSrc.ls = ls.words;
 lexSrc.plinyOf = (l) => codex.lemmas[l]?.passages?.[0];     // what Lewis & Short says of each in Latin (CC BY-SA 4.0, Perseus Digital Library)
@@ -60,6 +60,7 @@ function newPerson(id, name, color, x, y, extra = {}) {
 // ------------------------------------------------------------------ start
 function start(seed, mode) {
   world = new World(seed, comp.materials);
+  { const set0 = world.set.bind(world); world.set = (x, y, m, record) => { changedTiles.add(`x:${x},${y}`); return set0(x, y, m, record); }; }
   atlas = makeTileAtlas(comp.materials);
   wreck = new Wreckage(atlas);
   const name = myName();
@@ -195,6 +196,7 @@ function applyFx(list, from) {
       case 'debris': {
         if (f.remove) { wreck.removeGroup(f.group); break; }
         if (f.burn) { const ps = wreck.list.filter(q => q.group === f.group); ps.forEach(q => { const c = wreck.center(q); for (let k = 0; k < 8; k++) particles.push({ x: c.x, y: c.y, vx: (Math.random() - .5) * 40, vy: -40 - Math.random() * 60, life: .8, c: '#ff8a20' }); }); wreck.removeGroup(f.group); break; }
+        if (f.turn) { wreck.turn(f.group); break; }
         wreck.kick(f.group, f.vx || 0, (f.vy || 0) * VSCALE);
         break;
       }
@@ -226,8 +228,10 @@ function personFx(p, f, from) {
     case 'burn': { const n = byPath(p.body, f.path); if (n) n.burning = 6; break; }
     case 'extinguish': walk(p.body.root, n => n.burning = 0); break;
     case 'heal': healBody(p.body); break;
-    case 'vel': p.vx = f.vx; p.vy = f.vy * VSCALE; p.onGround = false; if (f.stop) { p.vx = 0; p.vy = 0; } p.knock = 0.5; break;
+    case 'vel': p.vx = f.vx; p.vy = f.vy * VSCALE; p.onGround = false; if (f.stop) { p.vx = 0; p.vy = 0; p.fallY = p.y; if (f.hold) p.holdT = f.hold; } p.knock = 0.5; break;
     case 'stun': p.stunT = f.t; break;
+    case 'turn': p.face = -(p.face || 1); break;
+    case 'sleep': p.stunT = Math.max(p.stunT, f.t); p.asleepT = time + f.t; bubble(p.id, 'z z z…'); break;
     case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
     case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; if (p.body.blood < 2.5) { p.body.dead = true; p.body.cause = 'bled white'; } break;
     case 'reflow': p.body.blood = Math.min(5, p.body.blood + f.l); p.body.bloodLoss = 5 - p.body.blood; break;
@@ -240,7 +244,7 @@ function personFx(p, f, from) {
     case 'glide': p.glide = { from: { x: p.x, y: p.y }, to: { x: f.to.x - p.w / 2, y: f.to.y - p.h / 2 }, t0: time, dur: f.dur }; p.vx = 0; p.vy = 0; break;
   }
   if (['vel', 'glide'].includes(f.op)) p.events.move = time;
-  if (['impact', 'break', 'detach'].includes(f.op)) p.events.hit = time;
+  if (['impact', 'break', 'detach'].includes(f.op)) { p.events.hit = time; if (p.asleepT > time) { p.asleepT = 0; p.stunT = 0; } }   // struck awake
   if (f.op === 'stun') p.events.fall = time;
   if (f.op === 'detach' && !was) { const pose = poseOf(p, time), look = lookOf(p); f.paths.forEach(path => { const n = byPath(p.body, path); if (n) limbFalls(p, n, pose, look); }); }
   p.lastHitBy = from;
@@ -248,7 +252,7 @@ function personFx(p, f, from) {
 }
 /** After anything happens to a body: wards that watch it fire first, then the body is judged dead or alive. */
 function afterHarm(p, was, by, mending) {
-  if (authoritative(p)) { checkWards(); judge(p.body, time); }
+  if (authoritative(p)) { checkWards(new Set(['p:' + p.id, ...(by ? ['p:' + by] : [])])); judge(p.body, time); }
   if (p.body.dead && !lethal(p.body, time)) {
     if (was && p.deadT > 0 && (mending || p.wardSaved)) revive(p, by);
     else if (!(p.deadT > 0)) { p.body.dead = false; p.body.cause = null; p.body.laughing = false; }
@@ -347,7 +351,8 @@ function treeFx(f) {
   t.dead = true;
 }
 /** Where a thing lodged inside another is: in a body (its corpse, once dead), in the ground, a door, a tree. */
-function whereIn(k) {
+function whereIn(k) { const at = whereIn0(k); return at && k.off ? { x: at.x + k.off.x, y: at.y + k.off.y } : at; }
+function whereIn0(k) {
   if (k.kind === 'person') { const p = persons.get(k.id); if (!p) return null; const c = p.deadT > 0 && p.corpseId && wreck.get(p.corpseId); return c ? wreck.center(c) : { x: p.x + p.w / 2, y: p.y + p.h * 0.35 }; }
   if (k.kind === 'tile' || k.kind === 'tree') return world.solid(k.x, k.y) || world.get(k.x, k.y) !== M.air ? { x: (k.x + .5) * TILE, y: (k.y + .5) * TILE } : null;
   if (k.kind === 'door') { const d = world.doors.find(x => x.id === k.id); return d && !d.broken ? (d.attached ? { x: d.x * TILE + 8, y: d.y * TILE + 24 } : { x: d.px + 8, y: d.py + 24 }) : null; }
@@ -416,7 +421,7 @@ function cast(text) {
   bubble(myId, text);
   net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
 }
-function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, senses, lights, time, ...extra }; }
+function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, senses, lights, time, view: { x0: cam.x, y0: cam.y, w: VW, h: VH }, viewSize: { w: VW, h: VH }, ...extra }; }
 const senses = new Senses();     // who touches what, without any spell
 /** Things that happen to a body as it moves: a landing after a drop is a fall, whoever's body it is. */
 function trackBody(p) {
@@ -559,16 +564,53 @@ function fireThen(B, bound, text, why, wardId = null, onlyIfNeeded = false) {
   if (wardId) report.wardId = wardId;           // a ward's own deed never sets it off again
   return { plan, outcome, report };
 }
+// ------------------------------------------------------------------ what acted, and the wards it may set off
+// Every 20th of a second, each thing that did something (moved, fell, was struck, bled, burned, broke, was
+// changed by a spell, or spoke one) is looked at by the wards that watch it; a ward watching nothing that acted is
+// not asked. A ward that watches stuff by its kind ("si lapis cadat") is asked whenever anything acts.
+const WARD_DT = 0.05;
+let wardClock = 0, lastSig = new Map();
+const acted = new Set(), changedTiles = new Set();
+const markActed = (keys) => { for (const k of keys) acted.add(String(k).split('/')[0]); };
+function noteActors() {
+  for (const p of persons.values()) {
+    const b = p.body;
+    const sig = `${Math.round(p.x)},${Math.round(p.y)},${p.face},${b.dead ? 1 : 0},${b.blood.toFixed(2)},${p.stunT > 0 ? 1 : 0},${p.ward}`;
+    const hurt = Object.values(p.events || {}).some(t => time - t < WARD_DT * 1.5);
+    let burning = false, harm = 0; walk(b.root, x => { if (x.burning > 0) burning = true; if (x.broken) harm++; if (x.detached) harm += 1000; });
+    const full = sig + '|' + harm;
+    if (lastSig.get(p.id) !== full || hurt || burning) { markActed(['p:' + p.id]); lastSig.set(p.id, full); }
+  }
+  for (const pc of wreck.list) if (!pc.sleep || pc.carry) { markActed(['g:' + pc.group]); if (pc.owner) markActed(['p:' + pc.owner]); }
+  for (const d of world.doors) { const sig = `${d.open},${d.attached},${d.broken},${d.fire > 0},${Math.round(d.px || 0)},${Math.round(d.py || 0)}`; if (lastSig.get('d' + d.id) !== sig) { markActed(['d:' + d.id]); lastSig.set('d' + d.id, sig); } }
+  for (const t of world.trees) { const sig = `${t.dead},${!!t.burning}`; if (lastSig.get('t' + t.id) !== sig) { markActed(['t:' + t.id]); lastSig.set('t' + t.id, sig); } }
+  for (const k of changedTiles) acted.add(k); changedTiles.clear();
+  for (const d of deeds) if (time - d.t < WARD_DT * 1.5) { markActed(['p:' + d.by, ...(d.keys || [])]); }
+}
+function wardTick(dt) {
+  wardClock += dt;
+  if (wardClock < WARD_DT) return;
+  wardClock = 0;
+  noteActors();
+  if (acted.size && !me.body.dead) checkWards(acted);
+  acted.clear();
+}
 let wardDepth = 0;
-function checkWards() {
+function checkWards(actors = null) {
   if (!me || !me.wards.length || wardDepth > 2) return;
   wardDepth++;
   try {
     const ctx = baseCtx(null);
+    const asked = (w) => {
+      if (!actors) return true;
+      if (typeof w.prev === 'boolean' && (w.bound.neg ? !w.prev : w.prev) && w.firedAt != null && time - w.firedAt >= 1) return true;   // still holding: asked again each second
+      const keys = watchedBy(w, ctx);
+      return !keys || [...keys].some(k => actors.has(k));
+    };
     // every ward sees the event as it happened, before any ward's answer changes it
     // "si" is "whenever": a ward answers when its condition comes true, and again (each second) while it stays
     // true, if its answer would still change something ("si sanguis defluat, refluat": the blood keeps coming back)
-    const due = me.wards.map(w => {
+    const due = me.wards.filter(asked).map(w => {
       const rising = triggered(w, ctx);
       const holding = !rising && typeof w.prev === 'boolean' && (w.bound.neg ? !w.prev : w.prev) && w.firedAt != null && time - w.firedAt >= 1;
       if (holding && w.bound.wide) { const h = holdingNow(w.bound, ctx); if (!h) return null; w.bound.hit = h; }
@@ -738,6 +780,8 @@ function collides(x, y, w, h) {
   return false;
 }
 function moveBody(p, dt, grav = GAME_G) {
+  // held where the magic stopped them ("dēsine cadere"): no falling until it lets go; the fall counts from here
+  if (p.holdT > 0) { p.holdT -= dt; p.vy = Math.min(p.vy, 0); grav = 0; p.fallY = p.y; }
   p.vy = Math.min(p.vy + grav * dt, 900);
   // horizontal with auto step-up of one tile
   let nx = p.x + p.vx * dt;
@@ -860,7 +904,7 @@ function glide(p) {
 function updateDummy(p, dt) {
   if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
   if (bodyClock(p) || glide(p)) return;
-  p.castT = 0; p.vx *= p.onGround ? 0.8 : 1;
+  p.castT = 0; p.vx *= p.onGround ? 0.8 : 1; p.stunT = Math.max(0, (p.stunT || 0) - dt);
   if (p.onGround) p.fallY = p.y;
   const { landed } = moveBody(p, dt);
   if (!p.onGround && p.vy < 0) p.fallY = Math.min(p.fallY, p.y);
@@ -1268,7 +1312,7 @@ function loop(now) {
   updateThings(dt);
   for (const p of persons.values()) trackBody(p);
   senses.update({ world, persons: [...persons.values()], debris: wreck, time });
-  if (!me.body.dead) checkWards();
+  wardTick(dt);
   hostSim(dt);
   sendTick += dt;
   if (net.online && sendTick > 0.066) {

@@ -3,7 +3,7 @@
 //   indicative   -> once: X is checked now; if it is true, Y is cast now
 // X is bound to a particular thing when the ward is made (your heart, that door), and watched from then on.
 import { byPath, walk, status } from './body.js';
-import { resolve, rank } from './target.js';
+import { resolve, rank, inView } from './target.js';
 import { W } from './world.js';
 
 const EVENT = { throw: 'hit', move: 'move', fall: 'fall', raise: 'move' };   // things that happen, rather than states that hold
@@ -167,12 +167,10 @@ function clearLine(w, a, b) {
   }
   return true;
 }
+/** To see a thing is to have it on one's screen (target.js viewOf), with eyes to see it. */
 function sees(p, target, ctx) {
   if (!p || p.body?.dead || (p.status?.blind || status(p.body).blind) >= 2 || !target) return false;
-  const a = { x: p.x + 6, y: p.y + 8 };
-  if (dist(a, target) > sight) return false;
-  if ((target.x - a.x) * (p.face || 1) < -12) return false;         // behind him
-  return [-14, 0, 10].some(dy => clearLine(ctx.world, a, { x: target.x, y: target.y + dy }));    // head, body or legs in view
+  return inView(ctx, p, target);
 }
 function kindValue(b, ctx) {
   const S = ctx.senses, w = ctx.world;
@@ -370,6 +368,18 @@ export function triggered(ward, ctx) {
   ward.prev = v;
   if (typeof v === 'number') return !ward.bound.neg && v > (prev || 0);
   return ward.bound.neg ? (prev && !v) : (!prev && v);
+}
+/** The things whose acts could set a ward off, as actor keys ("p:id", "g:group", "d:id", "t:id", "x:x,y");
+ *  null when it watches stuff by its kind ("lapis", "aqua", "ignis") or nothing in particular: then any act may. */
+export function watchedBy(ward, ctx) {
+  const b = ward.bound, out = new Set(); let any = false;
+  const add = (ks) => { for (const k of ks || []) { if (k.startsWith('m:') || k === 'fire' || !k.includes(':')) any = true; else out.add(k.split('/')[0]); } };
+  for (const r of b.wide ? readings(b, ctx) : [b]) {
+    add(r.keys); add(r.subjKeys); add(r.objKeys); add(r.goalKeys);
+    if (r.agentId) out.add('p:' + r.agentId);
+    if (r.subj?.p) out.add('p:' + r.subj.p.id);
+  }
+  return any || !out.size ? null : out;
 }
 /** For a ward that answers again while its condition holds: one of the things it watches for which it holds now. */
 export function holdingNow(b, ctx) {

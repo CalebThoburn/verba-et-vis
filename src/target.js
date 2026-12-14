@@ -91,6 +91,14 @@ export function rank(ctx, np, act, opts = {}) {
   out.sort((a, b) => b.score - a.score || a.dist - b.dist);
   return out;
 }
+/** What a person sees: what is on their screen. The speaker's own view is the screen itself; anyone else's, a
+ *  screen's breadth around them ("omnēs lapidēs": every stone in sight; "si hostem videam": on my screen). */
+export function viewOf(ctx, p) {
+  if (p === ctx.caster && ctx.view) return ctx.view;
+  const sz = ctx.viewSize || { w: 720, h: 400 }, c = center(p);
+  return { x0: c.x - sz.w / 2, y0: c.y - sz.h / 2, w: sz.w, h: sz.h };
+}
+export function inView(ctx, p, pos) { const v = viewOf(ctx, p); return !!pos && pos.x >= v.x0 && pos.x <= v.x0 + v.w && pos.y >= v.y0 && pos.y <= v.y0 + v.h; }
 export const MOTION = ['move', 'push', 'pull', 'raise', 'fall', 'throw', 'detach', 'flow', 'create'];
 /** How well the candidate stands where a phrase puts it: 3 if it does, 1 if near enough to be meant, -1 if not.
  *  in/ex: inside it (a part of a body, a thing lodged in it, buried, under water); ad, prope: beside it;
@@ -143,9 +151,9 @@ export function inside(ctx, c) {
   if (c.type === 'part') return { type: 'person', p: c.p, pos: personPos(ctx, c.p), desc: c.p === ctx.caster ? 'your body' : `${c.p.name}'s body` };
   const into = c.type === 'piece' && c.piece?.inside;
   if (!into) return null;
-  if (into.kind === 'person') { const p = ctx.persons.find(q => q.id === into.id); return p ? { type: 'person', p, region: into.region, pos: personPos(ctx, p), desc: p === ctx.caster ? 'you' : p.name } : null; }
+  if (into.kind === 'person') { const p = ctx.persons.find(q => q.id === into.id); return p ? { type: 'person', p, region: into.region, on: !!into.on, pos: personPos(ctx, p), desc: p === ctx.caster ? 'you' : p.name } : null; }
   if (into.kind === 'tile') { const m = MAT[ctx.world.get(into.x, into.y)]; return { type: 'tile', mat: m, tiles: [{ x: into.x, y: into.y }], pos: tileC(into), desc: `the ${m}` }; }
-  if (into.kind === 'door') { const d = ctx.world.doors.find(q => q.id === into.id); return d ? { type: 'door', door: d, pos: doorCenter(d), desc: 'the door' } : null; }
+  if (into.kind === 'door') { const d = ctx.world.doors.find(q => q.id === into.id); return d ? { type: 'door', door: d, on: !!into.on, pos: doorCenter(d), desc: 'the door' } : null; }
   if (into.kind === 'tree') { const t = ctx.world.trees.find(q => q.id === into.id); return t ? { type: 'tree', tree: t, pos: tileC(into), desc: 'the tree' } : null; }
   return null;
 }
@@ -357,7 +365,7 @@ function candidates(ctx, np, act) {
       add({ type: 'piece', group: pc.group, piece: pc, mat: pc.mat, mass: ctx.debris.list.filter(q => q.group === pc.group).reduce((s, q) => s + q.mass, 0), ownerP: pc.owner ? persons.find(p => p.id === pc.owner) : null,
         tier: exact ? PIECE : COMPONENT, desc: `${pc.inside ? 'the' : 'a loose'} ${pc.name === 'lignum' ? 'plank' : pc.name}${pc.owner ? ` (${label(ctx, persons.find(p => p.id === pc.owner) || { name: '?' })})` : ''}`, pos: ctx.debris.center(pc) });
       const c = all[all.length - 1];
-      if (c?.group === pc.group && pc.inside) { const k = inside(ctx, c); if (k) { c.pos = k.pos; c.desc += ` inside ${k.desc}`; } }
+      if (c?.group === pc.group && pc.inside) { const k = inside(ctx, c); if (k) { if (!pc.inside.on) c.pos = k.pos; c.desc += ` ${pc.inside.on ? 'stuck to' : 'inside'} ${k.desc}`; } }
     }
   }
 

@@ -102,6 +102,19 @@ Every preposition says where. With a verb of motion the accusative is where the 
 - **What came from a thing is still its own (the genitive).** A heart torn out is still *cor simulacrī*, a plank of a broken door is the door's, and a log is its tree's.
 - **What the words name but is gone is made again,** where it belongs. *cor simulacrī* when the simulacrum has none makes a new heart in its body first. Flesh comes only out of nothing, at E = mc².
 
+## More words, and how they work
+
+- **New words.**
+  - ***veniō*:** comes (*simulācrum ad iānuam venit*).
+  - ***haereō*:** clings fast to a thing (dative, or *in* + ablative). The thing goes where its holder goes: *cor simulācrī iānuae haeret*, *lapis mihi haereat*.
+  - ***vertō*:** turns about. A person faces the other way, a piece flips over, a door swings, and a rooted tree is torn up and falls.
+  - ***dormiō*:** sleeps. A person's senses are stilled for 12 s, or until something strikes them. The cost is cooling the brain ½ °C, about 2.5 kJ before efficiency; that figure is a game rule, not physiology. A stone is as asleep as it can be.
+  - ***sē*:** the doer itself (*Bromus sē vertit*).
+- **A word that is two words is read by the sentence.** *pellis* is "a skin" and also "you push". Beside another verb, or beside *est* and a participle, it is the noun: *pellis simulacrī rapta est*. Of two words with one form, the one the magic's dictionary defines is meant.
+- ***dēsinere* stops the act.** *dēsine cadere* takes away your fall's momentum and holds you up 1.5 s, and the fall counts from there. Stopping costs ½mv², so a long fall is dear. With no one named, only a harmless stopping falls back on the speaker.
+- ***omnēs*: every one in sight.** *frange omnēs lapidēs*, *omnēs hostēs cadant*: every such thing on your screen, up to 40, each paid for. To see (*vidēre*, in wards) is likewise to have the thing on one's screen.
+- **Wards are asked by what acts.** Every 20th of a second, each thing that did something is looked at by the wards that watch it. That includes a person who moved, fell, turned, slept, was struck, bled or burned, a piece in motion, a door or tree that changed, a tile, and a spell spoken. A ward that watches stuff by its kind (*sī lapis cadat*) is asked whenever anything acts. A ward still holding is asked again each second.
+
 ## Going somewhere, and many things at once
 
 - **A thing moved to a place is carried there.** "*ad* X" sets it down beside X; *in* with the accusative puts it into X. *movē lapidem ad hostem*, *saxum ad iānuam movētur*, *movē Durzam ad mē*. It is freed, the ground in the way is bored through, and the carrying and lifting are paid for. If it is there already, nothing needs doing.

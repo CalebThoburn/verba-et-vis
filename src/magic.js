@@ -4,7 +4,7 @@
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable } from './body.js';
-import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit } from './target.js';
+import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView } from './target.js';
 
 export const G = 9.81;
 export const ETA = 0.25;                 // a body turns food into work at ~25%
@@ -87,13 +87,16 @@ function castSeq(ctx, seq) {
 /** A plural names every thing that fits the words best ("frange lapidēs", "movē ligna ad mē"): each is made so, and
  *  the cost is the sum. A singular names the one that fits best. */
 function castAct(ctx) {
-  const np = ctx.intent.patient;
-  if (!ctx.presetTarget && np && np.num === 'pl' && !np.self && !['throw', 'create'].includes(ctx.intent.action) && ctx.intent.action) {
+  const np = ctx.intent.patient, every = !!np?.mods?.includes('all');
+  if (!ctx.presetTarget && np && (np.num === 'pl' || every) && !np.self && !['throw', 'create'].includes(ctx.intent.action) && ctx.intent.action) {
     // a block of tiles is many things: each tile is one of them ("ligna": every piece of wood, wall or plank)
     const all = rankNP(ctx, np, ctx.intent.action).flatMap(c => c.type === 'tile' && c.tiles?.length > 1
       ? c.tiles.map(q => ({ ...c, tiles: [q], pos: { x: (q.x + 0.5) * TILE, y: (q.y + 0.5) * TILE }, desc: `a tile of ${c.mat}` })) : [c]);
-    const top = all[0]?.score, group = [];
-    for (const c of all) if (c.score >= top && !group.some(d => sameThing(c, d)) && group.length < 12) group.push(c);
+    // "omnēs": every one of them in sight (on the speaker's screen), up to 40; a plain plural: those that fit best
+    const top = all[0]?.score, group = [], cap = every ? 40 : 12;
+    for (const c of all) if ((every ? inView(ctx, ctx.caster, c.pos) && !(c.type === 'stone' && c.from === 'rock') : c.score >= top) && !group.some(d => sameThing(c, d)) && group.length < cap) group.push(c);
+    if (every && !group.length) { const plan = { steps: [], fx: [], notes: [`"omnēs": there is no ${np.lemma} in sight.`], ok: false, base: 0 }; return finish(plan, ctx); }
+    if (every && group.length === 1) return castOne({ ...ctx, presetTarget: group[0] });
     if (group.length > 1) {
       const plans = group.map(c => castOne({ ...ctx, presetTarget: c }));
       const ok = plans.filter(q => q.ok), use = ok.length ? ok : plans;
@@ -107,7 +110,8 @@ function castAct(ctx) {
       for (const k of ['base', 'ward', 'work', 'total']) P[k] = use.reduce((s, q) => s + (q[k] || 0), 0);
       P.ok = ok.length > 0;
       P.targetDesc = `${use.length} things: ${use.map(q => q.targetDesc).join(', ')}`;
-      P.notes.unshift(`"${np.lemma}" is plural: the words name ${use.length} of them${ok.length < plans.length ? ` (${plans.length - ok.length} could not be made so)` : ''}.`);
+      P.notes.unshift(every ? `"omnēs": every ${np.lemma} in sight, ${use.length} of them${group.length >= cap ? ' (no more than 40 at once)' : ''}${ok.length < plans.length ? `; ${plans.length - ok.length} could not be made so` : ''}.`
+        : `"${np.lemma}" is plural: the words name ${use.length} of them${ok.length < plans.length ? ` (${plans.length - ok.length} could not be made so)` : ''}.`);
       return P;
     }
   }
@@ -188,7 +192,8 @@ function castOne(ctx) {
       return finish(plan, ctx);
     }
     plan.base = 0; plan.ok = false;
-    say(t?.why || 'The words find nothing in the world to act upon.');
+    if (!np && intent.verb) say(`"${lex.cite(intent.verb)}": who or what? The words name no one. Name it in the sentence ("dormiat Durza"), or call it by name ("Durza, dormī").`);
+    else say(t?.why || 'The words find nothing in the world to act upon.');
     return finish(plan, ctx);
   }
   plan.targetDesc = t.desc; plan.targetPos = t.pos; plan.target = t;
@@ -374,7 +379,11 @@ function flowAct(ctx, t, step, plan, o) {
 
 // ------------------------------------------------------------ joining ("iunge", and "reiunge": join back to what it was joined to)
 function joinAct(ctx, t, step, plan, o) {
-  const re = !!ctx.intent.re, goal = ctx.intent.goal;
+  const re = !!ctx.intent.re, goal = ctx.intent.goal || ctx.intent.at;
+  // joined to a thing that is no part of a body ("lapis iānuae haeret", "cor in iānuā haereat"): it is stuck fast to it
+  if (goal && !re && (!(t.type === 'part' || t.piece?.path) || goal.self || !isBodyPartWord(ctx, goal.lemma))) {
+    if (stickAct(ctx, t, goal, step, plan, o)) return;
+  }
   // the torn-out part: either the bound part itself, or the loose piece of it lying somewhere
   let owner = null, node = null, piece = null;
   if (t.type === 'part') { owner = t.p; node = t.nodes[0]; }
@@ -766,6 +775,39 @@ function regrowPart(ctx, np, step, plan) {
   plan.fx.push({ k: 'person', id: p.id, op: 'regrow', path: gap.path });
   return { type: 'part', p, ownerP: p, nodes: [gap], regrown: true, tier: 10, desc: `${whose} new ${np.lemma}`, pos: personPos(ctx, p) };
 }
+const isBodyPartWord = (ctx, l) => !!l && /^part:/.test(refOf(ctx, l) || '') && !['cardo', 'claustrum'].includes(l);
+/** Stuck fast to a thing: freed, carried to its surface, bound there, and from then on goes where it goes. */
+function stickAct(ctx, t, goalNP, step, plan, o) {
+  const L = goalNP.self ? { type: 'person', p: ctx.caster, pos: center(ctx.caster), desc: 'you' } : resolve(ctx, goalNP, 'use', { exclude: (c) => c.type === t.type && sameThing(c, t) });
+  if (!L || L.type === 'none') { plan.ok = false; plan.notes.push(L?.why || 'Stuck to what? The words name nothing.'); return true; }
+  if (sameThing(L, t)) { plan.notes.push(`${cap(t.desc)} cannot cling to itself.`); return true; }
+  const k = insideOf(ctx, t);
+  if (k?.on && ((k.type === 'person' && L.p === k.p) || (k.type === 'door' && L.door === k.door))) { plan.notes.push(`${cap(t.desc)} clings to ${L.desc} already: the words are true.`); return true; }
+  let into = null, to = L.pos;
+  if (L.type === 'person' || L.type === 'part') into = { kind: 'person', id: L.p.id, region: L.nodes ? regionOf(L.p.body, L.nodes[0])?.n : 'pectus' };
+  else if (L.type === 'door') into = { kind: 'door', id: L.door.id };
+  else if (L.tiles?.length || L.type === 'tree') {
+    const tiles = L.tiles?.length ? L.tiles : ctx.world.treeTiles(L.tree, 'truncus');
+    const from = t.pos, q = [...tiles].sort((a, b) => Math.hypot((a.x + .5) * TILE - from.x, (a.y + .5) * TILE - from.y) - Math.hypot((b.x + .5) * TILE - from.x, (b.y + .5) * TILE - from.y))[0];
+    const c = { x: (q.x + .5) * TILE, y: (q.y + .5) * TILE }, dx = from.x - c.x, dy = from.y - c.y, side = Math.abs(dx) > Math.abs(dy) ? { x: Math.sign(dx) * TILE * 0.6, y: 0 } : { x: 0, y: Math.sign(dy || -1) * TILE * 0.6 };
+    to = { x: c.x + side.x, y: c.y + side.y };
+    into = L.tree ? { kind: 'tree', id: L.tree.id, x: q.x, y: q.y } : { kind: 'tile', x: q.x, y: q.y };
+  }
+  if (!into) { plan.ok = false; plan.notes.push(`${cap(L.desc)} is nothing a thing can cling to.`); return true; }
+  const H = holdOf(ctx, t, step, plan);
+  if (!H) return false;
+  if (H.person) { plan.ok = false; plan.notes.push('A body clings by its own hands, or not at all: the magic does not glue bodies.'); return true; }
+  const holder = into.kind === 'person' ? personPos(ctx, L.p) : into.kind === 'door' ? L.pos : { x: (into.x + .5) * TILE, y: (into.y + .5) * TILE };
+  const d = distM(H.from, to);
+  if (d > 0.2) step(`carry ${H.person ? H.name : 'the ' + H.name} ${d.toFixed(1)} m to ${L.desc} (${H.mass.toFixed(H.mass < 10 ? 1 : 0)} kg at 4 m/s)`, 0.5 * H.mass * 16, '½mv² to set it moving');
+  const rise = Math.max(0, (H.from.y - to.y) / PXM); if (rise > 0.05) step(`lift it ${rise.toFixed(1)} m`, H.mass * G * rise, 'mgh');
+  const bond = Math.max(50, Math.min(H.mass, 5) * 100);
+  step(`make it cling fast to ${L.desc}`, bond, 'bond energy of the joining');
+  if (into.kind === 'person') plan.wards = [...(plan.wards || []), L.p];
+  plan.notes.push(`${H.person ? H.name : 'The ' + H.name} clings to ${L.desc}, and goes where it goes.`);
+  plan.fx.push({ k: 'carry', src: H.src, from: H.from, to, dur: Math.max(0.35, Math.min(3, d / 4)), by: ctx.caster.id, then: [{ k: 'contain', group: '$carried', in: { ...into, on: true, off: { x: to.x - holder.x, y: to.y - holder.y } } }] });
+  return true;
+}
 function intentRole(ctx) { return ctx.intent.agent ? 'vocative' : 'ablative'; }
 function targetHardness(ctx, t) {
   const H = (m) => ctx.world.mats[m]?.hard ?? 1;
@@ -960,8 +1002,26 @@ function personAct(ctx, t, act, step, plan, o) {
   const fx = (op, extra = {}) => plan.fx.push({ k: 'person', id: p.id, op, ...extra });
   const away = Math.sign(t.pos.x - center(ctx.caster).x) || 1;
   const by = I ? `by ${I.person ? I.name : 'the ' + I.name}` : `by ${ctx.caster.name}'s word`;
-  if (p.body.dead && !['heal', 'repair', 'push', 'pull', 'raise', 'move', 'burn', 'detach', 'break'].includes(act)) { plan.notes.push(`${t.desc} is already dead.`); plan.ok = false; return; }
+  if (p.body.dead && !['heal', 'repair', 'push', 'pull', 'raise', 'move', 'burn', 'detach', 'break', 'turn'].includes(act)) { plan.notes.push(`${t.desc} is already dead.`); plan.ok = false; return; }
   switch (act) {
+    case 'turn': {
+      // half a turn about the upright axis in half a second: a body of 70 kg, I ≈ 1.2 kg·m²
+      const Iz = 1.2, w = 2 * Math.PI;
+      step(`turn ${self ? 'yourself' : t.desc} about (70 kg, I ≈ ${Iz} kg·m², half a turn in ½ s)`, 0.5 * Iz * w * w, '½Iω²');
+      fx('turn');
+      return;
+    }
+    case 'sleep': {
+      // the senses are stilled: the brain is cooled until they fall away, and the body lies still till struck awake
+      const brain = partsNamed(p.body, 'cerebrum')[0];
+      if (!brain) { plan.notes.push(`${cap(t.desc)} has no brain left to sleep with.`); plan.ok = false; return; }
+      if ((p.asleepT || 0) > (ctx.time || 0)) { plan.notes.push(`${cap(t.desc)} is asleep already: the words are true.`); return; }
+      const kg = brain.mass || 1.4;
+      step(`still ${self ? 'your' : p.name + "'s"} senses: cool the cerebrum (${kg} kg) by ½ °C`, kg * 3600 * 0.5, 'm·c·ΔT');
+      plan.notes.push(`${self ? 'You sleep' : p.name + ' sleeps'} for 12 s, or until struck.`);
+      fx('sleep', { t: 12 });
+      return;
+    }
     case 'kill': {
       // every part whose breaking kills, by what it costs to reach it: a word reaches straight in,
       // a thing must break its way through skin, flesh and bone first
@@ -987,7 +1047,15 @@ function personAct(ctx, t, act, step, plan, o) {
     case 'push': case 'detach': step(`hurl ${m} kg at 8 m/s`, 0.5 * m * 64, '½mv²'); fx('vel', { vx: away * 8 * PXM, vy: -2 * PXM }); return;
     case 'pull': step(`drag ${m} kg toward you at 8 m/s`, 0.5 * m * 64, '½mv²'); fx('vel', { vx: -away * 8 * PXM, vy: -2 * PXM }); return;
     case 'move': { const dir = Math.sign(ctx.cursor.x - t.pos.x) || 1; step(`move ${m} kg at 6 m/s`, 0.5 * m * 36, '½mv²'); fx('vel', { vx: dir * 6 * PXM, vy: -1.5 * PXM }); return; }
-    case 'stop': { const v2 = ((p.vx || 0) / PXM) ** 2 + ((p.vy || 0) / PXM) ** 2; step('take away their momentum', 0.5 * m * v2, '½mv²'); fx('vel', { vx: 0, vy: 0, stop: true }); return; }
+    case 'stop': {
+      // stopped falling: their momentum is taken away and they are held up a moment (mg for 1.5 s: no work, only the holding)
+      const v2 = ((p.vx || 0) / PXM) ** 2 + ((p.vy || 0) / PXM) ** 2, falling = !p.onGround && (p.vy || 0) > 0;
+      const base = ctx.intent?.baseAction;
+      if (!v2 && !falling && !['fall', 'raise'].includes(base)) { plan.notes.push(`${cap(t.desc)} is not moving: still already.`); return; }
+      step('take away their momentum', 0.5 * m * v2, '½mv²');
+      if (falling || base === 'fall') { step('hold them up for 1.5 s', 0.5 * m * (G * 1.5) ** 2 * 0.02, 'a little of ½m(gt)², the rest is borne, not spent'); plan.notes.push(`${self ? 'You stop' : p.name + ' stops'} falling, held in the air a moment; the fall counts from there.`); }
+      fx('vel', { vx: 0, vy: 0, stop: true, hold: falling || base === 'fall' ? 1.5 : 0 }); return;
+    }
     case 'burn': {
       const tun = partsNamed(p.body, 'tunica')[0], hair = partsNamed(p.body, 'capillus')[0];
       if (tun && !tun.burning) { step('heat 1 g of the linen tunic to 255 °C', 0.001 * 1300 * 235, 'm·c·ΔT; linen burns by itself'); fx('burn', { path: tun.path }); }
@@ -1336,6 +1404,22 @@ export function physical(ctx, t, act, step, plan, o = {}) {
     case 'light': lightOn(ctx, plan, step, t.pos || ctx.cursor); return;
     case 'darken': case 'extinguish': if (v.burning) { step(`quench ${name}`, 3000, 'heat drawn out of flame and fuel'); fx(t.type === 'person' ? [{ k: 'person', id: t.p.id, op: 'extinguish' }] : t.type === 'door' ? [{ k: 'door', id: t.door.id, set: { fire: 0 } }] : (t.tiles || []).map(({ x, y }) => ({ k: 'unfire', x, y }))); return; } say(`${cap(name)} gives no light and holds no fire: it is dark already.`); return;
     case 'stop': say(`${cap(name)} is not moving: it is still already.`); return;
+    case 'sleep': say(`${cap(name)} has no senses to still: it is as asleep as it can be.`); return;
+    case 'turn': {
+      // half a turn in half a second: ½Iω², I = mL²/12 for a thing of length L
+      const L = t.type === 'piece' ? Math.max(0.1, (t.piece.len || 8) / PXM) : t.type === 'door' ? 2 : t.type === 'tree' ? 6 : t.type === 'part' ? 0.15 : 0.5, w = 2 * Math.PI, Iz = v.mass * L * L / 12;
+      if (t.type === 'door' && t.door.attached) { say('A door turns on its hinges: turned, it swings.'); return doorAct(ctx, t, t.door.open ? 'close' : 'open', step, plan, o); }
+      if (t.type === 'part') { step(`turn ${name} about in its place`, 0.5 * Iz * w * w, '½Iω², I = mL²/12'); say(`${cap(name)} is turned where it lies in the body, and stays joined.`); return; }
+      leave();
+      if (t.type === 'tree') say('A rooted tree turns only once its roots are torn: it is turned over, and falls.');
+      step(`turn ${name} about (${v.mass.toFixed(v.mass < 10 ? 1 : 0)} kg, ${L.toFixed(1)} m long, half a turn in ½ s)`, 0.5 * Iz * w * w, '½Iω², I = mL²/12');
+      if (t.type === 'piece') fx([{ k: 'debris', group: t.group, turn: true }]);
+      else if (t.type === 'door') fx([{ k: 'door', id: t.door.id, set: { open: !t.door.open } }]);
+      else if (t.type === 'tree') fx(freeFx(ctx, t, 1, 0));
+      else if (t.type === 'tile') { say(`${cap(name)} is turned over in its place: one side of it is like the other.`); }
+      else fx(freeFx(ctx, t, 0, -1));
+      return;
+    }
     case 'break': case 'dig': case 'strike': step(`break ${name}`, breakJ(ctx, t, v), 'fracture energy'); fx(breakFx(ctx, t)); return;
     case 'raise': leave(); step(`lift ${v.mass.toFixed(1)} kg 2 m`, v.mass * G * 2, 'mgh'); fx(freeFx(ctx, t, 0, -Math.sqrt(2 * G * 2))); return;
     case 'fall': leave(); say(`Let go, ${name} falls by itself.`); fx(freeFx(ctx, t, 0, 0)); return;
