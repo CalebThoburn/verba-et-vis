@@ -537,7 +537,8 @@ export class Lexicon {
         fs.split(' ').forEach((f, i) => f !== '-' && M({ form: f, q: quant(f), lemma: l, pos: 'verb', mood: 'ind', person: i % 3 + 1, num: i < 3 ? 'sg' : 'pl', voice: 'act', morphVoice: 'act', tense: 'pres' }));
       }
       // (a compound verb's act, de-fluo flowing as fluo does, was settled with the rest: tools/assign_meanings.mjs)
-      for (const [w, gov] of src.extra.prepositions || []) M({ form: norm(w), lemma: w, pos: 'prep', governs: gov, role: null });
+      // a preposition that is a hand-made adverb too ("prope", "suprā", "post") keeps both readings
+      for (const [w, gov] of src.extra.prepositions || []) { const a = { form: norm(w), lemma: w, pos: 'prep', governs: gov, role: null }; if (this.hand.map.has(a.form) && !this.hand.map.get(a.form).some(x => x.pos === 'prep' && x.governs === gov)) H(a); else M(a); }
       for (const w of src.extra.conjunctions || []) M({ form: norm(w), lemma: w, pos: 'conj' });
       for (const e of src.extra.adverbs || []) { const f = norm(e.l); if (!this.hand.map.has(f) && !this.entries.has(e.l)) { this.entries.set(e.l, { ...e, kind: 'adv', wide: true }); this.more.add({ form: f, lemma: e.l, pos: 'adv', role: null }); } }
     }
@@ -821,6 +822,24 @@ function hint(lex, a, want) {
 }
 export const INVERSE = { flow: 'stanch', stanch: 'flow', move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'fall', fall: 'raise', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
 
+/** Where each preposition puts a thing, by the case it takes. With the accusative a place it goes to; with the
+ *  ablative a place it is at; ex/ē, ab/ā, dē (and extrā) a place it comes out of, away from, down from. */
+const PREP_REL = {
+  acc: { in: 'in', intra: 'in', ad: 'at', usque: 'at', prope: 'at', iuxta: 'at', apud: 'at', aput: 'at', secundum: 'at', fine: 'at',
+    super: 'over', supra: 'over', insuper: 'over', sub: 'under', subter: 'under', infra: 'under',
+    ante: 'front', citra: 'front', post: 'behind', pone: 'behind', trans: 'across', ultra: 'across', praeter: 'across', praeterquam: 'across',
+    per: 'through', contra: 'against', aduersus: 'against', aduersum: 'against', circa: 'around', circum: 'around', circiter: 'around',
+    inter: 'between', uersus: 'toward', uersum: 'toward', dextra: 'right', extra: 'out', ob: 'cause', propter: 'cause', erga: 'cause' },
+  abl: { in: 'in', sub: 'under', subter: 'under', super: 'over', ex: 'out', e: 'out', ab: 'away', a: 'away', abs: 'away', de: 'down',
+    cum: 'with', sine: 'without', prae: 'front', pro: 'front', palam: 'front', coram: 'front', fine: 'at' },
+  gen: { causa: 'cause', gratia: 'cause' },
+};
+export function prepRel(lemma, cas) {
+  const k = norm(lemma).replace(/v/g, 'u');
+  return PREP_REL[cas]?.[k] || PREP_REL.acc[k] || PREP_REL.abl[k] || PREP_REL.gen[k] || 'at';
+}
+const relRole = (rel, cas) => ['out', 'away', 'down'].includes(rel) ? 'source' : ['with', 'without', 'cause'].includes(rel) ? rel : cas === 'abl' ? 'at' : 'goal';
+
 /**
  * Parse an incantation into an intent:
  * { action, patient:{lemma,num,poss,mods,self}, agent, goal, source, adverbs:[], neg, notes:[], words:[], fuzzy }
@@ -872,9 +891,11 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   // particles
   const used = new Set(), advs = [];
   const role = new Set();      // word indices that found a place in the sentence
+  // "prope", "suprā", "post": a preposition when the next word is a noun in the case it takes, else an adverb
+  const prepTakesNext = (i) => { const nx = words[i + 1]; return !!nx && grp[i + 1] === grp[i] && words[i].analyses.some(pa => pa.pos === 'prep' && nx.analyses.some(a => ['noun', 'pron', 'name', 'dem'].includes(a.pos) && (a.case === pa.governs || a.case === 'any' || a.pos === 'dem' || (a.case === 'abl' && ['in', 'sub', 'super', 'subter'].includes(pa.lemma))))); };
   words.forEach((w, i) => {
     if (has(w, 'neg')) { intent.neg = !intent.neg; used.add(i); }
-    else if (has(w, 'adv') && w.analyses.length === 1) { advs.push(i); used.add(i); }
+    else if (has(w, 'adv') && (w.analyses.length === 1 || (w.analyses.every(a => a.pos === 'adv' || a.pos === 'prep') && !prepTakesNext(i)))) { w.analyses = w.analyses.filter(a => a.pos === 'adv'); advs.push(i); used.add(i); }
     else if (has(w, 'conj') && w.analyses.length === 1) used.add(i);
   });
 
@@ -911,8 +932,11 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     if (used.has(i)) return;
     const nomA = w.analyses.filter(a => ['noun', 'pron', 'name', 'dem'].includes(a.pos));
     const adjA = w.analyses.filter(a => a.pos === 'adj' || a.pos === 'part');
-    const prepA = w.analyses.find(a => a.pos === 'prep');
-    if (prepA && w.analyses.length === 1) { nominals.push({ i, prep: prepA }); used.add(i); return; }
+    const prepAs = w.analyses.filter(a => a.pos === 'prep');
+    // "prope", "suprā", "post" are adverbs too: a preposition when a noun in the case it takes comes next
+    const nx = words[i + 1], takes = (pa) => nx && grp[i + 1] === grp[i] && nx.analyses.some(a => ['noun', 'pron', 'name', 'dem'].includes(a.pos) && (a.case === pa.governs || a.case === 'any' || a.pos === 'dem' || (a.case === 'abl' && ['in', 'sub', 'super', 'subter'].includes(pa.lemma))));
+    const prepA = prepAs.find(takes) || (w.analyses.length === prepAs.length ? prepAs[0] : null);
+    if (prepA) { w.analyses = [prepA]; nominals.push({ i, prep: prepA }); used.add(i); return; }
     if (nomA.length) nominals.push({ i, nounA: nomA, adjA, w });
     else if (adjA.length) nominals.push({ i, adjOnly: adjA, w });
     if (nomA.length || adjA.length) used.add(i);
@@ -935,14 +959,23 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
       role.add(n.i);
       if (nxt && nxt.nounA && grp[nxt.i] !== grp[n.i]) { errors.push({ i: n.i, word: words[n.i].word, kind: 'form', msg: `"${words[n.i].word}" needs a noun after it: a comma cuts it off from "${nxt.w.word}".` }); continue; }
       if (nxt && nxt.nounA) {
-        const ok = (x) => x.case === n.prep.governs || x.case === 'any' || x.pos === 'dem' || (x.case === 'abl' && ['in', 'sub', 'super'].includes(n.prep.lemma));
+        const ok = (x) => x.case === n.prep.governs || x.case === 'any' || x.pos === 'dem' || (x.case === 'abl' && ['in', 'sub', 'super', 'subter'].includes(n.prep.lemma));
         const a = nxt.nounA.find(ok);
         if (!a) errors.push({ i: nxt.i, word: nxt.w.word, kind: 'form', msg: `"${words[n.i].word}" takes the ${n.prep.governs === 'acc' ? 'accusative' : 'ablative'}, but "${nxt.w.word}" is not ${n.prep.governs === 'acc' ? 'accusative' : 'ablative'}${hint(lex, nxt.nounA[0], { case: n.prep.governs })}.` });
-        // "in", "sub", "super" with the ablative say where a thing is ("lignum in aquā"), with the accusative where it goes
-        const where = a && a.case === 'abl' && ['in', 'sub', 'super'].includes(n.prep.lemma) ? 'at' : n.prep.role;
-        nps.push({ role: where, prep: n.prep.lemma, a: a || nxt.nounA[0], i: nxt.i, w: nxt.w, pp: [a || nxt.nounA[0]] });
+        // every preposition says where: "in", "sub", "super" with the ablative where a thing is ("lignum in aquā"),
+        // with the accusative where it goes; "ex", "ab", "dē" where it comes from (PREP_REL)
+        const cas = a && ['acc', 'abl', 'gen'].includes(a.case) ? a.case : n.prep.governs;
+        const rel = prepRel(n.prep.lemma, cas);
+        const ppn = { role: relRole(rel, cas), rel, prep: n.prep.lemma, a: a || nxt.nounA[0], i: nxt.i, w: nxt.w, pp: [a || nxt.nounA[0]] };
+        nps.push(ppn);
         role.add(nxt.i);
         k++;
+        // "inter Bromum et simulacrum": a noun joined by "et" in the same case goes with the same preposition
+        const and = nominals[k + 1];
+        if (and?.nounA && and.i === nxt.i + 2 && ['et', 'atque', 'ac'].includes(norm(words[nxt.i + 1]?.word || '')) && grp[and.i] === grp[nxt.i]) {
+          const b = and.nounA.find(x => x.case === ppn.a.case || x.case === 'any');
+          if (b) { ppn.and = { a: b, i: and.i, w: and.w }; role.add(and.i); role.add(nxt.i + 1); k++; }
+        }
       } else errors.push({ i: n.i, word: words[n.i].word, kind: 'form', msg: `"${words[n.i].word}" needs a noun after it.` });
       continue;
     }
@@ -1106,10 +1139,13 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   const goalNP = nps.find(n => n.role === 'goal');
   const srcNP = nps.find(n => n.role === 'source');
   const ppNP = (x) => ({ at: x.i, gen: genOf(x.a), lemma: x.a.lemma, self: x.a.lemma === 'ego', name: x.a.pos === 'name' ? x.a.lemma : null, pos: x.a.pos, num: x.a.num, mods: [...(x.mods || [])], desc: [...(x.desc || [])], poss: possOf(x.possN) });
-  if (goalNP) intent.goal = { ...ppNP(goalNP), prep: goalNP.prep };
-  if (srcNP) intent.source = ppNP(srcNP);
-  const atNP = nps.find(n => n.role === 'at');
-  if (atNP) intent.at = { ...ppNP(atNP), prep: atNP.prep };
+  const pp = (x) => x && { ...ppNP(x), prep: x.prep, rel: x.rel, and: x.and ? ppNP(x.and) : null };
+  if (goalNP) intent.goal = pp(goalNP);
+  if (srcNP) intent.source = pp(srcNP);
+  intent.at = pp(nps.find(n => n.role === 'at'));
+  intent.with = pp(nps.find(n => n.role === 'with'));
+  intent.without = pp(nps.find(n => n.role === 'without'));
+  for (const n of nps.filter(x => x.role === 'cause')) notes.push(`"${n.prep} ${n.w.word}" says why: the magic does not ask why, only what is to be.`);
   intent.means = np(means);
 
   // decide action

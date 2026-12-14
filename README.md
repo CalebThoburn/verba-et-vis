@@ -73,6 +73,35 @@ Before nearness breaks a tie, the rest of the sentence chooses among the things 
 - **Where the thing is now must be true of it.** *ex/ab/dē* and *in* with the ablative say this. *lignum ex aquā movētur* and *lignum in aquā movētur* take the wood that lies in the water. A material counts when a tile of it touches the thing; anything else when the thing is part of it or within a body's length.
 - **Where it is to end up should not be true already.** *in* with the accusative, *sursum*, *deōrsum*, *procul* and *prope* say this. *lignum in aquam movētur* prefers the wood that is not yet in the water.
 
+## Prepositions: into, out of, and every other place
+
+Every preposition says where. With a verb of motion the accusative is where the thing goes; with any other verb it says where the thing is, and so picks which one is meant (*frange lapidem prope arborem*).
+
+| Preposition | Place |
+|---|---|
+| *in* + acc. (*intrā*) | **into** it: into a body, the earth, a tree, a door, water, fire |
+| *in* + abl. | in it, now |
+| *ad, prope, iuxta, apud, usque* | beside it |
+| *super, suprā* / *sub, subter, īnfrā* | on top of it / under it |
+| *ante, citrā, prae, prō* / *post, pōne* | on the speaker's side of it / behind it |
+| *trāns, ultrā, praeter* | across it, to the far side |
+| *per* | through it (a body takes the blow; solid ground is bored) |
+| *contrā, adversus* | against it, at 10 m/s, and the blow lands |
+| *circā, circum* | round it, to the other side |
+| *inter* | between two (*inter Bromum et Durzam*, or a plural) |
+| *versus* | toward it, without arriving |
+| *ex, ē, extrā* / *ab, ā* / *dē* | out of it / away from it / down off it |
+| *cum* / *sine* | with it / away from it (to tell things apart) |
+| *ob, propter, causā* | why: the magic does not ask |
+
+- **Things go into and out of one another.**
+  - **A part goes into a body that lacks it,** and is joined in as its own (a heart put back revives).
+  - **Anything small enough is lodged inside a body,** after the way in is opened. It is hidden, goes where the body goes, and can be taken out again (*cor Durzae ex Bromō movētur*).
+  - **Earth and rock are broken to bury a thing;** a tree or door has it driven in. Water and fire take anything.
+- **Taking a thing out of what holds it undoes the holding.** An organ is cut out, a buried thing broken out, a lodged thing reached. Then it is set just outside, or wherever the goal says: *cor simulacrī ex simulacrō in Bromum movētur*.
+- **What came from a thing is still its own (the genitive).** A heart torn out is still *cor simulacrī*, a plank of a broken door is the door's, and a log is its tree's.
+- **What the words name but is gone is made again,** where it belongs. *cor simulacrī* when the simulacrum has none makes a new heart in its body first. Flesh comes only out of nothing, at E = mc².
+
 ## Going somewhere, and many things at once
 
 - **A thing moved to a place is carried there.** "*ad* X" sets it down beside X; *in* with the accusative puts it into X. *movē lapidem ad hostem*, *saxum ad iānuam movētur*, *movē Durzam ad mē*. It is freed, the ground in the way is bored through, and the carrying and lifting are paid for. If it is there already, nothing needs doing.

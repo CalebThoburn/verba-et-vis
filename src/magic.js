@@ -4,7 +4,7 @@
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable } from './body.js';
-import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos } from './target.js';
+import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit } from './target.js';
 
 export const G = 9.81;
 export const ETA = 0.25;                 // a body turns food into work at ~25%
@@ -177,10 +177,12 @@ function castOne(ctx) {
   // ---- throwing is special: a projectile and a target ----
   if (intent.action === 'throw') return throwSpell(ctx, plan, step, speed);
 
-  const t = ctx.presetTarget ? refresh(ctx, ctx.presetTarget) : resolve(ctx, intent.patient, intent.action);
+  let t = ctx.presetTarget ? refresh(ctx, ctx.presetTarget) : resolve(ctx, intent.patient, intent.action);
+  // "cor simulacrī" when the simulacrum has no heart: the words name it, so the magic makes it, in its body
+  if ((!t || t.type === 'none') && intent.patient?.poss && intent.action !== 'create') t = regrowPart(ctx, intent.patient, step, plan) || t;
   if (!t || t.type === 'none') {
     const np = intent.patient, e = np && lex.entries.get(np.lemma);
-    if (np && np.pos !== 'dem' && !np.poss && e && e.absent !== 'abstract' && (e.ref || e.absent === 'thing' || e.pos === 'N')) {
+    if (np && np.pos !== 'dem' && (!np.poss || resolve(ctx, np.poss, 'use').type !== 'none') && e && e.absent !== 'abstract' && (e.ref || e.absent === 'thing' || e.pos === 'N')) {
       createThing(ctx, np, intent.action, step, plan);
       plan.base = plan.ok ? plan.steps.reduce((s, x) => s + x.J, 0) : 0;
       return finish(plan, ctx);
@@ -213,7 +215,7 @@ function castOne(ctx) {
   if (I && !o.instrument) { const v = matterOf(ctx, I); o.instrument = { name: I.desc, mass: v.mass || 0, mat: v.mat || I.type, hard: 0, fire: I.type === 'fire', free: [], pos: I.pos || ctx.cursor, src: null }; }
 
   // "movē lapidem ad hostem", "saxum in aquam movētur": the thing is carried where the words say
-  if (!o.instrument && intent.goal && ['move', 'push', 'pull', 'raise', 'fall'].includes(act) && goalCarry(ctx, t, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
+  if (!o.instrument && (intent.goal || intent.source) && (['move', 'push', 'pull', 'raise', 'fall'].includes(act) || (act === 'detach' && (intent.goal || t.type !== 'part'))) && placeAct(ctx, t, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
   // a broken part's work, done by the magic in its place: "sanguis meus fluat" when the heart is broken
   if (!o.instrument && officiumAct(ctx, t, act, step, plan)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   if (act === 'flow' || act === 'stanch') { o.stanch = act === 'stanch'; const n0 = plan.notes.length; flowAct(ctx, t, step, plan, o); if (!plan.ok && !plan.steps.length) { plan.notes.length = n0; physical(ctx, t, act, step, plan, o); } plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
@@ -536,30 +538,233 @@ function instrumentCast(ctx, t, act, step, plan, o, handler) {
   plan.fx.push({ k: 'carry', src: T.src, from, to, dur, by: ctx.caster.id, then: innerFx });
 }
 const cap = (x) => x[0].toUpperCase() + x.slice(1);
-/** A thing moved "ad" something is carried to it and set down beside it; moved "in" something (accusative), into it. */
-function goalCarry(ctx, t, step, plan, o) {
-  const T = ['tile', 'stone', 'piece', 'door', 'person', 'tree'].includes(t.type) ? instrumentOf(ctx, t) : null;
-  if (!T || !T.mass) return false;
-  const g = resolve(ctx, ctx.intent.goal, 'use', { exclude: (c) => sameThing(c, t) });
-  if (!g || g.type === 'none') { plan.ok = false; plan.notes.push(g?.why || 'Where to? The words name no place.'); return true; }
-  const w = ctx.world, into = ctx.intent.goal.prep === 'in';
-  const from = T.pos, at = g.pos || ctx.cursor, d0 = distM(from, at);
-  if (d0 < (into ? 0.3 : 1)) { plan.notes.push(`${cap(t.desc)} is ${into ? 'in' : 'at'} ${g.desc} already.`); return true; }
-  const k = into ? 1 : Math.max(0, (d0 - 0.8) / d0), to = { x: from.x + (at.x - from.x) * k, y: from.y + (at.y - from.y) * k };
-  const bore = blocked(w, from, to, g, T) ? solidBetween(w, from, to, g, T) : [];
+// ------------------------------------------------------------ places: into, out of, onto, under, through
+// "cor ex simulacrō in Bromum movētur": the heart is torn out of the one body, carried, and set in the other.
+// Whatever holds the thing is undone (a body opened, the earth broken, roots torn), the thing is carried along a
+// way bored open where it must be, and set where the preposition says: in it, beside it, on it, under it, before
+// or behind it, across or through it, against it, between two things.
+
+/** What holds the thing now, what freeing it costs, and what is carried. */
+function holdOf(ctx, t, step, plan) {
+  const cause = `${ctx.caster.name}'s word`;
+  if (t.type === 'part') {
+    const p = t.p, n = t.nodes[0], id = `og${Math.random().toString(36).slice(2, 8)}`;
+    let mass = 0; walk(n, x => { mass += x.mass || 0; });
+    plan.wardOf = p;
+    const limb = !n.d || n.side || n.children.length;
+    if (t.regrown) { /* made just now: nothing holds it yet */ }
+    else if (limb) { step(`tear the ${n.n} from ${p === ctx.caster ? 'your' : p.name + "'s"} body`, n.bond || n.brk || 100, 'bond energy'); }
+    else {
+      const r = layeredCost(p.body, n);
+      for (const q of r.path) step(`${q === n ? 'tear out' : 'open'} the ${q.n}`, q.brk || 50, 'bond energy');
+      const outer = r.path.filter(q => q !== n).map(q => q.path);
+      if (outer.length) plan.fx.push({ k: 'person', id: p.id, op: 'break', paths: outer, cause });
+    }
+    plan.fx.push({ k: 'person', id: p.id, op: 'detach', paths: [n.path], cause, keep: true });
+    return { name: n.n, mass: Math.max(0.1, mass || n.mass || 0.3), src: { kind: 'bodypart', pid: p.id, path: n.path, id, limb: !!limb }, organ: n.n, from: t.pos, held: { type: 'person', p } };
+  }
+  if (t.type === 'piece' && t.piece?.inside) {
+    const k = insideOf(ctx, t);
+    if (k?.type === 'person') {
+      const open = woundWay(k.p, k.region);
+      for (const q of open) step(`open ${k.p === ctx.caster ? 'your' : k.p.name + "'s"} ${q.n} to reach it`, q.brk || 50, 'bond energy');
+      if (open.length) plan.fx.push({ k: 'person', id: k.p.id, op: 'break', paths: open.map(q => q.path), cause });
+      plan.wardOf = k.p;
+    } else if (k) step(`break it out of ${k.desc}`, embedJ(ctx, k.mat || 'lignum', t.mass, t.mat), 'fracture energy around it');
+    return { name: t.piece.name, mass: t.mass || 1, src: { kind: 'debris', group: t.group }, organ: t.piece.path ? t.piece.name : null, from: t.pos, held: k };
+  }
+  if (t.type === 'piece' && t.piece?.path) return { name: t.piece.name, mass: t.mass || 0.3, src: { kind: 'debris', group: t.group }, organ: t.piece.name, from: t.pos, held: null };
+  if (t.type === 'person') return { name: t.p === ctx.caster ? 'yourself' : t.p.name, mass: 70, src: { kind: 'person', id: t.p.id }, person: t.p, from: t.pos, held: null };
+  const T = ['tile', 'stone', 'piece', 'door', 'tree'].includes(t.type) ? instrumentOf(ctx, t) : null;
+  if (!T || !T.mass) return null;
+  for (const [what, J, how] of T.free) step(what, J, how);
+  if (T.pouch) plan.fx.push({ k: 'inv', item: 'lapis', n: -1 });
+  return { name: T.name, mass: T.mass, src: T.src, from: T.pos, held: t.type === 'tile' ? { type: 'tile', mat: t.mat } : null, tiles: T.src?.tiles };
+}
+/** The layers between the skin and the inside of a body's region, the ones not broken yet. */
+function woundWay(p, regionName) {
+  const reg = p.body.root.children.find(r => r.n === (regionName || 'pectus') && !r.detached) || p.body.root.children.find(r => r.n === 'pectus');
+  const out = [];
+  for (let depth = 0; depth < 3; depth++) {
+    const layer = []; walk(reg, x => { if (x !== reg && x.d === depth && !x.side && !x.fluid && !x.offpath && !x.broken && x.brk > 0) layer.push(x); });
+    if (layer.length) out.push(layer.sort((a, b) => a.brk - b.brk)[0]);
+  }
+  return out;
+}
+/** Driving a thing into solid matter: the matter it displaces is broken. */
+function embedJ(ctx, mat, mass, ownMat) {
+  const mp = ctx.world.mats[mat] || {}, own = ctx.world.mats[ownMat] || {};
+  const vol = (mass || 1) / (own.density || 1000), frac = Math.min(1, vol / TILE_VOL);
+  return (mp.break || 300) * Math.max(0.05, frac);
+}
+/** The landmark a phrase names: one thing, or for "inter" the two that the thing is to be between. */
+function landmark(ctx, np, t) {
+  if (np.self) return { type: 'person', p: ctx.caster, pos: center(ctx.caster), desc: 'yourself' };
+  if (np.rel === 'between') {
+    const two = np.and ? [resolve(ctx, { ...np, and: null }, 'use', { exclude: (c) => sameThing(c, t) }), resolve(ctx, np.and, 'use', { exclude: (c) => sameThing(c, t) })].filter(c => c.type !== 'none')
+      : rankNP(ctx, np, 'use', { exclude: (c) => sameThing(c, t) }).slice(0, 2);
+    if (two.length < 2) return { type: 'none', why: `"inter" needs two things to be between: there is ${two.length ? 'only one' : 'none'}.` };
+    return { type: 'pair', two, pos: { x: (two[0].pos.x + two[1].pos.x) / 2, y: Math.max(two[0].pos.y, two[1].pos.y) }, desc: `${two[0].desc} and ${two[1].desc}` };
+  }
+  // a body is the place its own parts come out of: only the very thing is not its own landmark
+  return resolve(ctx, np, 'use', { exclude: (c) => c.type === t.type && sameThing(c, t) });
+}
+/** First open (not solid, not water) cell at or above a point: where a thing comes out of the ground or water. */
+function surfaceAbove(w, pt) {
+  let tx = Math.floor(pt.x / TILE), ty = Math.floor(pt.y / TILE);
+  for (let k = 0; k < 40 && (w.solid(tx, ty) || w.mats[MAT[w.get(tx, ty)]]?.fluid); k++) ty--;
+  return { x: (tx + .5) * TILE, y: (ty + .5) * TILE };
+}
+function placeAct(ctx, t, step, plan, o) {
+  const w = ctx.world, it = ctx.intent, say = (m) => plan.notes.push(m);
+  const G_ = it.goal ? landmark(ctx, it.goal, t) : null, S = it.source ? landmark(ctx, it.source, t) : null;
+  if (G_ && G_.type === 'none') { plan.ok = false; say(G_.why || 'Where to? The words name no place.'); return true; }
+  if (S && S.type === 'none') { plan.ok = false; say(S.why || 'Out of what? The words name nothing.'); return true; }
+  const rel = it.goal?.rel || 'at', srel = it.source?.rel || 'out';
+  const name = t.desc;
+  // what the words say it comes out of must hold it, or be where it is
+  const inS = S ? placeFit(ctx, t, { ...it.source, rel: srel }) : 0;
+  if (S && inS < 1) {
+    say(`${cap(name)} is not ${srel === 'out' ? 'in' : srel === 'down' ? 'on' : 'at'} ${S.desc}: there is nothing to take it ${srel === 'out' ? 'out of' : srel === 'down' ? 'down from' : 'away from'}.`);
+    if (!G_) return true;
+  }
+  // already where it is to be?
+  if (G_ && !(S && inS >= 3) && placeFit(ctx, t, it.goal) >= 3 && !(rel === 'in' && !insideOf(ctx, t) && G_.type === 'person')) { say(`${cap(name)} is ${relWord(rel)} ${G_.desc} already: the words are true.`); return true; }
+  if (G_ && rel === 'in' && G_.type === 'person' && t.type === 'part' && t.p === G_.p) { say(`${cap(name)} is in ${G_.desc} already: the words are true.`); return true; }
+  const plan0 = plan.steps.length;
+  const H = holdOf(ctx, t, step, plan);
+  if (!H) { plan.steps.length = plan0; return false; }
+  const from = H.from, casterX = center(ctx.caster).x, m = PXM;
+  let to = null, then = [], speed = o.speed >= 40 ? 10 : o.speed <= 12 ? 1.5 : 4, how = '';
+  const beside = (L, side) => { const E = extentOf(ctx, L); return { x: (side > 0 ? E.x1 : E.x0) + side * 0.6 * m, y: E.y1 - 0.3 * m }; };
+  const sideOf = (L) => Math.sign(from.x - L.pos.x) || -(Math.sign(casterX - L.pos.x) || 1);
+  if (G_) {
+    const L = G_, E = L.type === 'pair' ? null : extentOf(ctx, L), toCaster = Math.sign(casterX - L.pos.x) || 1;
+    switch (rel) {
+      case 'in': { const r = intoOf(ctx, t, H, L, step, plan); if (!r) return true; to = r.to; then = r.then; how = r.how; break; }
+      case 'over': to = { x: L.pos.x, y: E.y0 - 0.4 * m }; how = `onto ${L.desc}`; break;
+      case 'under': {
+        to = { x: L.pos.x, y: E.y1 + 0.4 * m }; how = `under ${L.desc}`;
+        const tx = Math.floor(to.x / TILE), ty = Math.floor(to.y / TILE);
+        if (w.solid(tx, ty)) { const mt = MAT[w.get(tx, ty)]; step(`drive it into the ${mt} under ${L.desc}`, embedJ(ctx, mt, H.mass, matOfThing(ctx, t)), 'fracture energy of what it displaces'); then.push({ k: 'contain', group: '$carried', in: { kind: 'tile', x: tx, y: ty } }); how = `into the ${mt} under ${L.desc}`; }
+        break;
+      }
+      case 'front': to = beside(L, toCaster); how = `before ${L.desc}`; break;
+      case 'behind': to = beside(L, -toCaster); how = `behind ${L.desc}`; break;
+      case 'across': { const b = beside(L, -sideOf(L)); to = { x: b.x - sideOf(L) * 0.9 * m, y: b.y }; how = `across ${L.desc}`; break; }
+      case 'around': to = beside(L, -sideOf(L)); how = `round ${L.desc}`; break;
+      case 'right': to = beside(L, 1); how = `to the right of ${L.desc}`; break;
+      case 'between': to = { x: L.pos.x, y: L.pos.y }; how = `between ${L.desc}`; break;
+      case 'toward': { const d = distM(from, L.pos), k = Math.min(1, 2 / Math.max(d, 0.01)) * Math.max(0, (d - 0.8) / d); to = { x: from.x + (L.pos.x - from.x) * k, y: from.y + (L.pos.y - from.y) * k }; how = `toward ${L.desc}`; break; }
+      case 'through': {
+        const s = sideOf(L), b = beside(L, -s); to = { x: b.x - s * 0.3 * m, y: L.pos.y }; how = `through ${L.desc}`;
+        if (L.type === 'person' || L.type === 'part') { speed = 10; const J = 0.5 * H.mass * speed * speed; say(`It is driven through ${L.desc} with ${J.toFixed(0)} J.`); then.push({ k: 'person', id: L.p.id, op: 'impact', region: L.nodes ? regionOf(L.p.body, L.nodes[0])?.n : 'pectus', J, cause: `${H.name} driven through by ${ctx.caster.name}'s word` }); plan.wardOf = L.p; }
+        else if (L.tiles?.length || L.type === 'tree' || L.type === 'door') { /* bored below, with the rest of the way */ }
+        break;
+      }
+      case 'against': {
+        speed = 10; to = { x: L.pos.x - sideOf(L) * 0.3 * m, y: L.pos.y }; how = `against ${L.desc}`;
+        const J = 0.5 * H.mass * speed * speed;
+        if (L.type === 'person' || L.type === 'part') { then.push({ k: 'person', id: L.p.id, op: 'impact', region: L.nodes ? regionOf(L.p.body, L.nodes[0])?.n : 'pectus', J, cause: `${H.name} dashed against them by ${ctx.caster.name}'s word` }); plan.wardOf = L.p; }
+        say(`It strikes ${L.desc} with ${J.toFixed(0)} J.`);
+        break;
+      }
+      default: { const d0 = distM(from, L.pos), k = Math.max(0, (d0 - 0.8) / Math.max(d0, 0.01)); to = { x: from.x + (L.pos.x - from.x) * k, y: from.y + (L.pos.y - from.y) * k }; how = `to ${L.desc}`; }
+    }
+  } else {
+    // only where it comes from: out of it, away from it, down off it
+    if (srel === 'out' || inS >= 3 && srel !== 'away') {
+      if (S.type === 'person' || S.type === 'part' || H.held?.type === 'person') { const L = S.type === 'pair' ? S.two[0] : S; to = beside(L, Math.sign(casterX - L.pos.x) || 1); }
+      else if (S.type === 'tile' || H.held?.type === 'tile' || refOf(ctx, it.source.lemma)?.startsWith('tile:')) to = surfaceAbove(w, from);
+      else to = beside(S, Math.sign(casterX - S.pos.x) || 1);
+      how = `out of ${S.desc}`;
+    } else if (srel === 'down') { to = beside(S, Math.sign(casterX - S.pos.x) || 1); to.y = Math.max(to.y, from.y); how = `down off ${S.desc}`; }
+    else { const dx = Math.sign(from.x - S.pos.x) || 1; to = { x: from.x + dx * 2 * m, y: from.y }; how = `away from ${S.desc}`; }
+  }
+  // the way there, bored open where it is shut
+  const L = G_ && G_.type !== 'pair' ? G_ : { tiles: [] };
+  const lodged = H.held?.type === 'tile' ? [{ x: Math.floor(from.x / TILE), y: Math.floor(from.y / TILE) }] : [];
+  const pass = { ...L, tiles: [...(L.tiles || []), ...lodged, ...(then.find(f => f.k === 'contain' && f.in.kind === 'tile') ? [then.find(f => f.k === 'contain').in] : []), ...(rel === 'in' && G_?.tiles ? G_.tiles : [])] };
+  const T = { src: H.src };
+  const bore = blocked(w, from, to, pass, T) || rel === 'through' ? solidBetween(w, from, to, pass, T) : [];
   if (bore.length) {
-    plan.notes.push(`The way to ${g.desc} is shut by solid ground: the magic bores through ${bore.length} tile${bore.length > 1 ? 's' : ''} of it.`);
+    say(`The way ${how} is shut by solid ${bore.length > 1 ? 'matter' : bore[0].m}: the magic bores through ${bore.length} tile${bore.length > 1 ? 's' : ''} of it.`);
     step(`bore a way through ${bore.length} tile${bore.length > 1 ? 's' : ''}`, bore.reduce((s, q) => s + (w.mats[q.m]?.break || 300), 0), 'fracture energy');
     bore.forEach(q => plan.fx.push({ k: 'shatter', x: q.x, y: q.y, m: q.m, drops: w.mats[q.m]?.drops || q.m }));
   }
-  for (const [what, J, how] of T.free) step(what, J, how);
-  if (T.pouch) plan.fx.push({ k: 'inv', item: 'lapis', n: -1 });
-  const d = distM(from, to), v = o.speed >= 40 ? 10 : o.speed <= 12 ? 1.5 : 4, rise = Math.max(0, (from.y - to.y) / PXM);
-  step(`carry ${T.person ? T.name : 'the ' + T.name} ${d.toFixed(1)} m ${into ? 'into' : 'to'} ${g.desc} (${T.mass.toFixed(T.mass < 10 ? 1 : 0)} kg at ${v} m/s)`, 0.5 * T.mass * v * v, '½mv² to set it moving');
-  if (rise > 0.05) step(`lift it ${rise.toFixed(1)} m`, T.mass * G * rise, 'mgh');
-  if (t.type === 'person' && t.p !== ctx.caster) plan.wardOf = t.p;
-  plan.fx.push({ k: 'carry', src: T.src, from, to, dur: Math.max(0.35, Math.min(3, d / v)), by: ctx.caster.id, then: [] });
+  const d = distM(from, to), rise = Math.max(0, (from.y - to.y) / PXM);
+  step(`carry ${H.person ? H.name : 'the ' + H.name} ${d.toFixed(1)} m ${how} (${H.mass.toFixed(H.mass < 10 ? 1 : 0)} kg at ${speed} m/s)`, 0.5 * H.mass * speed * speed, '½mv² to set it moving');
+  if (rise > 0.05) step(`lift it ${rise.toFixed(1)} m`, H.mass * G * rise, 'mgh');
+  if (H.person && H.person !== ctx.caster) plan.wardOf = H.person;
+  plan.fx.push({ k: 'carry', src: H.src, from, to, dur: Math.max(0.35, Math.min(3, d / speed)), by: ctx.caster.id, then });
   return true;
+}
+const relWord = (rel) => ({ in: 'in', over: 'on', under: 'under', front: 'before', behind: 'behind', across: 'across', around: 'round', between: 'between', right: 'right of' })[rel] || 'at';
+function matOfThing(ctx, t) { return t.mat || (t.type === 'part' || t.type === 'person' ? 'caro' : t.type === 'stone' ? 'saxum' : 'lignum'); }
+/** Into a thing: a body takes a part it lacks as its own, and anything small lodged in it; the earth and the
+ *  rock are broken to make room; water and fire take anything. */
+function intoOf(ctx, t, H, L, step, plan) {
+  const w = ctx.world, say = (m) => plan.notes.push(m), cause = `${ctx.caster.name}'s word`;
+  if (L.type === 'person' || L.type === 'part') {
+    const q = L.p, whose = q === ctx.caster ? 'your' : `${q.name}'s`;
+    if (H.person) { plan.ok = false; say(`A body cannot be put inside another body.`); return null; }
+    plan.wards = [...(plan.wards || []), q];
+    // a part the body lacks: it takes this one as its own
+    if (H.organ) {
+      let gap = null; walk(q.body.root, x => { if (!gap && (x.n === H.organ) && (x.detached || x.torn)) gap = x; });
+      if (gap) {
+        const r = layeredCost(q.body, gap);
+        for (const x of r.path) if (x !== gap && !x.broken) step(`open ${whose} ${x.n}`, x.brk || 50, 'bond energy');
+        step(`join the ${H.organ} into ${whose} body, in place of the one it lost`, gap.bond || gap.brk || 100, 'bond energy, made whole');
+        say(`${cap(whose)} body lacks a ${H.organ}: this one is joined in its place, and works as its own.`);
+        return { to: personPos(ctx, q), how: `into ${q === ctx.caster ? 'you' : q.name}`, then: [{ k: 'person', id: q.id, op: 'graft', path: gap.path, group: '$carried' }] };
+      }
+    }
+    if (H.mass > 15) { plan.ok = false; say(`${cap(t.desc)} (${H.mass.toFixed(0)} kg) is too big to go inside a body.`); return null; }
+    const region = L.nodes ? regionOf(q.body, L.nodes[0])?.n || 'pectus' : 'pectus';
+    const open = woundWay(q, region);
+    for (const x of open) step(`open ${whose} ${x.n}`, x.brk || 50, 'bond energy');
+    say(`It is lodged inside ${whose} ${region}${H.organ ? `, beside the ${H.organ} ${q === ctx.caster ? 'you have' : 'they have'}` : ''}.`);
+    return { to: personPos(ctx, q), how: `into ${q === ctx.caster ? 'you' : q.name}`, then: [...(open.length ? [{ k: 'person', id: q.id, op: 'break', paths: open.map(x => x.path), cause }] : []), { k: 'contain', group: '$carried', in: { kind: 'person', id: q.id, region } }] };
+  }
+  if (L.type === 'tile' || L.type === 'tree' || L.type === 'treepart') {
+    const tiles = L.tiles?.length ? L.tiles : w.treeTiles(L.tree, 'truncus');
+    const near = [...tiles].sort((a, b) => Math.hypot((a.x + .5) * TILE - H.from.x, (a.y + .5) * TILE - H.from.y) - Math.hypot((b.x + .5) * TILE - H.from.x, (b.y + .5) * TILE - H.from.y))[0];
+    const mt = MAT[w.get(near.x, near.y)], mp = w.mats[mt] || {};
+    const to = { x: (near.x + .5) * TILE, y: (near.y + .5) * TILE };
+    if (mp.fluid || (!w.solid(near.x, near.y) && !L.tree)) return { to, how: `into the ${mt}`, then: [] };
+    if (H.mass > 60 || H.person) {
+      // too big to be driven in: the matter is broken out to make room, and it goes into the hole
+      const room = H.person ? [near, { x: near.x, y: near.y - 1 }] : [near];
+      step(`break out ${room.length} tile${room.length > 1 ? 's' : ''} of ${mt} to make room`, room.reduce((s, q) => s + (w.mats[MAT[w.get(q.x, q.y)]]?.break || 300), 0), 'fracture energy');
+      room.forEach(q => plan.fx.push({ k: 'shatter', x: q.x, y: q.y, m: MAT[w.get(q.x, q.y)], drops: null }));
+      return { to, how: `into the ${mt}`, then: [] };
+    }
+    step(`drive it into the ${mt}`, embedJ(ctx, mt, H.mass, matOfThing(ctx, t)), 'fracture energy of what it displaces');
+    say(L.tree ? 'It is driven into the wood of the tree.' : `It is buried in the ${mt}.`);
+    return { to, how: `into the ${mt}`, then: [{ k: 'contain', group: '$carried', in: L.tree ? { kind: 'tree', id: L.tree.id, x: near.x, y: near.y } : { kind: 'tile', x: near.x, y: near.y } }] };
+  }
+  if (L.type === 'door') {
+    if (H.mass > 5) { plan.ok = false; say(`${cap(t.desc)} is too big to be driven into a door.`); return null; }
+    step('drive it into the wood of the door', embedJ(ctx, 'lignum', H.mass, matOfThing(ctx, t)), 'fracture energy of what it displaces');
+    return { to: L.pos, how: 'into the door', then: [{ k: 'contain', group: '$carried', in: { kind: 'door', id: L.door.id } }] };
+  }
+  if (L.type === 'fire' || L.type === 'air' || L.type === 'light') return { to: L.pos || ctx.cursor, how: `into ${L.desc}`, then: [] };
+  plan.ok = false; say(`${cap(L.desc)} cannot hold ${t.desc} inside it.`); return null;
+}
+/** A part the words name that its body has lost ("cor simulacrī" after it was torn out): made anew in that body. */
+function regrowPart(ctx, np, step, plan) {
+  const owner = resolve(ctx, np.poss, 'use');
+  if (!owner || !['person', 'part'].includes(owner.type)) return null;
+  const p = owner.p; let gap = null;
+  walk(p.body.root, x => { if (!gap && (x.n === np.lemma || x.aka?.includes(np.lemma)) && (x.detached || x.torn)) gap = x; });
+  if (!gap) return null;
+  let kg = 0; walk(gap, x => { kg += x.mass || 0; });
+  const whose = p === ctx.caster ? 'your' : `${p.name}'s`;
+  plan.notes.push(`${cap(whose)} ${np.lemma} is gone from ${p === ctx.caster ? 'your' : 'their'} body: the words name it, so the magic makes it again where it belongs.`);
+  createMatter(plan, step, `a new ${gap.n} in ${whose} body`, Math.max(0.05, kg || gap.mass || 0.3));
+  plan.fx.push({ k: 'person', id: p.id, op: 'regrow', path: gap.path });
+  return { type: 'part', p, ownerP: p, nodes: [gap], regrown: true, tier: 10, desc: `${whose} new ${np.lemma}`, pos: personPos(ctx, p) };
 }
 function intentRole(ctx) { return ctx.intent.agent ? 'vocative' : 'ablative'; }
 function targetHardness(ctx, t) {

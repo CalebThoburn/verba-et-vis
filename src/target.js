@@ -68,10 +68,13 @@ export function rank(ctx, np, act, opts = {}) {
   // end up should not be true already ("in aquam", "sursum": the wood not yet in the water, the one lying low)
   const it = ctx.intent;
   if (it && out.length > 1 && (np === it.patient || (np === it.agent && !it.patient))) {
-    const now = [it.source, it.at].filter(Boolean), then = it.goal ? [it.goal] : [];
+    // with a verb of motion, a place in the accusative is where the thing goes; with any other verb, where it is
+    // ("frange lapidem prope arborem": the stone by the tree)
+    const moving = MOTION.includes(act);
+    const now = [it.source, it.at, it.with, it.without, !moving && it.goal].filter(Boolean), then = moving && it.goal ? [it.goal] : [];
     for (const c of out) {
-      for (const x of now) c.score += locatedIn(ctx, c, x) ? 3 : -1;
-      for (const x of then) if (locatedIn(ctx, c, x)) c.score -= 1;
+      for (const x of now) c.score += placeFit(ctx, c, x);
+      for (const x of then) if (placeFit(ctx, c, x) >= 3) c.score -= 1;
     }
     const ys = out.map(c => c.pos.y), ds = out.map(c => c.dist);
     const adv = { up: (c) => c.pos.y >= Math.max(...ys) - 1, down: (c) => c.pos.y <= Math.min(...ys) + 1, far: (c) => c.dist <= Math.min(...ds) + 1e-6, near: (c) => c.dist >= Math.max(...ds) - 1e-6 };
@@ -88,12 +91,92 @@ export function rank(ctx, np, act, opts = {}) {
   out.sort((a, b) => b.score - a.score || a.dist - b.dist);
   return out;
 }
+export const MOTION = ['move', 'push', 'pull', 'raise', 'fall', 'throw', 'detach', 'flow', 'create'];
+/** How well the candidate stands where a phrase puts it: 3 if it does, 1 if near enough to be meant, -1 if not.
+ *  in/ex: inside it (a part of a body, a thing lodged in it, buried, under water); ad, prope: beside it;
+ *  super/suprā, sub/īnfrā: above, below; ante, post, trāns: on the speaker's side of it, or the far side;
+ *  inter: between two; cum: with it; sine: away from it. */
+export function placeFit(ctx, c, x) {
+  const rel = x.rel || 'in';
+  if (rel === 'without') return placeFit(ctx, c, { ...x, rel: 'with' }) >= 1 ? -1 : 3;
+  if (['in', 'out', 'at', 'with', 'away', 'down'].includes(rel) && x.self) return c.ownerP === ctx.caster && c.type !== 'piece' || inside(ctx, c)?.p === ctx.caster ? 3 : distM(center(ctx.caster), c.pos) < 1.5 ? 1 : -1;
+  const ref = x.self ? null : refOf(ctx, x.lemma);
+  if (ref?.startsWith('tile:') && ['in', 'out'].includes(rel) && !c.tiles?.length && !ctx.world?.mats[ref.slice(5)]?.fluid) {
+    // in solid ground only when buried in it: what lies on the earth is not in it
+    const k = inside(ctx, c), mat = ref.slice(5);
+    return k?.type === 'tile' && (k.mat === mat || (mat === 'terra' && k.mat === 'herba')) ? 3 : -1;
+  }
+  if (ref?.startsWith('tile:') && ['in', 'out', 'at', 'under', 'with', 'down'].includes(rel)) return locatedIn(ctx, c, x) ? 3 : -1;
+  const hosts = x.self ? [asSelf(ctx)] : candidates(ctx, x, 'use').filter(h => !same(h, c));
+  if (!hosts.length) return -1;
+  if (rel === 'between') {
+    const pair = x.and ? [hosts[0], (x.and.self ? [asSelf(ctx)] : candidates(ctx, x.and, 'use'))[0]].filter(Boolean) : hosts.sort((p, q) => distM(p.pos, c.pos) - distM(q.pos, c.pos)).slice(0, 2);
+    if (pair.length < 2) return -1;
+    const [a, b] = pair;
+    return (c.pos.x - a.pos.x) * (c.pos.x - b.pos.x) < 0 && Math.abs(c.pos.y - (a.pos.y + b.pos.y) / 2) < 2 * PXM_T ? 3 : -1;
+  }
+  const casterX = center(ctx.caster).x;
+  let best = -1;
+  for (const h of hosts) {
+    const E = extentOf(ctx, h), d = distM(h.pos, c.pos), over = c.pos.x > E.x0 - 8 && c.pos.x < E.x1 + 8, side = Math.sign(c.pos.x - h.pos.x), near = Math.abs(c.pos.x - h.pos.x) / PXM_T < 4 && c.pos.y > E.y0 - 2 * PXM_T && c.pos.y < E.y1 + 1 * PXM_T;
+    let f = -1;
+    switch (rel) {
+      case 'in': case 'out': f = holds(ctx, h, c) ? 3 : d < 1.2 ? 1 : -1; break;
+      case 'at': case 'around': case 'with': case 'away': f = holds(ctx, h, c) || d < 1.5 ? 3 : d < 3 ? 1 : -1; break;
+      case 'down': f = holds(ctx, h, c) || (over && c.pos.y < E.y0 + 8) ? 3 : d < 1.5 ? 1 : -1; break;
+      case 'over': f = over && c.pos.y < E.y0 ? 3 : -1; break;
+      case 'under': f = over && c.pos.y > E.y1 ? 3 : -1; break;
+      case 'front': f = side === Math.sign(casterX - h.pos.x) && near ? 3 : -1; break;
+      case 'behind': case 'across': f = side === -Math.sign(casterX - h.pos.x) && near ? 3 : -1; break;
+      case 'right': f = side > 0 && near ? 3 : -1; break;
+      default: f = d < 1.5 ? 1 : -1;
+    }
+    best = Math.max(best, f);
+  }
+  return best;
+}
+const asSelf = (ctx) => ({ type: 'person', p: ctx.caster, pos: center(ctx.caster), desc: 'you' });
+const same = (a, b) => a === b || (a.type === b.type && ((a.p && a.p === b.p && a.type === 'person') || (a.group && a.group === b.group) || (a.door && a.door === b.door && a.type === 'door') || (a.tree && a.tree === b.tree && a.type === 'tree')));
+/** What holds a thing now, if anything: the body it is part of or lodged in, the ground it is buried in, the
+ *  door or tree it is driven into. Where it came from is another matter (ownedBy: the genitive). */
+export function inside(ctx, c) {
+  if (c.type === 'part') return { type: 'person', p: c.p, pos: personPos(ctx, c.p), desc: c.p === ctx.caster ? 'your body' : `${c.p.name}'s body` };
+  const into = c.type === 'piece' && c.piece?.inside;
+  if (!into) return null;
+  if (into.kind === 'person') { const p = ctx.persons.find(q => q.id === into.id); return p ? { type: 'person', p, region: into.region, pos: personPos(ctx, p), desc: p === ctx.caster ? 'you' : p.name } : null; }
+  if (into.kind === 'tile') { const m = MAT[ctx.world.get(into.x, into.y)]; return { type: 'tile', mat: m, tiles: [{ x: into.x, y: into.y }], pos: tileC(into), desc: `the ${m}` }; }
+  if (into.kind === 'door') { const d = ctx.world.doors.find(q => q.id === into.id); return d ? { type: 'door', door: d, pos: doorCenter(d), desc: 'the door' } : null; }
+  if (into.kind === 'tree') { const t = ctx.world.trees.find(q => q.id === into.id); return t ? { type: 'tree', tree: t, pos: tileC(into), desc: 'the tree' } : null; }
+  return null;
+}
+/** Does h hold c inside it? */
+function holds(ctx, h, c) {
+  const k = inside(ctx, c);
+  if (!k) return h.type === 'treepart' && c.type === 'treepart' && h.tree === c.tree;
+  if (k.type === 'person') return (h.type === 'person' || h.type === 'part') && h.p === k.p;
+  if (k.type === 'tile') return h.type === 'tile' && h.tiles?.some(q => q.x === k.tiles[0].x && q.y === k.tiles[0].y) || (h.type === 'tile' && h.mat === k.mat && distM(h.pos, k.pos) < 1);
+  if (k.type === 'door') return h.type === 'door' && h.door === k.door;
+  if (k.type === 'tree') return (h.type === 'tree' || h.type === 'treepart') && h.tree === k.tree;
+  return false;
+}
+/** The box a thing fills, in pixels. */
+export function extentOf(ctx, c) {
+  const box = (pts) => ({ x0: Math.min(...pts.map(q => q.x)), x1: Math.max(...pts.map(q => q.x)), y0: Math.min(...pts.map(q => q.y)), y1: Math.max(...pts.map(q => q.y)) });
+  if (c.tiles?.length) return box(c.tiles.flatMap(q => [{ x: q.x * TILE, y: q.y * TILE }, { x: (q.x + 1) * TILE, y: (q.y + 1) * TILE }]));
+  if (c.type === 'tree') { const ts = ['radix', 'truncus', 'ramus', 'frons'].flatMap(pt => ctx.world.treeTiles(c.tree, pt)); if (ts.length) return box(ts.flatMap(q => [{ x: q.x * TILE, y: q.y * TILE }, { x: (q.x + 1) * TILE, y: (q.y + 1) * TILE }])); }
+  if (c.type === 'person' || c.type === 'part') { const p = c.p; if (!p.body?.dead || !ctx.debris) return { x0: p.x, x1: p.x + p.w, y0: p.y, y1: p.y + p.h }; }
+  if (c.type === 'piece' && c.piece?.pts && !c.piece.inside) return box(ctx.debris.list.filter(q => q.group === c.group).flatMap(q => q.pts));
+  if (c.type === 'door') return { x0: c.pos.x - 4, x1: c.pos.x + 4, y0: c.pos.y - 24, y1: c.pos.y + 24 };
+  return { x0: c.pos.x - 6, x1: c.pos.x + 6, y0: c.pos.y - 6, y1: c.pos.y + 6 };
+}
 /** Is the candidate in, or at, what a phrase names? In a material when a tile of it touches the thing ("in aquā");
  *  in anything else when it is a part of it or lies within a body's length of it ("ex hoste", "dē arbore"). */
-function locatedIn(ctx, c, x) {
+export function locatedIn(ctx, c, x) {
   const { world } = ctx;
   if (x.self) return c.ownerP === ctx.caster || distM(center(ctx.caster), c.pos) < 1.2;
+  const k = inside(ctx, c);
   const ref = refOf(ctx, x.lemma);
+  if (ref?.startsWith('tile:') && k?.type === 'tile') { const mat = ref.slice(5); return k.mat === mat || (mat === 'terra' && k.mat === 'herba'); }
   if (ref?.startsWith('tile:') && world) {
     const mat = ref.slice(5), want = mat === 'terra' ? [M.terra, M.herba] : [M[mat]];
     const spots = (c.tiles?.length ? c.tiles : [{ x: Math.floor(c.pos.x / TILE), y: Math.floor(c.pos.y / TILE) }]).slice(0, 40);
@@ -104,7 +187,7 @@ function locatedIn(ctx, c, x) {
     return false;
   }
   const hosts = candidates(ctx, x, 'use').filter(h => h !== c);
-  return hosts.some(h => ownedBy(c, h) || distM(h.pos, c.pos) < 1.2);
+  return hosts.some(h => holds(ctx, h, c) || distM(h.pos, c.pos) < 1.2);
 }
 /** Roughly how much there is of a candidate, in kg: enough to tell the big from the small. */
 function massOf(c) {
@@ -137,7 +220,12 @@ function colorOf(c) {
 }
 const broken = (body) => { let b = false; walk(body.root, x => { if (x.broken && !['tunica', 'capillus'].includes(x.n)) b = true; }); return b; };
 
+/** The genitive: a thing is X's if it is part of X, or came from X (a heart torn out is still Simulacrum's heart,
+ *  a plank of a broken door the door's, a log of a felled tree the tree's). */
 function ownedBy(c, o) {
+  const from = c.type === 'piece' ? String(c.group || '') : '';
+  if (from && o.type === 'door' && from.startsWith(o.door.id + ':')) return true;
+  if (from && (o.type === 'tree' || o.type === 'treepart') && from.startsWith(o.tree.id + ':')) return true;
   if (o.type === 'person') return c.ownerP === o.p;
   if (o.type === 'part') return c.ownerP === o.p && (!c.nodes || c.nodes.every(n => o.nodes.some(on => n.path.startsWith(on.path + '/') || regionOf(o.p.body, on) === regionOf(o.p.body, n))));
   if (o.type === 'door') return c.door === o.door;
@@ -267,7 +355,9 @@ function candidates(ctx, np, act) {
       seen.add(pc.group);
       const exact = names[0] === want || pc.name === want;
       add({ type: 'piece', group: pc.group, piece: pc, mat: pc.mat, mass: ctx.debris.list.filter(q => q.group === pc.group).reduce((s, q) => s + q.mass, 0), ownerP: pc.owner ? persons.find(p => p.id === pc.owner) : null,
-        tier: exact ? PIECE : COMPONENT, desc: `a loose ${pc.name === 'lignum' ? 'plank' : pc.name}${pc.owner ? ` (${label(ctx, persons.find(p => p.id === pc.owner) || { name: '?' })})` : ''}`, pos: ctx.debris.center(pc) });
+        tier: exact ? PIECE : COMPONENT, desc: `${pc.inside ? 'the' : 'a loose'} ${pc.name === 'lignum' ? 'plank' : pc.name}${pc.owner ? ` (${label(ctx, persons.find(p => p.id === pc.owner) || { name: '?' })})` : ''}`, pos: ctx.debris.center(pc) });
+      const c = all[all.length - 1];
+      if (c?.group === pc.group && pc.inside) { const k = inside(ctx, c); if (k) { c.pos = k.pos; c.desc += ` inside ${k.desc}`; } }
     }
   }
 

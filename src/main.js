@@ -200,6 +200,7 @@ function applyFx(list, from) {
       }
       case 'tree': treeFx(f); break;
       case 'carry': carryFx(f, from); break;
+      case 'contain': for (const q of wreck.list) if (q.group === f.group) { q.inside = f.in; q.carry = null; } break;
       case 'proj': projs.push({ id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, mass: f.mass, kind: f.kind, mat: f.mat, owner: f.owner, life: 6 }); break;
       case 'light': lights.push({ x: f.x, y: f.y, P: f.P, until: time + f.dur, attach: f.attach }); break;
       case 'unlight': { let bi = -1, bd = 1e9; lights.forEach((l, i) => { const d = Math.hypot(l.x - f.x, l.y - f.y); if (d < bd) { bd = d; bi = i; } }); if (bi >= 0) lights.splice(bi, 1); break; }
@@ -207,6 +208,7 @@ function applyFx(list, from) {
       case 'person': {
         const p = persons.get(f.id); if (!p) break;
         if (f.op === 'detach' && f.toward) f.paths.forEach(path => { const n = byPath(p.body, path); if (n) organFalls(p, n, f.toward); });
+        if (f.op === 'graft') wreck.removeGroup(f.group);
         if (f.op === 'rejoin' || f.op === 'lose') wreck.list.filter(q => q.owner === p.id && (q.path === f.path)).forEach(q => wreck.removeGroup(q.group));
         if (!authoritative(p)) break;          // the owner applies it and reports their new state
         personFx(p, f, from);
@@ -232,6 +234,7 @@ function personFx(p, f, from) {
     case 'supply': p.body.supply[f.of] = Math.max(p.body.supply[f.of] || 0, time) + f.s; delete p.body.since[f.of]; break;   // magic does a part's work
     case 'purge': p.body.purged = true; break;
     case 'mend': mend(p.body, f.paths.map(path => byPath(p.body, path)).filter(Boolean)); break;
+    case 'graft': case 'regrow': { const n = byPath(p.body, f.path); if (n) { rejoin(p.body, n); walk(n, x => { x.broken = false; x.torn = false; }); } break; }
     case 'rejoin': { const n = byPath(p.body, f.path); if (n && rejoin(p.body, n)) { const seg = REGION_SEG[n.path] || (n.path === 'homo/collum' ? 'caput' : null); if (seg) wreck.removeGroup(`limb:${p.id}:${p.deaths}:${seg}`); } break; }
     case 'lose': { const n = byPath(p.body, f.path); if (n) walk(n, x => { x.torn = false; }); break; }
     case 'glide': p.glide = { from: { x: p.x, y: p.y }, to: { x: f.to.x - p.w / 2, y: f.to.y - p.h / 2 }, t0: time, dur: f.dur }; p.vx = 0; p.vy = 0; break;
@@ -241,7 +244,7 @@ function personFx(p, f, from) {
   if (f.op === 'stun') p.events.fall = time;
   if (f.op === 'detach' && !was) { const pose = poseOf(p, time), look = lookOf(p); f.paths.forEach(path => { const n = byPath(p.body, path); if (n) limbFalls(p, n, pose, look); }); }
   p.lastHitBy = from;
-  afterHarm(p, was, from, ['mend', 'rejoin', 'heal', 'reflow', 'supply', 'purge'].includes(f.op));
+  afterHarm(p, was, from, ['mend', 'rejoin', 'heal', 'reflow', 'supply', 'purge', 'graft', 'regrow'].includes(f.op));
 }
 /** After anything happens to a body: wards that watch it fire first, then the body is judged dead or alive. */
 function afterHarm(p, was, by, mending) {
@@ -298,11 +301,21 @@ function corpseFalls(p, pose) {
   wreck.fromPerson(id, p, pose, look, keys, { x: p.vx, y: p.vy }, { corpse: true });
   p.corpseId = id;
 }
+/** A part torn out to be carried: the limb already fallen from the body, or the organ, made a piece of flesh. */
+function bodypartGroup(src, at) {
+  const p = persons.get(src.pid); if (!p) return null;
+  const key = REGION_SEG[src.path] || (src.path === 'homo/collum' ? 'caput' : null);
+  if (key) { const id = `limb:${p.id}:${p.deaths}:${key}`; return wreck.get(id) ? id : null; }
+  const n = byPath(p.body, src.path); if (!n) return null;
+  const pc = wreck.add(wreck.rod(src.id, src.id, at.x, at.y, 3, 'organ', {}, n.n, n.mass || 0.3, 0, null, 'caro'));
+  pc.owner = p.id; pc.path = n.path;
+  return src.id;
+}
 /** An organ torn out whole: a small piece of the same flesh, flung toward whoever tore it. */
 function organFalls(p, node, toward) {
   if (REGION_SEG[node.path] || node.path === 'homo/collum') return;
-  const id = `organ:${p.id}:${p.deaths}:${node.path}`;
-  if (wreck.get(id)) return;
+  let id = `organ:${p.id}:${p.deaths}:${node.path}`;
+  while (wreck.get(id)) id += "'";                 // a heart made again and torn out again is another heart
   const c = { x: p.x + 6, y: p.y + 18 };
   const tw = toward || { x: c.x + (Math.random() - .5) * 40, y: c.y };
   const pc = wreck.add(wreck.rod(id, id, c.x, c.y, 3, 'organ', {}, node.n, node.mass || 0.3, 0, null, 'caro'));
@@ -333,10 +346,19 @@ function treeFx(f) {
   }
   t.dead = true;
 }
+/** Where a thing lodged inside another is: in a body (its corpse, once dead), in the ground, a door, a tree. */
+function whereIn(k) {
+  if (k.kind === 'person') { const p = persons.get(k.id); if (!p) return null; const c = p.deadT > 0 && p.corpseId && wreck.get(p.corpseId); return c ? wreck.center(c) : { x: p.x + p.w / 2, y: p.y + p.h * 0.35 }; }
+  if (k.kind === 'tile' || k.kind === 'tree') return world.solid(k.x, k.y) || world.get(k.x, k.y) !== M.air ? { x: (k.x + .5) * TILE, y: (k.y + .5) * TILE } : null;
+  if (k.kind === 'door') { const d = world.doors.find(x => x.id === k.id); return d && !d.broken ? (d.attached ? { x: d.x * TILE + 8, y: d.y * TILE + 24 } : { x: d.px + 8, y: d.py + 24 }) : null; }
+  return null;
+}
 function carryFx(f, from) {
   const src = f.src || {}, id = f.id || `carry:${time}`;
-  const then = (f.then || []).map(x => x.k === 'shatterCarried' ? { ...x, group: src.kind === 'debris' ? src.group : id } : x);
+  const group = src.kind === 'debris' ? src.group : src.kind === 'bodypart' ? bodypartGroup(src, f.from) : id;
+  const then = (f.then || []).map(x => x.k === 'shatterCarried' ? { ...x, group } : x.group === '$carried' ? { ...x, group } : x);
   switch (src.kind) {
+    case 'bodypart': if (group) wreck.carryGroup(group, f.from, f.to, time, f.dur); break;
     case 'tile': { const m = world.get(src.x, src.y); world.set(src.x, src.y, M.air); wreck.fromTile(src.x, src.y, m, MAT[m], (src.x * 7 + src.y * 13) % atlas.VARIANTS, id, { m: comp.materials[MAT[m]]?.drops || MAT[m], n: 1 }, (comp.materials[MAT[m]]?.density || 1000) * TILE_M ** 3); wreck.carryGroup(id, f.from, f.to, time, f.dur); break; }
     case 'stone': wreck.stone(id, f.from.x, f.from.y); wreck.carryGroup(id, f.from, f.to, time, f.dur); break;
     case 'debris': wreck.carryGroup(src.group, f.from, f.to, time, f.dur); break;
@@ -936,7 +958,7 @@ function updateThings(dt) {
     }
   }
   runTimeline();
-  wreck.update(dt, (x, y) => world.solid(Math.floor(x / TILE), Math.floor(y / TILE)), time);
+  wreck.update(dt, (x, y) => world.solid(Math.floor(x / TILE), Math.floor(y / TILE)), time, whereIn);
   // walking over loose pieces picks them up (a whole tile's quarters at once)
   if (!me.body.dead && (me.status?.hands ?? 2) > 0) {
     for (const pc of wreck.list) {

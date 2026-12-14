@@ -79,12 +79,18 @@ export class Wreckage {
   carryGroup(group, from, to, t0, dur) {
     for (const p of this.list) if (p.group === group || (Array.isArray(group) && group.includes(p.group))) {
       const c = this.center(p), off = { x: c.x - from.x, y: c.y - from.y };
-      p.carry = { from: c, to: { x: to.x + off.x * 0.5, y: to.y + off.y * 0.5 }, t0, dur }; p.sleep = 0;
+      p.carry = { from: c, to: { x: to.x + off.x * 0.5, y: to.y + off.y * 0.5 }, t0, dur }; p.sleep = 0; delete p.inside;
     }
   }
   /** Verlet step with tile collisions; pieces at rest fall asleep and wake when the ground goes. */
-  update(dt, solidAt, now) {
+  update(dt, solidAt, now, whereIn) {
     for (const p of this.list) {
+      // a thing lodged inside another goes where that goes, unseen; when what held it is gone, it is loose again
+      if (p.inside && !p.carry) {
+        const at = whereIn?.(p.inside);
+        if (!at) { delete p.inside; p.sleep = 0; p.still = 0; }
+        else { const c = this.center(p); for (const q of p.pts) { q.x += at.x - c.x; q.y += at.y - c.y; q.px = q.x; q.py = q.y; } continue; }
+      }
       if (p.carry) {
         const u = Math.min(1, (now - p.carry.t0) / p.carry.dur), c = this.center(p);
         const tx = p.carry.from.x + (p.carry.to.x - p.carry.from.x) * u, ty = p.carry.from.y + (p.carry.to.y - p.carry.from.y) * u - Math.sin(u * Math.PI) * 6;
@@ -120,7 +126,7 @@ export class Wreckage {
     }
   }
   draw(g) {
-    for (const p of this.list) for (const s of p.segs) drawSeg(g, p.pts[s.a], p.pts[s.b], s.kind, p.look, s.key, s.extra || {});
+    for (const p of this.list) if (!p.inside) for (const s of p.segs) drawSeg(g, p.pts[s.a], p.pts[s.b], s.kind, p.look, s.key, s.extra || {});
   }
 }
 export { SEG_NAMES };
