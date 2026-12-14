@@ -563,7 +563,7 @@ export class Lexicon {
         if (b === 'sum' || b === 'fio' || b === 'possum') { e.defd = true; continue; }
         const d = D.verba[b];
         if (basic) { e.defd = true; e.basic = true; e.act = BASIC_ACT[b] || null; e.acts = e.act ? [[e.act]] : null; continue; }
-        if (d) { const o0 = d.opts?.[0]?.[0]?.op; e.defVoice = o0?.voice || null; e.defObj = o0?.obj?.slot ? 'slot' : o0?.obj?.l || null; }
+        if (d) { const o0 = d.opts?.[0]?.[0]?.op; e.defOp = o0 || null; e.defVoice = o0?.voice || null; e.defObj = o0?.obj?.slot ? 'slot' : o0?.obj?.l || null; }
         // a verb whose definition has a place for another ("ab aliquō", "aliquid") takes an object, whatever the old
         // dictionary said ("fugere: sē ab aliquō celeriter movēre": "fuge hostem")
         if (d && e.intr && (d.opts || []).some(seq => seq.some(o => JSON.stringify(o.op || {}).includes('"slot":"O"')))) e.intr = false;

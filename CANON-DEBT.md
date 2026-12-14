@@ -20,6 +20,20 @@ Do not add to this list. When you remove one, delete its line.
 - **src/sprites.js.** The surface sheen and alpha of `aqua`. This should come from the matter state (liquid) and the colour, for every liquid.
 - **src/debris.js `SEG_NAMES`.** Names of body parts for the pieces of a broken body. This should come from compositions.src.json.
 - **src/main.js.** `'aqua'` is the fallback stuff for a body's held water when nothing recorded what went in.
+- **src/wards.js: what a ward watches for, outside motion verbs.** Motion verbs (definition "X movērī" or "sē … movēre") are now judged clause by clause from their definitions (`motionOf` / `motionValue`). Everything else still goes through hand-made *kinds*:
+  - `KINDS`: about 540 verbs with no definition are watched through English regexes on their glosses (`watch`, set by tools/assign_meanings.mjs). The player never sees those glosses as definitions.
+  - `HAND_KIND` is a table keyed by lemma, used for verbs that have no definition, or whose act maps to nothing.
+  - `SELF_KIND`, `FIXED_KIND`, `OBJ_KIND` and `kindValue` map a definition's first act to a hand-written test. Only the act is read; the rest of the definition is not. Affected verbs:
+    - *dormīre* ("nōn sentīre et nōn movērī") is watched as stunned;
+    - *vidēre*, *audīre*, *loquī* and *spīrāre* use hand-written tests;
+    - *ferīre* is watched as "was hit";
+    - *crēscere* ("magis magnum fierī") is wrongly watched as "go".
+  - `OUTER` is a list of body-part lemmas that count as the outside of a body when touched.
+  - The fix: judge every defined verb's definition as the motion verbs now are (*sentīre*, *facere*, *mūtārī*, *esse* … as basic words with stated rules), and define the undefined verbs.
+- **src/wards.js motion rules.** Not yet read from a definition:
+  - *in aliam partem* (turning), *circā*, *inter*, *suprā*, *trāns*;
+  - *per* anything that is not a gas.
+  In these cases only the motion itself is checked.
 - **Becoming a plant.** By their definitions plants have an *anima* (*arbor*: "rēs vīva"; *vīvus*: "quī animam habet"). So by the rule for becoming, a person made into a tree should live on as the tree. But the magic cannot yet make a living tree: it makes a log. Until it can, becoming a plant unmakes the person.
 - **Bodies of other kinds.** Only kinds in compositions.src.json `animalia` that also have a definition can be given to a person; at present that is *canis* and *homo*.
 

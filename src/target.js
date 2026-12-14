@@ -274,6 +274,8 @@ function matOf(c) {
 const COLOR = { terra: 'brown', herba: 'green', frons: 'green', harena: 'yellow', saxum: 'white', lignum: 'brown', arbor: 'brown', radix: 'brown', ramus: 'brown', aqua: 'blue', ferrum: 'black', argentum: 'white', aurum: 'yellow', caro: 'red' };
 let COLOR_D = null, STATUS_D = null;
 /** The definitions' own colours and states (definitiones.json: color, status). */
+/** A stuff's state of matter by its definition (liquid, gas, solid), or null. */
+export function statusOf(l) { return STATUS_D?.[l] || null; }
 export function useDefinitions(D) { COLOR_D = D?.color || null; STATUS_D = D?.status || null; }
 function colorOf(c) {
   // a thing given a colour by the magic has that colour

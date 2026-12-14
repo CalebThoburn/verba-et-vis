@@ -183,6 +183,18 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## Wards on motion verbs read the verb's definition
+
+A ward on a motion verb (one defined as "X movērī", or "sē … movēre") watches for exactly what the definition says, clause by clause:
+- **fluere** ("sicut aqua movērī"): the thing moves as water moves. A liquid moves as drops in flight.
+  - *sī aqua fluat* fires whenever any water is poured, spilled or thrown.
+  - *sī sanguis Simulācrī fluat* fires when his blood leaves his body.
+  - *sī Simulācrum fluat* does not fire just because he is bleeding: a man does not move as water does.
+- **cadere** ("deōrsum movērī") is moving downward. **currere** ("celeriter movērī") is moving fast.
+- **ambulāre** ("crūribus movērī") needs whole legs carrying the body.
+- **īre ad** ("sē ad aliquid movēre") means within the thing's range. **fugere** ("sē ab aliquō celeriter movēre") means fast, away from it, and out of its range.
+- **stāre** ("nōn movērī") means not moving.
+
 ## Becoming another creature
 
 When one thing becomes another, what both have is kept.

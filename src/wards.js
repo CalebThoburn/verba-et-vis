@@ -2,8 +2,8 @@
 //   subjunctive  -> standing: whenever X comes to be true (or happens), Y is cast, and the warder pays for Y then
 //   indicative   -> once: X is checked now; if it is true, Y is cast now
 // X is bound to a particular thing when the ward is made (your heart, that door), and watched from then on.
-import { byPath, walk, status } from './body.js';
-import { resolve, rank, inView } from './target.js';
+import { byPath, walk, status, partsNamed } from './body.js';
+import { resolve, rank, inView, statusOf, gapM, extentOf, NEAR_M } from './target.js';
 import { W } from './world.js';
 
 const EVENT = { throw: 'hit', move: 'move', fall: 'fall', raise: 'move' };   // things that happen, rather than states that hold
@@ -54,6 +54,7 @@ const FIXED_KIND = { drink: 'drink', blow: 'blow', kill: 'die', light: 'shine', 
 //   it acts on something: the state of that thing is watched (null), except a blow, felt by what is struck
 const OBJ_KIND = { strike: 'hit', heat: 'warm', wake: 'wake', grow: 'grow' };
 export function verbKind(lex, lemma) {
+  if (motionOf(lex, lemma)) return null;          // judged clause by clause from its definition (motionValue)
   const e = lex?.entries.get(lemma), first = e?.defd ? e.acts?.[0]?.[0] : null;
   if (first) {
     const map = e.defVoice === 'pas' || !e.defObj ? SELF_KIND : e.defObj === 'slot' ? OBJ_KIND : FIXED_KIND;
@@ -98,6 +99,7 @@ function shape(ctx, A, cand, agent, goal, kind) {
   const active = A.voice !== 'pas';
   const subj = agent || (active && !agent && A.person === 1 && cand ? { type: 'person', p: ctx.caster, desc: 'you' } : null);
   return { cand, agent, goal, act: A.baseAction, verb: A.verb, kind, neg: !!A.neg, desc: cand?.desc || agent?.desc || 'anyone', keys: thingKeys(cand), agentId: agent?.p?.id || null,
+    motion: motionOf(ctx.lex, A.verb), anyStuff: !!cand?.mat && !!A.patient && !narrowed(A.patient), source: A.source ? resolve(ctx, A.source, A.baseAction) : null,
     active, subj, subjKeys: contactKeys(subj, A.agent), objKeys: contactKeys(cand, A.patient), goalKeys: contactKeys(goal, A.goal), np: A.patient };
 }
 export function bindCondition(ctx, A) {
@@ -159,6 +161,78 @@ function deedValue(b, ctx) {
   }
   return t;
 }
+// ------------------------------------------------------------ motion, read from the definition
+// A verb whose definition is the thing's own motion ("X movērī", or "sē … movēre") is watched as exactly that
+// motion, clause by clause, with the rules of the basic words the player reads:
+//   movērī              the thing moves (a body faster than a walk's start; a stuff while drops of it are in flight)
+//   nōn                 it does not move
+//   sicut X             it moves as X moves: in X's state of matter (a liquid moves as drops in flight, poured)
+//   sursum / deōrsum    upward / downward;  celeriter fast;  retrō backward;  ante forward
+//   X-ō (a part)        by its own X: the part is whole, and it is what carries the body (on the ground, or leaving it upward)
+//   per X (a gas)       through the air: nothing under it
+//   ad O / in O         it is within O's range (rule 8) / inside O;   ab O / ex O   it moves away and is out of O's range
+export function motionOf(lex, lemma) {
+  const op = lex?.entries.get(lemma)?.defOp;
+  if (!op || bare(op.v) !== 'moueo' || !(op.voice === 'pas' || op.obj?.slot === 'S')) return null;
+  const pp = (ps) => (op.pps || []).filter(x => ps.includes(bare(x.p)));
+  return { neg: !!op.neg, advs: (op.advs || []).map(bare), manner: op.manner?.l || null, by: op.abl?.l || null,
+    via: pp(['per'])[0]?.a?.l || null, to: pp(['ad']).length > 0, into: pp(['in']).length > 0, from: pp(['ab', 'a', 'abs', 'ex', 'e']).length > 0,
+    toSpeaker: pp(['ad']).some(x => x.a?.l === 'locutor') };
+}
+const FAST = 160, MOVING = 30;     // px/s
+/** What of the thing is moving now: a list of { x, y, vx, vy, liquid, p }; [] if it is still; null if the world cannot tell. */
+function movers(b, ctx) {
+  const c = b.cand; if (!c) return null;
+  const drops = ctx.liquids?.drops || [];
+  const flying = (f) => drops.filter(d => !(d.delay > 0) && f(d)).map(d => ({ x: d.x, y: d.y, vx: d.vx, vy: d.vy, liquid: true }));
+  const near = (d) => gapM(ctx, d, c) <= NEAR_M;
+  // a stuff: its drops in flight (anywhere, for "any aqua"; near it, for this pool)
+  if (c.mat && ['pool', 'tile'].includes(c.type)) return flying(d => d.mat === c.mat && (b.anyStuff || near(d)));
+  if (c.type === 'person' || c.type === 'part') {
+    const p = ctx.persons.find(q => q.id === c.p.id) || c.p;
+    // a liquid of the body moves when it leaves it: its drops, and the bleeding the body shows
+    const liq = c.type === 'part' ? c.nodes.filter(n => ['liquid', 'gas'].includes(statusOf(n.n))) : [];
+    if (liq.length) {
+      const own = flying(d => liq.some(n => n.n === d.mat) && String(d.src || '').startsWith(p.id));
+      if (!own.length && status(p.body).bleeding > 0) own.push({ x: p.x + 6, y: p.y + 22, vx: 0, vy: 60, liquid: true });
+      return own;
+    }
+    if (c.type === 'part' && c.nodes.every(n => n.detached)) return null;
+    const v = Math.hypot(p.vx || 0, p.vy || 0);
+    return !p.body.dead && (v > MOVING || p.glide) ? [{ x: p.x + 6, y: p.y + 22, vx: p.vx || 0, vy: p.vy || 0, p }] : [];
+  }
+  if (c.type === 'piece') { const pc = ctx.debris?.list.find(q => q.group === c.group); if (!pc) return null; const at = ctx.debris.center(pc); return pc.sleep ? [] : [{ ...at, vx: pc.vx || 0, vy: pc.vy || 0 }]; }
+  return null;
+}
+export function motionValue(b, ctx, M) {
+  let ms = movers(b, ctx);
+  if (ms === null) return null;
+  const st = M.manner ? statusOf(M.manner) : null;
+  ms = ms.filter(m => {
+    if (st === 'liquid' && !m.liquid) return false;               // sicut aqua: as a liquid moves
+    for (const a of M.advs) {
+      if (a === 'sursum' && !(m.vy < -40)) return false;
+      if (a === 'deorsum' && !(m.vy > 40)) return false;
+      if (a === 'celeriter' && Math.hypot(m.vx, m.vy) < FAST) return false;
+      if ((a === 'retro' || a === 'ante') && m.p && Math.sign(m.vx || 0) !== (a === 'ante' ? 1 : -1) * (m.p.face || 1)) return false;
+    }
+    if (M.by && m.p) {                                            // by its own part: whole, and carrying it
+      const whole = partsNamed(m.p.body, M.by).some(n => !n.detached);
+      if (!whole || !(m.p.onGround || m.vy < -40)) return false;
+    }
+    if (M.via && statusOf(M.via) === 'gas' && m.p && m.p.onGround) return false;
+    const g = b.goal || (M.toSpeaker ? { type: 'person', p: ctx.caster } : null);
+    if (M.to && g) { if (gapM(ctx, m, g) > NEAR_M) return false; }
+    if (M.into && g) { const E = extentOf(ctx, g); if (m.x < E.x0 || m.x > E.x1 || m.y < E.y0 || m.y > E.y1) return false; }
+    if (M.from && b.source) {
+      if (gapM(ctx, m, b.source) <= NEAR_M) return false;
+      const s = extentOf(ctx, b.source), sx = (s.x0 + s.x1) / 2, sy = (s.y0 + s.y1) / 2;
+      if ((m.x - sx) * m.vx + (m.y - sy) * m.vy <= 0) return false;  // and going away
+    }
+    return true;
+  });
+  return M.neg ? ms.length === 0 : ms.length > 0;
+}
 /** States of the kinds of verb the world knows; null if this kind has none for this thing. */
 const near = 3, far = 10, sight = 30;
 function posOf(c, ctx) {
@@ -196,7 +270,6 @@ function kindValue(b, ctx) {
     case 'live': return p ? !p.body.dead : null;
     case 'breathe': return p ? !p.body.dead && st.breath && !inTile(p, 6, 'aqua') : null;
     case 'bleed': return p ? st.bleeding > 0 : null;
-    case 'flow': return b.cand?.type === 'part' || b.cand?.type === 'person' ? st.bleeding > 0 : null;
     case 'go': return p ? !p.body.dead && (Math.hypot(p.vx || 0, p.vy || 0) > 30 || !!p.glide) : null;
     case 'sleep': return p ? (p.stunT || 0) > 0 : null;
     case 'drink': return p ? (p.events?.drink || 0) : null;       // a moment: when it last drank
@@ -300,7 +373,11 @@ export function conditionValue(b, ctx) {
     return v;
   }
   const d = b.verb ? deedValue(b, ctx) : 0;
-  if (b.kind && !(b.kind === 'flow' && b.cand && !['part', 'person'].includes(b.cand.type))) {
+  if (b.motion) {
+    const v = motionValue(b, ctx, b.motion);
+    if (v !== null) return !!v || (d > 0 && d > (b.firedAt ?? -1) && (ctx.time ?? 0) - d < 0.5);
+  }
+  if (b.kind) {
     const v = kindValue(b, ctx);
     // a state the world shows: true while it holds; a spell that does the verb counts for a moment
     if (v !== null) return typeof v === 'number' ? Math.max(v, d) : (!!v || (d > 0 && d > (b.firedAt ?? -1) && (ctx.time ?? 0) - d < 0.5));
