@@ -59,6 +59,24 @@ const net = new Net({
   onStatus: (s) => { $('lobby-status').textContent = s; $('room').textContent = s; },
 });
 
+/** The nearest place to (x, y) where a body can stand: solid ground under its feet and open air for all of it
+ *  above, so no one is put inside the earth or in the air to fall. The ground may have been dug or built since. */
+function standAt(x, y, h = 44, w = 12) {
+  const need = Math.ceil(h / TILE), c0 = Math.floor((x + w / 2) / TILE), f0 = Math.floor((y + h) / TILE);
+  const open = (tx, ty) => world.in(tx, ty) && world.get(tx, ty) === M.air && !world.solid(tx, ty);
+  let best = null;
+  for (let dc = -40; dc <= 40; dc++) {
+    const tx = c0 + dc; if (tx < 1 || tx >= W - 1) continue;
+    for (let g = Math.max(need + 1, f0 - 30); g <= Math.min(H - 1, f0 + 30); g++) {
+      if (!world.solid(tx, g) || world.isWater(tx, g)) continue;
+      let free = true; for (let k = 1; k <= need && free; k++) free = open(tx, g - k);
+      if (!free) continue;
+      const cost = Math.abs(dc) + 1.5 * Math.abs(g - f0);
+      if (!best || cost < best.cost) best = { cost, x: tx * TILE + (TILE - w) / 2, y: g * TILE - h - 0.5 };
+    }
+  }
+  return best ? { x: best.x, y: best.y } : { x, y };
+}
 function newPerson(id, name, color, x, y, extra = {}) {
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   if (extra.isAnimal) return newBeast(id, extra.isAnimal, x, y, extra);
@@ -87,8 +105,9 @@ function start(seed, mode) {
   persons.set(myId, me);
   if (mode !== 'guest') {
     const s2 = world.spawns[1];
-    persons.set('dummy', newPerson('dummy', 'Simulacrum', '#7a7a50', s2.x - 40, s2.y, { isDummy: true, ward: 0 }));
-    if (mode === 'practice') { const d = persons.get('dummy'); d.x = sp.x + 120; d.y = sp.y; }
+    // the dummy's home: by the other hut, or near you in practice; it always stands on the ground there
+    const home = standAt(mode === 'practice' ? sp.x + 120 : s2.x - 40, mode === 'practice' ? sp.y : s2.y);
+    persons.set('dummy', newPerson('dummy', 'Simulacrum', '#7a7a50', home.x, home.y, { isDummy: true, ward: 0, home }));
     // a stray dog lives by the hut: kept by whoever holds the world (the host), seen by all
     const dog = newPerson('canis1', 'canis', '#8a6238', sp.x + 70, sp.y + 25, { isAnimal: 'canis', maker: null });
     persons.set(dog.id, dog);
@@ -378,7 +397,7 @@ function die(p, cause, by) {
   if (p === me) { $('death').hidden = false; $('death-cause').textContent = cause; }
 }
 function respawn(p) {
-  const sp = p.isDummy ? { x: world.spawns[1].x - 40, y: world.spawns[1].y } : world.spawns[p.id === 'host' || p.id === 'me' ? 0 : 1];
+  const sp0 = p.home || world.spawns[p.id === 'host' || p.id === 'me' ? 0 : 1], sp = standAt(sp0.x, sp0.y, 44, 12);
   Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: room.vis, ward: 0, wards: [], events: {}, body: buildBody(comp.things, DEFS), deadT: 0, stunT: 0, fallY: sp.y, w: 12, h: 44, scale: 1, kg: 70, unmade: false, stuck: null });
   if (p === me) $('death').hidden = true;
 }
