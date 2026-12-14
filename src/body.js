@@ -50,7 +50,7 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
   // every body's paths start "homo": the drawing and the wounds find their places the same way in any creature
   const spec = kind === 'homo' ? { n: 'homo', parts: things.homo.parts, mass: things.homo.mass } : creatureSpec(things, kind, kg);
   const root = make(spec, 'homo');
-  return { root, blood: 5, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0 };
+  return { root, blood: 5, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {} };
 }
 
 export function walk(node, f) { f(node); node.children.forEach(c => walk(c, f)); }
@@ -119,11 +119,19 @@ export function status(body) {
   return s;
 }
 
+/** Has the body lost what its stuffs' definitions say it cannot live without? (sanguis: "cuius dīmidiō ex corpore
+ *  mōtō animal moritur", Plin. 11.38.221: half the blood out, the body dies). The cause, or null. */
+export const BLOOD_FULL = 5;
+export function bledOut(body) {
+  const r = body.vita?.sanguis;
+  if (!r) return null;
+  return body.blood <= BLOOD_FULL * (1 - r.lose) + 1e-9 ? `sanguis: ${r.text}${r.cite ? ` (Plin. ${r.cite})` : ''}` : null;
+}
 /** Judge the body at this moment: what it goes without, and whether that has killed it yet. */
 export function judge(body, now) {
   body.now = now;
   if (body.dead) return body;
-  if (body.blood < 2.5) { body.dead = true; body.cause = 'bled white'; return body; }
+  const v = bledOut(body); if (v) { body.dead = true; body.cause = v; return body; }
   if (body.root.children.some(r => r.detached && (r.n === 'caput' || r.n === 'collum'))) { body.dead = true; body.cause = 'beheaded'; return body; }
   for (const o of officia(body)) {
     if (o.def.mora == null) continue;
@@ -139,7 +147,7 @@ export function judge(body, now) {
 }
 /** Would this body be dead as it is now? (Used to undo a death that a ward answered.) */
 export function lethal(body, now = body.now) {
-  if (body.blood < 2.5) return true;
+  if (bledOut(body)) return true;
   if (body.root.children.some(r => r.detached && (r.n === 'caput' || r.n === 'collum'))) return true;
   return officia(body).some(o => o.def.mora != null && lacks(body, o, now) && now - (body.since[o.key] ?? now) >= o.def.mora);
 }

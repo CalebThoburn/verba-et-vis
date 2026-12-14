@@ -4,7 +4,7 @@
  "primitiva": {
   "verba": {
    "moveo": "The magic moves the thing: ½mv², mgh, and whatever holds it in place.",
-   "muto": "The magic changes what the thing is: hotter or colder (m·c·ΔT), molten (m·L), into fire, into nothing.",
+   "muto": "The magic changes what the thing is: hotter or colder (m·c·ΔT), molten (m·L), into fire, into nothing. Said with in and the accusative (mūtā lapidem in aurum; terra mūtat in aquam), the thing is made to be what that noun names.",
    "divido": "The magic parts the thing: fracture energy, or the bond that joins it to another.",
    "iungo": "The magic joins things: what was parted is knit again.",
    "facio": "The magic makes the thing: shaped from the nearest matter of its kind, or called out of nothing (E = mc²). With a quality (aliquid calidum facere) it changes it, as mutare.",
@@ -34,7 +34,7 @@
   "adiectiva": {
    "calidus": "hot", "frigidus": "cold", "umidus": "wet", "siccus": "dry", "durus": "hard", "mollis": "soft",
    "magnus": "great", "parvus": "small", "multus": "much, many", "similis": "like",
-   "ruber": "red", "albus": "white", "flavus": "yellow", "viridis": "green", "amarus": "bitter",
+   "ruber": "red", "albus": "white", "flavus": "yellow", "viridis": "green", "niger": "black", "caeruleus": "blue", "fulvus": "tawny, brown", "purpureus": "purple", "amarus": "bitter",
    "medius": "middle", "totus": "whole", "meus": "mine", "tuus": "yours", "suus": "one's own", "omnis": "every"
   }
  },
@@ -68,6 +68,9 @@
   "bibo": { "n": 10, "d": ["ūmōrem per gulam in corpus movēre"] },
   "flo": { "n": 1, "d": ["āerem celeriter movēre"] },
   "augeo": { "n": 1, "d": ["aliquid magis magnum facere"] },
+  "vivo": { "n": 3, "d": ["vīvus esse"] },
+  "fugio": { "n": 2, "d": ["sē ab aliquō celeriter movēre"] },
+  "fugo": { "n": 2, "d": ["aliquem ā sē celeriter movēre"] },
   "salio": { "n": 5, "d": ["crūribus sursum movērī"] },
   "volo": { "n": 1, "d": ["per āerem movērī"] },
   "sto": { "n": 1, "d": ["nōn movērī"] },
@@ -141,6 +144,7 @@
   "materia": { "n": 2, "d": ["id ex quō rēs facta est"] },
   "vis": { "n": 1, "d": ["id quō rēs moventur"] },
   "umor": { "n": 1, "d": ["rēs ūmida"] },
+  "dimidium": { "n": 2, "d": ["pars ūna ex duābus similibus"] },
   "sucus": { "n": 4, "d": ["ūmor arboris"] },
   "sonus": { "n": 1, "d": ["mōtus āeris"] },
   "spiritus": { "n": 3, "d": ["āēr quī in corpus animālis movētur"] },
@@ -161,7 +165,7 @@
   "herba": { "n": 3, "d": ["rēs vīva quae ex terrā crēscit et mollis est"] },
   "arbor": { "n": 3, "d": ["rēs vīva quae ex terrā crēscit et dūra est"] },
   "robur": { "n": 4, "d": ["arbor dūra"] },
-  "silva": { "n": 4, "d": ["multae arborēs in unō locō"] },
+  "silva": { "n": 4, "d": ["multae arborēs in ūnō locō"] },
   "lignum": { "n": 4, "d": ["pars arboris dūra"] },
   "radix": { "n": 4, "d": ["pars arboris quae in terrā est"] },
   "truncus": { "n": 5, "d": ["pars arboris quae ex rādīce sursum crēscit"] },
@@ -201,8 +205,8 @@
   "caro": { "n": 2, "d": ["pars corporis mollis"] },
   "cutis": { "n": 2, "d": ["pars quae corpus tegit"] },
   "pellis": { "n": 3, "d": ["cutis"] },
-  "sanguis": { "n": 2, "d": ["ūmor corporis ruber"] },
-  "vena": { "n": 3, "d": ["pars corporis per quam sanguis movētur"] },
+  "sanguis": { "n": 3, "d": ["ūmor corporis ruber in quō magna pars animae est, cuius dīmidiō ex corpore mōtō animal moritur"], "plin": "11.38.221", "note": "Pliny: magna et in eo vitalitatis portio; emissus spiritum secum trahit. Half of it let out, the body dies." },
+  "vena": { "n": 4, "d": ["pars corporis per quam sanguis movētur"] },
   "capillus": { "n": 3, "d": ["pars quae ex cute capitis crēscit"] },
   "calvaria": { "n": 4, "d": ["os capitis quod cerebrum mūnit"] },
   "cerebrum": { "n": 3, "d": ["pars capitis quae sēnsūs regit, quā frāctā animal sentīre nōn potest"], "plin": "11.37.135" },
@@ -269,6 +273,7 @@
   "sed": {"d": "but", "note": "as et: the commands are still done in order"},
   "autem": {"d": "but, moreover", "note": "as et"},
   "nec": {"d": "and not", "note": "the next command, denied: what it says is kept from happening, or undone"},
-  "neque": {"d": "and not", "note": "as nec"}
+  "neque": {"d": "and not", "note": "as nec"},
+  "dum": {"d": "while: this and that at the same time", "note": "the commands on either side of it are begun together, and each goes on until it is true (\"ambulā dum lapis in arborem movētur\"; \"dum lapis movētur, ambulā\")"}
  }
 }

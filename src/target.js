@@ -238,6 +238,10 @@ function matOf(c) {
 }
 const COLOR = { terra: 'brown', herba: 'green', frons: 'green', harena: 'yellow', saxum: 'white', lignum: 'brown', arbor: 'brown', radix: 'brown', ramus: 'brown', aqua: 'blue', ferrum: 'black', argentum: 'white', aurum: 'yellow', caro: 'red' };
 function colorOf(c) {
+  // a thing given a colour by the magic has that colour
+  const painted = c.type === 'person' || c.type === 'part' ? c.p.tint?.name : c.type === 'piece' ? c.piece?.tint?.name : c.type === 'door' || c.type === 'doorpart' ? c.door.tint?.name : c.type === 'pool' ? null : null;
+  if (painted) return [painted];
+  if (c.type === 'pool') return c.mat === 'sanguis' ? ['red'] : c.mat === 'aqua' ? ['blue'] : null;
   if (c.type === 'fire') return ['red', 'yellow'];
   if (c.type === 'light') return ['white', 'yellow'];
   if (c.type === 'part' && c.nodes.some(n => n.n === 'sanguis')) return ['red'];
@@ -291,6 +295,7 @@ function stateMatch(c, st) {
 }
 
 // ------------------------------------------------------------ every thing the noun could name
+const norm0 = (l) => String(l || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/v/g, 'u');
 function candidates(ctx, np, act) {
   const { world, caster } = ctx;
   const all = [];
@@ -330,6 +335,8 @@ function candidates(ctx, np, act) {
     world.doors.filter(d => !d.broken && (part === 'claustrum' || d.hinges > 0)).forEach(d => add({ type: 'doorpart', door: d, part, num: np.num, tier: EXACT, desc: `the ${part === 'cardo' ? 'hinge' + (np.num === 'pl' ? 's' : '') : 'bolt'} of the door`, pos: doorCenter(d) }));
   }
 
+  // a liquid lying out in the world: each pool of it is one body of that stuff ("sanguis": the blood on the ground)
+  if (ctx.liquids) for (const pl of ctx.liquids.pools) if (pl.mat === norm0(np.lemma)) add({ type: 'pool', pool: pl, mat: pl.mat, l: pl.l, tier: EXACT, desc: `the pool of ${pl.mat} (${pl.l.toFixed(2)} L)`, pos: { x: pl.x, y: pl.y - 2 } });
   // anatomy: every body that has an unbroken part of that name (Plin. 11.37ff)
   if (ref.startsWith('part:') || ref.startsWith('material:linum')) {
     const part = ref === 'material:linum' || ref === 'part:vestis' ? 'tunica' : ref.slice(5);

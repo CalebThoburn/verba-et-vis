@@ -152,8 +152,15 @@ for (const [l, e] of Object.entries(D.verba)) {
   D.acts[l] = e.opts.map(seq => seq.map(x => x.act));
 }
 for (const [l, e] of Object.entries(D.adiectiva)) { const a = e.ast[0]; if (a) { e.state = stateActOf(D, a); e.made = a.made || null; } }
+// a verb that is "to be such" ("vīvere: vīvus esse") comes to what makes that state true
+for (const [l, e] of Object.entries(D.verba)) for (const seq of e.opts || []) for (const x of seq) {
+  if (x.act || x.op?.v !== 'sum' || x.op.neg || !x.op.pred?.l) continue;
+  const st = D.adiectiva[x.op.pred.l]?.state;
+  if (st) { x.act = st; D.acts[l] = e.opts.map(sq => sq.map(y => y.act)); }
+}
 
 // ---------- the body's officia, from what each part of it does
+const NUMV = NUM;
 const NUMW = (c) => { for (const pp of c.pps) if (pp.p === 'intra' && pp.np.nums?.length) return pp.np.nums.reduce((s, x) => s + x, 0); return c.advs.includes('statim') ? 0 : null; };
 const limbOf = {};
 (function w(s, limb) { for (const q of s.parts || []) { const n = bare(q.n); const L = ['bracchium', 'crus'].includes(n) ? n : limb; if (limb) limbOf[n] = (limbOf[n] || new Set()).add(limb); else if (!L) limbOf[n] = (limbOf[n] || new Set()).add('trunk'); w(q, L); } })(comp.things.homo, null);
@@ -223,6 +230,34 @@ for (const O of Object.values(D.officia)) {
 if (errors.length) { console.error(errors.join('\n')); console.error(`\n${errors.length} problem(s): nothing written.`); process.exit(1); }
 D.coniunctiones = Object.fromEntries(Object.entries(S.coniunctiones || {}).filter(([k]) => k !== '_comment'));
 D.genus = Object.fromEntries(Object.keys(D.nomina).map(l => [l, genusOf(l)]).filter(([, g]) => g));
+// ---------- what a stuff is: an object, a liquid or a gas, read from its definition
+// A noun is what its kind is (sanguis is a ūmor, so a liquid), unless its own words say otherwise: dūrus makes it an
+// object (glacies: "aqua frīgida et dūra"), ūmidus a liquid. The elements say their own: terra an object, aqua a
+// liquid, āēr a gas, ignis a gas (flame is burning air).
+const ELEMENT_STATE = { terra: 'object', aqua: 'liquid', umor: 'liquid', aer: 'gas', ignis: 'gas', corpus: 'object', res: 'object' };
+D.status = {};
+const stateOf = (l, seen = new Set()) => {
+  if (seen.has(l)) return 'object'; seen.add(l);
+  const a = D.nomina[l]?.ast?.[0];
+  const q = a?.quals || [];
+  if (q.includes('durus')) return 'object';
+  if (q.includes('umidus')) return 'liquid';
+  if (ELEMENT_STATE[l] && !a) return ELEMENT_STATE[l];
+  if (l === 'umor') return 'liquid';
+  const g = a?.genus;
+  return g ? stateOf(g, seen) : (ELEMENT_STATE[l] || 'object');
+};
+for (const l of [...Object.keys(D.nomina), ...[...basic].filter(b => D.basic[b]?.kind === 'noun')]) D.status[l] = stateOf(l);
+// ---------- what a body cannot live without, by the measure: "cuius dīmidiō ex corpore mōtō animal moritur"
+// A fraction is read from its own definition ("dīmidium: pars ūna ex duābus" = 1/2).
+const fractionOf = (l) => { const a = D.nomina[l]?.ast?.[0]; const of = a?.where?.find(w => w.p === 'ex'); return a && a.nums?.length && of && NUMV[of.np] ? a.nums[0] / NUMV[of.np] : null; };
+D.vita = {};
+for (const [l, e] of Object.entries(D.nomina)) for (const c of e.ast?.[0]?.does || []) {
+  if (c.v !== 'morior') continue;
+  const f = (c.abl || []).map(x => fractionOf(x.head)).find(x => x != null);
+  if (f == null) continue;
+  D.vita[l] = { lose: f, mora: NUMW(c), text: c.text, cite: e.plin || null };
+}
 for (const g of ['verba', 'nomina', 'adiectiva']) for (const e of Object.values(D[g])) delete e.ast;
 fs.writeFileSync(R + 'data/definitiones.json', JSON.stringify(D));
 const n = Object.keys(D.verba).length + Object.keys(D.nomina).length + Object.keys(D.adiectiva).length;

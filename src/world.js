@@ -35,6 +35,7 @@ export class World {
     this.spawns = [];
     this.sky = new Int16Array(W);
     this.edits = new Map();              // host: idx -> material (for late joiners)
+    this.tint = new Map();               // idx -> { color, name }: a colour the magic gave the tile
     this.generate();
   }
   idx(x, y) { return y * W + x; }
@@ -49,6 +50,7 @@ export class World {
     if (record) this.edits.set(y * W + x, m);
     this.updateSky(x);
   }
+  isWater(x, y) { return this.in(x, y) && this.t[y * W + x] === M.aqua; }
   solidMat(m) { return m !== M.air && !!this.mats[MAT[m]]?.solid; }
   solid(x, y) {
     if (!this.in(x, y)) return true;

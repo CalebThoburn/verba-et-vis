@@ -513,6 +513,9 @@ export class Lexicon {
     P.conj.forEach(w => H({ form: w, lemma: w, pos: 'conj' }));
     Object.entries(P.self).forEach(([w, c]) => H({ form: w, lemma: 'ego', pos: 'pron', person: 1, case: c, num: 'sg' }));
     Object.entries(P.you).forEach(([w, c]) => H({ form: w, lemma: 'tu', pos: 'pron', person: 2, case: c, num: 'sg' }));
+    // "mē", "tē" are ablative too ("ā mē", "ā tē"); "nōbīs" ablative as well as dative
+    [['me', 'ego', 1], ['te', 'tu', 2]].forEach(([w, l, person]) => H({ form: w, lemma: l, pos: 'pron', person, case: 'abl', num: 'sg' }));
+    if (P.self.nobis) H({ form: 'nobis', lemma: 'ego', pos: 'pron', person: 1, case: 'abl', num: 'sg' });
     P.demonstr.forEach(w => H({ form: w, lemma: 'is', pos: 'dem' }));
     // the wider vocabulary (Whitaker's dictionary over Pliny): it never overrides a hand-made entry,
     // and a form the hand-made lexicon has keeps only the hand-made readings
@@ -553,7 +556,7 @@ export class Lexicon {
   applyDefs(D) {
     this.D = D;
     const B = (l) => norm(String(l)).replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
-    const BASIC_ACT = { moueo: 'move', diuido: 'break', iungo: 'join', facio: 'create', dico: 'speak', sentio: 'sense' };
+    const BASIC_ACT = { moueo: 'move', diuido: 'break', iungo: 'join', facio: 'create', dico: 'speak', sentio: 'sense', muto: 'become' };
     for (const [l, e] of this.entries) {
       const b = B(l), basic = D.basic[b];
       if (e.kind === 'verb') {
@@ -561,6 +564,9 @@ export class Lexicon {
         const d = D.verba[b];
         if (basic) { e.defd = true; e.basic = true; e.act = BASIC_ACT[b] || null; e.acts = e.act ? [[e.act]] : null; continue; }
         if (d) { const o0 = d.opts?.[0]?.[0]?.op; e.defVoice = o0?.voice || null; e.defObj = o0?.obj?.slot ? 'slot' : o0?.obj?.l || null; }
+        // a verb whose definition has a place for another ("ab aliquō", "aliquid") takes an object, whatever the old
+        // dictionary said ("fugere: sē ab aliquō celeriter movēre": "fuge hostem")
+        if (d && e.intr && (d.opts || []).some(seq => seq.some(o => JSON.stringify(o.op || {}).includes('"slot":"O"')))) e.intr = false;
         if (d) { e.defd = true; const acts = D.acts[b]; e.acts = Array.isArray(acts) ? acts.filter(o => o.every(Boolean)) : null; e.act = e.acts?.[0]?.[0] || null; if (!e.act) { delete e.act; e.realm = e.realm || 'relation'; } continue; }
         if (e.act || e.state) { e.undefined = true; delete e.act; delete e.state; }
         else e.undefined = true;
@@ -576,6 +582,8 @@ export class Lexicon {
         e.undefined = true; delete e.ref; delete e.kinds; e.absent = e.absent || 'abstract';
       } else if (e.kind === 'adj') {
         const d = D.adiectiva[b];
+        // a colour word: to make it true is to give the thing that colour
+        if (basic && String(e.desc || '').startsWith('color:')) { e.defd = true; e.basic = true; e.state = 'paint'; e.paint = e.desc.slice(6); continue; }
         if (basic) { e.defd = true; e.basic = true; if (b === 'calidus') e.state = 'heat'; if (b === 'frigidus') e.state = 'cool'; continue; }
         if (d) { e.defd = true; if (d.state) e.state = d.state; else delete e.state; e.made = d.made || null; continue; }
         if (!e.mod) { e.undefined = true; delete e.state; delete e.desc; }
@@ -1093,7 +1101,12 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   //      (outside a command it is the subject);
   //   4. a word that could be nominative is genitive only if the nominative reading loses on the points above;
   //   6. then the earlier noun is the subject.
-  const canObj = !!vA && !passive && !intrans && vA.lemma !== 'fio' && vA.lemma !== 'creo';
+  // a verb whose definition's place for another is a phrase ("ab aliquō") has it filled when that phrase is spoken
+  // ("fugiat ā mē"): then it wants no object besides
+  const defSlotPP = (() => { const op = vA && lex.D?.verba?.[bareLemma(vA.lemma)]?.opts?.[0]?.[0]?.op; return op && !(op.obj?.slot === 'O') ? (op.pps || []).find(q => q.a?.slot === 'O')?.p : null; })();
+  const SAMEP = { ab: ['a', 'ab', 'abs'], a: ['a', 'ab', 'abs'], ex: ['e', 'ex'], e: ['e', 'ex'] };
+  const slotFilled = defSlotPP && nps.some(n => n.pp && (SAMEP[defSlotPP] || [defSlotPP]).includes(bareLemma(n.prep)));
+  const canObj = !!vA && !passive && !intrans && !slotFilled && vA.lemma !== 'fio' && vA.lemma !== 'creo';
   const vForms = vA ? words[vIdx].analyses.filter(a => a.pos === 'verb' && a.lemma === vA.lemma && (a.mood === 'ind' || a.mood === 'subj')) : [];
   const frameForms = frame?.forms || [];
   const agreesV = (a) => (frame?.inf && a.case !== 'acc') ? (frame.mood === 'imp' || a.case === 'any' || a.pos === 'dem' || frameForms.some(f => (a.pos === 'pron' ? f.person === a.person : f.person === 3) && f.num === a.num)) : !vA || vA.mood === 'imp' || vA.mood === 'inf' || a.case === 'any' || a.pos === 'dem' ||
@@ -1269,6 +1282,31 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
       if (!patient && subj && (vA.person === 3)) { patient = np(subj); agent = null; }
       if (!patient && !subj && intent.goal) { /* "iace in hostem": throw something at */ }
     }
+    // A verb whose own definition acts on its doer ("fugere: sē ab aliquō celeriter movēre"): the doer is what is
+    // acted on, and the one named in the accusative is the definition's "aliquis", where the act goes from (ab, ex,
+    // dē) or to (in, ad). With no doer named, a command's doer is the one it is said to: the speaker, if no one is
+    // called. This reads the definition the player sees and holds for every verb so defined.
+    const dop = !passive && lex.D?.verba?.[bareLemma(vA.lemma)]?.opts?.[0]?.[0]?.op;
+    if (dop && dop.voice === 'act' && dop.obj?.slot === 'S') {
+      const ref = dop.pps?.find(q => q.a?.slot === 'O');
+      const named = obj;
+      const doer = (subj && np(subj)) || agent || (vA.mood === 'imp' || vA.person === 2 ? { lemma: 'ego', self: true, pos: 'pron', num: 'sg', mods: [], desc: [] } : null);
+      if (doer) {
+        if (named && ref) {
+          const there = { ...np(named), prep: ref.p, and: null };
+          if (['ab', 'a', 'ex', 'e', 'de'].includes(ref.p)) intent.source = { ...there, rel: 'away' };
+          else intent.goal = { ...there, rel: ref.p === 'in' ? 'in' : 'at' };
+        }
+        patient = doer; agent = null;
+        notes.push(`"${vA.lemma}" (${(lex.D.verba[bareLemma(vA.lemma)].d || [])[0]}): ${doer.self ? 'the speaker' : doer.name || doer.lemma} is the one it moves${named ? `, ${ref && ['ab', 'a', 'ex', 'e', 'de'].includes(ref.p) ? 'away from' : 'to'} ${np(named).name || np(named).lemma}` : ''}.`);
+      }
+    }
+    // "mūtā lapidem in aurum", "terra mūtat in aquam", "lapis in aurum mūtātur": what it is changed into is what
+    // "in" with the accusative names; it is made to be that
+    if (action === 'become') {
+      if (intent.goal && intent.goal.rel === 'in') { intent.into = { ...intent.goal, mods: intent.goal.mods || [] }; intent.goal = null; }
+      else if (!intent.into) { intent.refuse = `"${vA.lemma}": into what? Say it with "in" and the accusative ("mūtā lapidem in aurum").`; }
+    }
     if (action === 'strike' || action === 'throw') {
       // "lapis hostem feriat" -> projectile=agent, target=patient; "iace lapidem in hostem"
       if (action === 'strike') { intent.projectile = agent || null; }
@@ -1358,6 +1396,8 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   } else {
     words.forEach((w, i) => { if (!role.has(i) && w.analyses.length) formErr(i, `"${w.word}" has no place in this sentence.`); });
   }
+  // a colour said of the thing: which colour it is to be
+  if (action === 'paint' && predicate?.e?.paint) intent.paint = predicate.e.paint;
   intent.baseAction = action;
   intent.strain = strain;
   if (intent.neg && action) {
@@ -1482,9 +1522,12 @@ export function parseSpell(lex, text, knownNames = []) {
 // thing as the one before ("Bromus cadat et surgat"; "frange iānuam et aperī", where aperīre takes a thing).
 // Two nouns joined by et with one verb are one command ("movē lapidem et lignum"): only clauses are split.
 const SERIES_JOIN = new Set(['et', 'atque', 'ac', 'deinde', 'dein', 'tum', 'tunc', 'postea', 'posthac', 'inde', 'denique', 'tandem', 'mox', 'deinceps', 'sed', 'autem']);
-const SERIES_NEG = new Set(['nec', 'neque']);        // "and not": the word stays, as the next clause's "not"
+const SERIES_NEG = new Set(['nec', 'neque']);
+const SERIES_TOGETHER = new Set(['dum']);     // "while": the commands either side are begun at once        // "and not": the word stays, as the next clause's "not"
 function parseSeries(lex, text, knownNames) {
-  const toks = text.match(/[^\s,.;:!?"'()]+|[,;.]/g) || [];
+  let toks = text.match(/[^\s,.;:!?"'()]+|[,;.]/g) || [];
+  // "dum X, Y": the clause "dum" begins is said first; the comma after it is where the other begins
+  if (toks.length && SERIES_TOGETHER.has(norm(toks[0]))) { const c = toks.indexOf(','); if (c > 1) toks = [...toks.slice(1, c), toks[0], ...toks.slice(c + 1)]; }
   if (toks.some(t => SUBORD_ALL.has(norm(t)))) return null;
   const isName = (t) => knownNames.some(n => norm(t).startsWith(norm(n).replace(/(us|a|um)$/, '')));
   // a word that commands: a finite verb that is not as well a noun ("canis": the dog, not "you sing")
@@ -1497,6 +1540,7 @@ function parseSeries(lex, text, knownNames) {
     const n = norm(t);
     if (t === ';' || t === '.') cuts.push({ at: i, drop: 1 });
     else if (SERIES_JOIN.has(n)) cuts.push({ at: i, drop: 1, word: t });
+    else if (SERIES_TOGETHER.has(n)) cuts.push({ at: i, drop: 1, word: t, together: true });
     else if (SERIES_NEG.has(n)) cuts.push({ at: i, drop: 0, word: t });
     else if (n.length > 4 && n.endsWith('que') && !lex.analyze(t).analyses.some(a => a.lemma && norm(a.lemma).endsWith('que') && a.via !== 'enclitic') && verbish(t.slice(0, -3))) cuts.push({ at: i, que: true, word: t });
   });
@@ -1538,7 +1582,7 @@ function parseSeries(lex, text, knownNames) {
       if (it.person === 1) it.patient = { lemma: 'ego', self: true, num: 'sg', pos: 'pron', mods: [], desc: [] };
       else if (prev.patient) { it.patient = prev.patient; it.inherited = true; it.notes.push(`No one is named: it is ${prev.patient.self ? 'you' : prev.patient.name || prev.patient.lemma}, as in the clause before.`); }
     }
-    steps.push({ text: t, intent: it, join: c.join?.word || null });
+    steps.push({ text: t, intent: it, join: c.join?.word || null, together: !!c.join?.together });
     if (c.join?.que) it.words.forEach((w, k) => { if (k === 0) w.word = w.word; });
   }
   const conjW = (w) => ({ word: w, analyses: [{ lemma: norm(w), pos: 'conj' }], via: 'exact', heard: norm(w) });

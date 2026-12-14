@@ -4,13 +4,16 @@ import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKe
 import { resolve } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
 import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
-import { buildBody, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal, judge } from './body.js';
+import { Liquids } from './liquid.js';
+import { buildBody, bledOut, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal, judge } from './body.js';
 import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION } from './sprites.js';
 import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
 const [lexSrc, codex, comp, book1, ls, DEFS] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json', 'data/lexicon.ls.json', 'data/definitiones.json'].map(u => fetch(u, { cache: 'no-cache' }).then(r => r.json())));   // always the newest data, revalidated
+// what each stuff is, an object, a liquid or a gas, is what its definition makes it (definitiones: status)
+for (const [m, v] of Object.entries(comp.materials)) { const st = DEFS.status?.[m]; if (!st) continue; v.state = st; v.fluid = st === 'liquid'; v.gas = st === 'gas'; if (st !== 'object') v.solid = false; }
 lexSrc.extra = book1;     // every word of Pliny's volumes 1-2, books 1-7 (Whitaker's dictionary); hand-made entries take precedence
 lexSrc.ls = ls.words;
 lexSrc.plinyOf = (l) => codex.lemmas[l]?.passages?.[0];     // what Lewis & Short says of each in Latin (CC BY-SA 4.0, Perseus Digital Library)
@@ -34,6 +37,7 @@ let ZOOM = 2, VW = 0, VH = 0;
 let world, atlas, me, myId = 'me', room = { lenient: false, code: null, vis: VIS_DEFAULT };   // vis: the energy each player starts with (and can hold), set by whoever opens the room
 const persons = new Map();      // id -> person (me, remote players, dummy)
 const projs = [], blocks = [], lights = [], particles = [], bubbles = [], bolts = [];
+const liquids = new Liquids();
 const timeline = [];   // what a spell does later: when a thing it moves arrives, or after a time
 let wreck = null;                     // everything broken: loose parts of what was there (debris.js)
 let flash = 0;
@@ -207,7 +211,22 @@ function applyFx(list, from) {
         break;
       }
       case 'grant': break;            // the doer now has what it needs: told in the notes
-      case 'debris': {
+      case 'paint': {
+        // the colour stays with the thing: a person, a piece, a door, the tiles, a pool
+        if (f.person) { const q = persons.get(f.person); if (q) q.tint = { color: f.color, name: f.name }; }
+        if (f.group) for (const d of wreck.list) if (d.group === f.group || String(d.group).startsWith(f.group + ':')) { d.tint = { color: f.color, name: f.name }; }
+        if (f.door) { const d = world.doors.find(x => x.id === f.door); if (d) d.tint = { color: f.color, name: f.name }; }
+        if (f.tiles) for (const q of f.tiles) world.tint.set(world.idx(q.x, q.y), { color: f.color, name: f.name });
+        if (f.pool) { const pl = liquids.pools.find(x => x.id === f.pool); if (pl) pl.color = f.color; }
+        break;
+      }
+    case 'pool': {
+        const pl = liquids.find(f.at); if (!pl) break;
+        if (f.op === 'fling') { liquids.pools = liquids.pools.filter(q => q !== pl); liquids.pour(pl.mat, pl.l, pl.x, pl.y - 3, f.vx, f.vy * VSCALE, pl.color); }
+        else if (f.op === 'boil') { liquids.pools = liquids.pools.filter(q => q !== pl); for (let k = 0; k < 14; k++) particles.push({ x: pl.x + (Math.random() - .5) * Liquids.width(pl.l), y: pl.y - 2, vx: (Math.random() - .5) * 20, vy: -30 - Math.random() * 30, life: 1, c: '#ddd' }); }
+        break;
+      }
+    case 'debris': {
         if (f.remove) { wreck.removeGroup(f.group); break; }
         if (f.burn) { const ps = wreck.list.filter(q => q.group === f.group); ps.forEach(q => { const c = wreck.center(q); for (let k = 0; k < 8; k++) particles.push({ x: c.x, y: c.y, vx: (Math.random() - .5) * 40, vy: -40 - Math.random() * 60, life: .8, c: '#ff8a20' }); }); wreck.removeGroup(f.group); break; }
         if (f.turn) { wreck.turn(f.group); break; }
@@ -273,7 +292,7 @@ function personFx(p, f, from) {
     }
     case 'sleep': p.stunT = Math.max(p.stunT, f.t); p.asleepT = time + f.t; bubble(p.id, 'z z z…'); break;
     case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
-    case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; if (p.body.blood < 2.5) { p.body.dead = true; p.body.cause = 'bled white'; } break;
+    case 'bleed': p.body.blood -= f.kg; p.body.bloodLoss = 5 - p.body.blood; spill(p, f.kg); { const v = bledOut(p.body); if (v) { p.body.dead = true; p.body.cause = v; } } break;
     case 'reflow': p.body.blood = Math.min(5, p.body.blood + f.l); p.body.bloodLoss = 5 - p.body.blood; break;
     case 'supply': p.body.supply[f.of] = Math.max(p.body.supply[f.of] || 0, time) + f.s; delete p.body.since[f.of]; break;   // magic does a part's work
     case 'purge': p.body.purged = true; break;
@@ -335,7 +354,7 @@ function limbFalls(p, node, pose, look) {
   if (wreck.get(id)) return;
   const away = Math.random() < 0.5 ? -1 : 1;
   wreck.fromPerson(id, p, pose, look, [key], { x: p.vx + away * 90, y: p.vy - 160 });
-  for (let k = 0; k < 14; k++) particles.push({ x: pose.neck.x, y: pose.neck.y, vx: (Math.random() - .5) * 120, vy: -Math.random() * 120, life: .8, c: '#8a1010', grav: 1 });
+  liquids.pour('sanguis', 0.3, pose.neck.x, pose.neck.y, (Math.random() - .5) * 80, -90);
 }
 function corpseFalls(p, pose) {
   const id = `corpse:${p.id}:${p.deaths}`;
@@ -356,6 +375,32 @@ function bodypartGroup(src, at) {
   pc.owner = p.id; pc.path = n.path;
   return src.id;
 }
+/** Where a body bleeds from: its first broken, bleeding part, or the middle of it; and which way the blood spurts. */
+function woundAt(p) {
+  let at = null; walk(p.body.root, x => { if (!at && x.broken && x.bleed > 0) at = x; });
+  const pose = p.pose || null, y = at?.path?.includes('caput') || at?.path?.includes('collum') ? p.y + 8 : at?.path?.includes('crus') ? p.y + p.h * 0.75 : p.y + p.h * 0.45;
+  return { x: p.x + p.w / 2 + p.face * 3, y, dir: p.face || 1 };
+}
+/** Blood let out at once (a cut, a draining): a gush in an arc. */
+function spill(p, l, mat = 'sanguis') { const w = woundAt(p); liquids.pour(mat, l, w.x, w.y, w.dir * 70, -60); }
+const LIQ_COLOR = { sanguis: '#9a1414', aqua: '#3a6fc4', bilis: '#7a8a20' };
+function drawLiquids(g) {
+  const col = (m, c) => c || LIQ_COLOR[m] || comp.materials[m]?.color || '#888';
+  for (const p of liquids.pools) {
+    const w = Liquids.width(p.l) * (1 + (p.grow || 0) * 0.08), d = Liquids.depth(p.l);
+    g.save();
+    g.fillStyle = col(p.mat, p.color); g.strokeStyle = '#1a0a0a'; g.lineWidth = 1.5;
+    g.beginPath(); g.ellipse(p.x, p.y - d / 2 + 0.5, w / 2, d / 2 + 0.5, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.ellipse(p.x - w * 0.15, p.y - d * 0.7, w * 0.18, Math.max(0.6, d * 0.18), 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  for (const d of liquids.drops) {
+    if (d.delay > 0) continue;
+    g.fillStyle = col(d.mat, d.color);
+    const r = Math.max(1, Math.min(2.6, Math.sqrt(d.l) * 9));
+    g.beginPath(); g.ellipse(d.x, d.y, r, r * (1 + Math.min(1, Math.abs(d.vy) / 300)), Math.atan2(d.vy, d.vx) + Math.PI / 2, 0, Math.PI * 2); g.fill();
+  }
+}
 /** An organ torn out whole: a small piece of the same flesh, flung toward whoever tore it. */
 function organFalls(p, node, toward) {
   if (REGION_SEG[node.path] || node.path === 'homo/collum') return;
@@ -367,7 +412,7 @@ function organFalls(p, node, toward) {
   pc.owner = p.id; pc.path = node.path;
   const dx = tw.x - c.x, T = 0.6;
   wreck.kick(id, dx / T, -GAME_G * T / 2 - 40);
-  for (let k = 0; k < 18; k++) particles.push({ x: c.x, y: c.y, vx: dx / T * 0.5 + (Math.random() - .5) * 80, vy: -Math.random() * 160, life: .9, c: '#8a1010', grav: 1 });
+  liquids.pour('sanguis', 0.15, c.x, c.y, dx / T * 0.5, -80);
 }
 function treeFx(f) {
   const t = world.trees.find(x => x.id === f.id); if (!t) return;
@@ -483,7 +528,8 @@ function runGuides(dt) {
   }
 }
 function pushOver(add, dvx, dvy, T, cast) { if (dvx || dvy) pushes.push({ add, dv: { x: dvx, y: dvy }, T, left: T, cast }); }
-const busy = (cast) => [...persons.values()].some(p => p.walkCast === cast && p.walkT > 0) || guides.some(g => g.cast === cast) || pushes.some(u => u.cast === cast) || timeline.some(e => e.cast === cast);
+const busy = (cast) => Array.isArray(cast) ? cast.some(c => busy1(c)) : busy1(cast);
+const busy1 = (cast) => [...persons.values()].some(p => p.walkCast === cast && p.walkT > 0) || guides.some(g => g.cast === cast) || pushes.some(u => u.cast === cast) || timeline.some(e => e.cast === cast);
 // what a guide holds: a group of pieces, a door, a body
 function pieceBody(groups) {
   const set = new Set(groups), ps = () => wreck.list.filter(p => set.has(p.group));
@@ -549,7 +595,10 @@ function runSeries() {
   const st = series.steps[series.i++];
   if (!st) { series = null; return; }
   series.t = time;
-  series.cast = castOne(st.text, st.intent);
+  // "dum": the commands joined by it are begun together, and the series waits until all of them are done
+  const casts = [castOne(st.text, st.intent)];
+  while (series.steps[series.i]?.together) { const nx = series.steps[series.i++]; casts.push(castOne(nx.text, nx.intent)); }
+  series.cast = casts.filter(Boolean).length > 1 ? casts.filter(Boolean) : casts.find(Boolean) || null;
   if (series.i >= series.steps.length && !series.cast) series = null;
 }
 /** Cast one command; what it sets moving carries its cast id, so a series can wait until it is done. */
@@ -573,7 +622,7 @@ function castOne(text, intent) {
   net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
   return outcome === 'done' ? cast : null;
 }
-function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, senses, lights, time, view: { x0: cam.x, y0: cam.y, w: VW, h: VH }, viewSize: { w: VW, h: VH }, ...extra }; }
+function baseCtx(intent, extra = {}) { return { lex, intent, world, liquids, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, senses, lights, time, view: { x0: cam.x, y0: cam.y, w: VW, h: VH }, viewSize: { w: VW, h: VH }, ...extra }; }
 const senses = new Senses();     // who touches what, without any spell
 /** Things that happen to a body as it moves: a landing after a drop is a fall, whoever's body it is. */
 function trackBody(p) {
@@ -1053,8 +1102,14 @@ function livingHazards(p, dt) {
   for (let ty = Math.floor(p.y / TILE); ty <= Math.floor((p.y + p.h) / TILE); ty++) {
     if (world.in(tx, ty) && world.fire[ty * W + tx] > 0) { const tun = partsNamed(p.body, 'tunica')[0]; if (tun && !tun.burning) tun.burning = 6; }
   }
-  if (st.bleeding > 0) { p.body.blood -= st.bleeding * dt; p.body.bloodLoss = 5 - p.body.blood; if (Math.random() < dt * 6) particles.push({ x: p.x + 6, y: p.y + 24, vx: (Math.random() - .5) * 30, vy: 0, life: 1, c: '#8a1010', grav: 1 }); }
-  if (p.body.blood < 2.5 && !p.body.dead) die(p, 'bled to death', p.lastHitBy);
+  if (st.bleeding > 0) {
+    // what leaves the body is blood in the world: it arcs from the wound and pools on the ground
+    const out = Math.min(p.body.blood, st.bleeding * dt);
+    p.body.blood -= out; p.body.bloodLoss = 5 - p.body.blood;
+    const w = woundAt(p);
+    liquids.leak('sanguis', out / dt / 1.06, dt, w.x, w.y, w.dir);
+  }
+  { const v = !p.body.dead && bledOut(p.body); if (v) die(p, v, p.lastHitBy); }
   if (p.body.dead && !p.deadT) die(p, p.body.cause || 'slain', p.lastHitBy);
 }
 /** The body goes without what its broken parts did (body.js officia): judge whether that has killed it yet. */
@@ -1190,7 +1245,7 @@ function updateThings(dt) {
       d.rot = body.onGround ? Math.PI / 2 * Math.sign(d.vx || 1) : (d.rot || 0) + d.vx * dt * 0.05;
     }
   }
-  runTimeline(); runGuides(dt); runSeries();
+  runTimeline(); runGuides(dt); runSeries(); liquids.update(dt, world, GAME_G);
   wreck.update(dt, (x, y) => world.solid(Math.floor(x / TILE), Math.floor(y / TILE)), time, whereIn);
   // walking over loose pieces picks them up (a whole tile's quarters at once)
   if (!me.body.dead && (me.status?.hands ?? 2) > 0) {
@@ -1314,6 +1369,7 @@ function render() {
   if (dig) { const need = comp.materials[world.matName(dig.x, dig.y)]?.break || 1; g.strokeStyle = '#000a'; g.lineWidth = 1; const k = dig.done / need; g.beginPath(); for (let s = 0; s < k * 6; s++) { g.moveTo(dig.x * TILE + 8, dig.y * TILE + 8); g.lineTo(dig.x * TILE + 8 + Math.cos(s * 2.1) * 8, dig.y * TILE + 8 + Math.sin(s * 2.1) * 8); } g.stroke(); }
   for (const d of world.doors) drawDoor(g, d, t);
   for (const b of blocks) g.drawImage(atlas.atlas, 0, M[b.m] * TILE, TILE, TILE, Math.round(b.x), Math.round(b.y), TILE, TILE);
+  drawLiquids(g);
   wreck.draw(g);
   for (const p of persons.values()) drawPerson(g, p, t);
   for (const pr of projs) { if (pr.kind === 'lapis') drawStone(g, pr.x, pr.y); else g.drawImage(atlas.atlas, 0, (M[pr.mat] || 4) * TILE, TILE, TILE, pr.x - 8, pr.y - 8, TILE, TILE); }
@@ -1517,4 +1573,4 @@ function loop(now) {
 }
 
 // debugging handle (console): __vv.cast('fiat lux'), __vv.me, __vv.world
-window.__vv = { get wreck() { return wreck; }, get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, bolts, get time() { return time; }, get zoom() { return ZOOM; }, lex, senses, baseCtx: (i) => baseCtx(i), deeds };
+window.__vv = { liquids, get wreck() { return wreck; }, get me() { return me; }, get world() { return world; }, persons, cast, mouse, cam, bolts, get time() { return time; }, get zoom() { return ZOOM; }, lex, senses, baseCtx: (i) => baseCtx(i), deeds };

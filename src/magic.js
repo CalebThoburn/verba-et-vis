@@ -234,7 +234,7 @@ function castOne(ctx) {
       const mk = sub.fx.find(f => f.k === 'spawn');
       I = mk ? { type: 'piece', group: mk.id, piece: { name: inp.lemma }, mat: mk.mat, mass: mk.mass, pos: { x: mk.x, y: mk.y }, desc: `the new ${inp.lemma}`, fresh: true } : null;
     }
-    if (I.type === 'person' && I.p === ctx.caster) I = null;
+    if (I?.type === 'person' && I.p === ctx.caster) I = null;
   }
   const o = { strength, speed, instrument: I ? instrumentOf(ctx, I) : null };
   if (I && !o.instrument) { const v = matterOf(ctx, I); o.instrument = { name: I.desc, mass: v.mass || 0, mat: v.mat || I.type, hard: 0, fire: I.type === 'fire', free: [], pos: I.pos || ctx.cursor, src: null }; }
@@ -253,6 +253,7 @@ function castOne(ctx) {
   if (act === 'flow' || act === 'stanch') { o.stanch = act === 'stanch'; const n0 = plan.notes.length; flowAct(ctx, t, step, plan, o); if (!plan.ok && !plan.steps.length) { plan.notes.length = n0; physical(ctx, t, act, step, plan, o); } plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
   if (act === 'join') { joinAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   if (t.type === 'energy') { energyAct(ctx, t, act, step, plan); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
+  if (act === 'paint') { paintAct(ctx, t, step, plan); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   if (act === 'become') { becomeAct(ctx, t, step, plan); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   if (act === 'grow') { growAct(ctx, t, step, plan, o); plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   if (act === 'wake') {
@@ -260,7 +261,7 @@ function castOne(ctx) {
     else { plan.notes.push(`${cap(t.desc)} never sensed: to be one who senses, it is given what senses.`); enableDoer(ctx, t, 'see', 'sense', step, plan); }
     plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx);
   }
-  const handler = { air: airAct, door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type] || physical[t.type];
+  const handler = { pool: poolAct, air: airAct, door: doorAct, doorpart: doorPartAct, tile: tileAct, person: personAct, part: partAct, fire: fireAct, light: lightAct, stone: stoneAct, energy: energyAct, tree: treeAct, treepart: treePartAct, silva: silvaAct, piece: pieceAct }[t.type] || physical[t.type];
   if (o.instrument) {
     instrumentCast(ctx, t, act, step, plan, o, handler);
   } else {
@@ -284,6 +285,28 @@ function castOne(ctx) {
 // blood as the heart did; "spiritus intret in pulmonem meum" breathes as the lung did; "claudatur membrana" holds
 // the brain's rent membrane shut. A ward ("si cor meum frangatur, sanguis meus fluat") keeps doing it.
 const SUPPLY_S = 10;
+/** A pool of a liquid (sanguis, aqua …): it has no bonds; it is moved by being thrown, broken by being scattered,
+ *  heated until it boils away, and gathered by being moved somewhere. */
+function poolAct(ctx, t, act, step, plan, o = {}) {
+  const pl = t.pool, kg = pl.l * (pl.mat === 'sanguis' ? 1.06 : 1), at = { id: pl.id, x: pl.x, y: pl.y, mat: pl.mat };
+  const props = ctx.world.mats[pl.mat] || { c: 3600, latent: 2.26e6 };
+  const dir = Math.sign(pl.x - center(ctx.caster).x) || 1;
+  switch (act) {
+    case 'move': case 'push': case 'pull': case 'raise': case 'throw': case 'fall': case 'break': case 'dig': case 'strike': case 'detach': {
+      const v = act === 'raise' ? 0 : 3, vy = act === 'raise' ? -Math.sqrt(2 * G * 1.8) : -2;
+      const d = act === 'pull' ? -dir : dir;
+      step(`${act === 'break' || act === 'dig' ? 'scatter' : act === 'raise' ? 'lift' : 'throw'} ${t.desc}`, 0.5 * kg * (v * v + vy * vy) + (act === 'raise' ? kg * G * 1.8 : 0), '½mv²: a liquid has no bonds');
+      plan.fx.push({ k: 'pool', at, op: 'fling', vx: d * v * PXM, vy: vy * PXM });
+      return;
+    }
+    case 'heat': case 'burn': case 'kill': case 'extinguish': {
+      const J = kg * (props.c || 3600) * 80 + kg * (props.latent ? 2.26e6 : 2.26e6);
+      step(`boil away ${t.desc}`, J, 'm·c·ΔT to 100 °C + m·L of boiling');
+      plan.fx.push({ k: 'pool', at, op: 'boil' }); return;
+    }
+  }
+  forceWay(ctx, t, act, step, plan, o);
+}
 const bareF = (l) => String(l || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/v/g, 'u').replace(/j/g, 'i').replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
 /** "Bromus ambulāre potest" (possum, a basic word): to be able to do an act is to have whole what it is done with.
  *  That is read from the definitions alone: the parts the act's own definition does it with (ambulāre is
@@ -1731,6 +1754,7 @@ export function createThing(ctx, np, act, step, plan, existing = null) {
   const made = { type: 'piece', group: id, piece: { name: lemma }, mat: mk.mat || 'res', mass: mk.kg, pos: at, desc: `the new ${lemma}`, n: lemma };
   const sub = { ...plan, notes: [], fx: [] };
   if ((ctx.intent.goal || ctx.intent.source) && ['move', 'push', 'pull', 'raise', 'fall'].includes(act)) placeAct(ctx, made, step, sub, {});
+  else if (act === 'paint') paintAct(ctx, made, step, sub);
   else if (act === 'grow') growAct(ctx, made, step, sub, {}); else if (act === 'become') becomeAct(ctx, made, step, sub); else physical(ctx, made, act, step, sub);
   if (!sub.ok) { sub.ok = true; forceWay(ctx, made, act, step, sub, {}); }
   plan.fx.push(...sub.fx); plan.notes.push(...sub.notes);
@@ -1807,6 +1831,18 @@ function forceWay(ctx, t, act, step, plan, o) {
 
 // ------------------------------------------------------------ being and becoming, waking, drinking, blowing, growing
 /** How heavy a thing found in the world is. */
+/** The colours the colour words name, as the eye sees them. */
+export const PAINT = { red: '#b8241c', white: '#f1ece0', black: '#1d1a1c', yellow: '#e9c23a', green: '#4c9a3c', blue: '#2e63bb', brown: '#7a4e2a', purple: '#6c2b7c' };
+/** "lapis ruber fiat": a colour is what a surface gives back of light. To give a thing another, the magic remakes the
+ *  stuff of its skin, a layer a tenth of a millimetre deep: the bonds of that much of it, unmade and made again. */
+function paintAct(ctx, t, step, plan) {
+  const col = ctx.intent.paint, kg = massOfThing(ctx, t), mat = stuffOf(ctx, t);
+  const rho = ctx.world.mats[mat]?.density || 1000, vol = kg / rho, area = 6 * Math.cbrt(vol) ** 2, skin = area * 1e-4 * rho;
+  step(`remake the skin of ${t.desc} (${(area).toFixed(2)} m², ${kgs(skin)}) to give back ${col} light`, 2 * bondsOf(ctx, mat, skin, true) + skin * 4e5, 'the bonds of a 0.1 mm layer, unmade and made again');
+  const ref = t.type === 'person' || t.type === 'part' ? { person: t.p.id } : t.type === 'piece' ? { group: t.group } : t.type === 'door' || t.type === 'doorpart' ? { door: t.door.id } : t.type === 'stone' && t.group ? { group: t.group } : t.tiles ? { tiles: t.tiles } : t.type === 'pool' ? { pool: t.pool.id } : null;
+  if (!ref) { plan.notes.push(`${cap(t.desc)} has no surface the magic can colour.`); return; }
+  plan.fx.push({ k: 'paint', ...ref, color: PAINT[col] || col, name: col });
+}
 function massOfThing(ctx, t) {
   if (t.type === 'person' || t.type === 'part') return t.p.isAnimal ? (t.p.kg || 25) : 70;
   if (t.type === 'door' || t.type === 'doorpart') return DOOR.mass;
@@ -1830,6 +1866,7 @@ function unmakeFx(ctx, t) {
 }
 /** "arbor est terra", "lapis est aqua", "simulācrum est lapis": the thing is made to be what the second noun names. */
 function becomeAct(ctx, t, step, plan) {
+  if (!ctx.intent.into) { plan.ok = false; plan.notes.push(ctx.intent.refuse || 'Into what? The words do not say.'); return; }
   const w = ctx.world, into = ctx.intent.into, lemma = into.lemma, ref = refOf(ctx, lemma) || '', say = (m) => plan.notes.push(m);
   const tl = t.type === 'tree' ? ['radix', 'truncus', 'ramus', 'frons'].flatMap(pt => w.treeTiles(t.tree, pt))
     : t.type === 'silva' ? t.trees.flatMap(tr => ['radix', 'truncus', 'ramus', 'frons'].flatMap(pt => w.treeTiles(tr, pt)))

@@ -1385,6 +1385,104 @@
    "q": {
     "l": "tŭŭs"
    }
+  },
+  {
+   "l": "ruber",
+   "d": 12,
+   "st": "rubr",
+   "gloss": "red",
+   "desc": "color:red",
+   "q": {
+    "l": "rŭbĕr",
+    "st": "rŭbr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "albus",
+   "d": 12,
+   "st": "alb",
+   "gloss": "white",
+   "desc": "color:white",
+   "q": {
+    "l": "ălbŭs",
+    "st": "ălb"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "niger",
+   "d": 12,
+   "st": "nigr",
+   "gloss": "black",
+   "desc": "color:black",
+   "q": {
+    "l": "nĭgĕr",
+    "st": "nĭgr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "flauus",
+   "d": 12,
+   "st": "flau",
+   "gloss": "yellow, golden",
+   "desc": "color:yellow",
+   "q": {
+    "l": "flāvŭs",
+    "st": "flāv"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "uiridis",
+   "d": 3,
+   "gloss": "green",
+   "desc": "color:green",
+   "q": {
+    "l": "vĭrĭdĭs",
+    "gen": "vĭrĭdĭs",
+    "n": "vĭrĭdĕ"
+   },
+   "from": "hand: Verba et Vis",
+   "gen": "uiridis",
+   "n": "uiride"
+  },
+  {
+   "l": "caeruleus",
+   "d": 12,
+   "st": "caerule",
+   "gloss": "blue, sky-coloured",
+   "desc": "color:blue",
+   "q": {
+    "l": "caerŭlĕŭs",
+    "st": "caerŭlĕ"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "fuluus",
+   "d": 12,
+   "st": "fulu",
+   "gloss": "tawny, brown",
+   "desc": "color:brown",
+   "q": {
+    "l": "fŭlvŭs",
+    "st": "fŭlv"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "purpureus",
+   "d": 12,
+   "st": "purpure",
+   "gloss": "purple",
+   "desc": "color:purple",
+   "q": {
+    "l": "pŭrpŭrĕŭs",
+    "st": "pŭrpŭrĕ"
+   },
+   "from": "hand: Verba et Vis"
   }
  ],
  "verbs": [
@@ -2275,6 +2373,74 @@
      "ĭmpĕdītŭm"
     ]
    }
+  },
+  {
+   "l": "fugio",
+   "c": "3io",
+   "pp": [
+    "fugio",
+    "fugere",
+    "fugi",
+    "fugitum"
+   ],
+   "gloss": "flee, fly, run away; avoid, shun; go into exile",
+   "intr": true,
+   "act": "push",
+   "from": "hand: Verba et Vis (Whitaker)",
+   "watch": "depart",
+   "q": {
+    "pp": [
+     "fŭgĭō",
+     "fŭgĕrĕ",
+     "fūgī",
+     "fŭgĭtŭm"
+    ]
+   }
+  },
+  {
+   "l": "fugo",
+   "c": 1,
+   "pp": [
+    "fugo",
+    "fugare",
+    "fugaui",
+    "fugatum"
+   ],
+   "gloss": "put to flight, rout; chase away; drive into exile",
+   "realm": "dealings",
+   "from": "hand: Verba et Vis (Whitaker)",
+   "watch": null,
+   "q": {
+    "pp": [
+     "fŭgō",
+     "fŭgārĕ",
+     "fŭgāvī",
+     "fŭgātŭm"
+    ]
+   }
+  },
+  {
+   "l": "uiuo",
+   "c": 3,
+   "pp": [
+    "uiuo",
+    "uiuere",
+    "uixi",
+    "uictum"
+   ],
+   "gloss": "be alive, live; survive; reside",
+   "intr": true,
+   "realm": "body",
+   "from": "hand: Verba et Vis (Whitaker)",
+   "watch": "live",
+   "q": {
+    "pp": [
+     "vīvō",
+     "vīvĕrĕ",
+     "vīxī",
+     "vīctŭm"
+    ]
+   }
   }
  ],
  "particles": {
@@ -2356,7 +2522,8 @@
    "denique",
    "tandem",
    "mox",
-   "deinceps"
+   "deinceps",
+   "dum"
   ],
   "self": {
    "ego": "nom",
