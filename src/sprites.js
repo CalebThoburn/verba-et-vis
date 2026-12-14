@@ -1,6 +1,7 @@
 // Procedural drawing: every tile and figure is drawn from code. The tile atlas (pixel textures) is kept for the hotbar; the world itself is drawn as smooth vector shapes (vector.js).
 import { MAT, TILE, rng, LIQ } from './world.js';
 import { INK, HALO, OUT, HALO_W, drawLump } from './vector.js';
+import { capOf } from './magic.js';
 
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const rgb = ([r, g, b], k = 1) => `rgb(${Math.max(0, Math.min(255, r * k)) | 0},${Math.max(0, Math.min(255, g * k)) | 0},${Math.max(0, Math.min(255, b * k)) | 0})`;
@@ -142,18 +143,39 @@ export function drawSeg(g, a, b, kind, look, key, extra = {}, pass = 'all') {
   const rr = (x, y, w, h, r) => { const p = new Path2D(); p.roundRect(x, y, w, h, r); return p; };
   const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
   const puff = L.puff || 1;
+  // how full a thing is shows in its walls: overfull, they round out (the sides bulge, the ends round); underfull,
+  // the frame keeps its size and the walls between cave in
+  const hull = (w0, y0, h, rTop, rBot) => {
+    const w = w0 * (puff > 1 ? Math.sqrt(puff) : 1);
+    if (Math.abs(puff - 1) < 0.03) return { w, path: rr(-w / 2, y0, w, h, [rTop, rTop, rBot, rBot]) };
+    const bulge = puff > 1 ? (puff - 1) * w * 0.55 : -Math.min(w * 0.4, (1 - puff) * w * 0.7), x0 = -w / 2, x1 = w / 2, y1 = y0 + h, ym = y0 + h / 2;
+    const rt = puff > 1 ? Math.min(w / 2, rTop + (puff - 1) * w) : rTop, rb = puff > 1 ? Math.min(w / 2, rBot + (puff - 1) * w) : rBot;
+    const p = new Path2D();
+    p.moveTo(x0, y0 + rt); p.quadraticCurveTo(x0, y0, x0 + rt, y0); p.quadraticCurveTo(0, y0 - bulge * 0.6, x1 - rt, y0);
+    p.quadraticCurveTo(x1, y0, x1, y0 + rt); p.quadraticCurveTo(x1 + 2 * bulge, ym, x1, y1 - rb);
+    p.quadraticCurveTo(x1, y1, x1 - rb, y1); p.quadraticCurveTo(0, y1 + bulge * 0.6, x0 + rb, y1);
+    p.quadraticCurveTo(x0, y1, x0, y1 - rb); p.quadraticCurveTo(x0 - 2 * bulge, ym, x0, y0 + rt); p.closePath();
+    return { w, path: p };
+  };
+  // a head: round, swollen when overfull; underfull the skull keeps its size and the cheeks and temples sink
+  const headShape = (cx, cy, R0) => {
+    if (puff >= 1) return { r: R0 * puff, path: circ(cx, cy, R0 * puff) };
+    const d = (1 - puff) * 0.45, p = new Path2D();
+    for (let k = 0; k <= 48; k++) { const t = k / 48 * Math.PI * 2, r = R0 * (1 - d * Math.cos(t) ** 4 - d * 0.5 * Math.sin(t) ** 8); const x = cx + Math.cos(t) * r, y = cy + Math.sin(t) * r; k ? p.lineTo(x, y) : p.moveTo(x, y); }
+    p.closePath(); return { r: R0, path: p };
+  };
   switch (kind) {
     case 'caput': {
       if (beastHead) {
         // a creature's head: round skull, a muzzle before it, an ear
-        const k = L.scale || 1, s = circ(0, 2 * k, 4.6 * k * puff), m = rr(1.5 * k, 1 * k, 7 * k, 5 * k, 2.5 * k), ear = new Path2D();
+        const k = L.scale || 1, s = headShape(0, 2 * k, 4.6 * k).path, m = rr(1.5 * k, 1 * k, 7 * k, 5 * k, 2.5 * k), ear = new Path2D();
         ear.moveTo(-2.5 * k, -1 * k); ear.lineTo(-1 * k, -6 * k); ear.lineTo(1.5 * k, -1.5 * k); ear.closePath();
         blob(ear, shade(L.hair, 0.9)); blob(s, L.skin); blob(m, L.skin);
         if (!halo) { dot(8.2 * k, 2.2 * k, 1.1 * k, INK); if (L.dead) { g.strokeStyle = INK; g.lineWidth = 0.8; g.beginPath(); g.moveTo(0.5 * k, 0.5 * k); g.lineTo(2.5 * k, 2.5 * k); g.moveTo(2.5 * k, 0.5 * k); g.lineTo(0.5 * k, 2.5 * k); g.stroke(); } else dot(1.6 * k, 1.2 * k, 0.9 * k, INK); }
         break;
       }
-      const r = 6.3 * puff, cy = 6.3;
-      const head = circ(0, cy, r);
+      const cy = 6.3, hs = headShape(0, cy, 6.3), r = hs.r;
+      const head = hs.path;
       blob(head, L.skin);
       if (halo) break;
       // soft shade: the back and under side a little darker
@@ -183,12 +205,12 @@ export function drawSeg(g, a, b, kind, look, key, extra = {}, pass = 'all') {
     }
     case 'torso': {
       if (L.beast) {
-        const k = L.scale || 1, w = 9 * k * puff, body = rr(-w / 2, -2 * k, w, len + 4 * k, w / 2);
+        const k = L.scale || 1, { w, path: body } = hull(9 * k, -2 * k, len + 4 * k, 4.5 * k, 4.5 * k);
         blob(body, L.skin);
         if (!halo) { g.save(); g.clip(body); g.fillStyle = shade(L.skin, 0.75); g.fillRect(-w / 2, -3 * k, w * 0.38, len + 6 * k); g.restore(); }
         break;
       }
-      const w = (L.tunic ? 11 : 9.5) * puff, body = rr(-w / 2, -1, w, len + 2, [3.5 * puff, 3.5 * puff, 2.5, 2.5]);
+      const { w, path: body } = hull(L.tunic ? 11 : 9.5, -1, len + 2, 3.5, 2.5);
       blob(body, L.tunic ? L.color : L.skin);
       if (halo) break;
       g.save(); g.clip(body);
@@ -253,7 +275,8 @@ export function drawSeg(g, a, b, kind, look, key, extra = {}, pass = 'all') {
 /** How full a body looks: its blood, the water in it, the air in it, against what a whole one holds. */
 export function puffOf(p) {
   const b = p.body; if (!b) return 1;
-  const f = (b.blood + (b.water || 0) + (b.air ?? 3)) / 8;
+  if (b.crushed) return 0.3;                                         // imploded: caved all the way in
+  const cap = capOf(b), f = (b.blood + (b.water || 0) + (b.air ?? 3)) / cap;
   return f >= 1 ? Math.min(1.9, Math.sqrt(f)) : 0.55 + 0.45 * f;
 }
 

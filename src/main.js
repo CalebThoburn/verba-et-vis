@@ -3,7 +3,7 @@ import { Lexicon, parseSpell, parseCast, norm, shown, nameDeclension } from './l
 import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys, watchedBy } from './wards.js';
 import { resolve, useDefinitions } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
-import { castSpell, fmtJ, ETA, PXM, G, HOLDS, BURST_L, heldBy, PAINT } from './magic.js';
+import { castSpell, fmtJ, ETA, PXM, G, HOLDS, burstL, heldBy, PAINT, wallsOf, capOf, wallPressure, bodyKg, wallArea } from './magic.js';
 import { Liquids } from './liquid.js';
 import { buildBody, bledOut, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal, judge, reshapeBody } from './body.js';
 import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION, squash, applySquash, puffOf } from './sprites.js';
@@ -289,14 +289,15 @@ function applyFx(list, from) {
             const o = persons.get(f.from.person);
             if (o?.body) { const ob = o.body, k = f.stuff && f.stuff === ob.fluid ? 'blood' : f.kind; ob[k] = Math.max(0, (ob[k] || 0) - f.l); if (k === 'blood') ob.bloodLoss = ob.fluidFull - ob.blood; }
           }
-          if (heldBy(b) > BURST_L) burst(p);
+          if (heldBy(b) > burstL(b, comp)) burst(p);
         } else if (f.op === 'out') {
           const had = b[f.kind] || 0, l = Math.min(had, f.l ?? had);
           b[f.kind] = had - l;
           if (f.kind === 'air') { for (let k = 0; k < 14; k++) particles.push({ x: c.x, y: c.y - 8, vx: (Math.random() - .5) * 90, vy: -Math.random() * 70, life: .6, c: 'rgba(230,240,255,.8)' }); }
           else { const w = woundAt(p); liquids.pour(f.kind === 'blood' ? b.fluid : f.stuff || 'aqua', l, w.x, w.y, w.dir * 80, -70, null, `${p.id}:out${time}`); }
           if (f.kind === 'blood') { b.bloodLoss = b.fluidFull - b.blood; const v = bledOut(b); if (v && !b.dead) { b.dead = true; b.cause = v; die(p, v, from); } }
-        } else if (f.op === 'collapse') collapse(p, from);
+        } else if (f.op === 'implode') implode(p, from);
+        else if (f.op === 'collapse') collapse(p, from);
         break;
       }
     case 'pool': {
@@ -462,7 +463,8 @@ function bodypartGroup(src, at) {
 /** Too full: the body bursts. Its parts fly apart, and what was in it spills out every way. */
 function burst(p) {
   const pose = poseOf(p, time), look = lookOf(p), b = p.body, c = { x: p.x + p.w / 2, y: p.y + p.h * 0.45 };
-  p.noCorpse = true; if (!b.dead) die(p, `burst: ${heldBy(b).toFixed(1)} L in a body that holds ${BURST_L.toFixed(1)}`, p.lastHitBy); p.noCorpse = false;
+  { const W = wallsOf(comp), A = wallArea(bodyKg(p, comp)), P = wallPressure(W, heldBy(b) / capOf(b));
+    p.noCorpse = true; if (!b.dead) die(p, `exploded: ${heldBy(b).toFixed(1)} L in a body that holds ${capOf(b).toFixed(1)}, the walls pushed out with ${(P * A / 1000).toFixed(1)} kN where they bear ${(W.burst * A / 1000).toFixed(1)}`, p.lastHitBy); p.noCorpse = false; }
   if (p.corpseId) { wreck.removeGroup(p.corpseId); p.corpseId = null; }
   for (const key of Object.keys(SEG_REGION)) {
     if (look.detached[key]) continue;
@@ -473,7 +475,16 @@ function burst(p) {
   for (let k = 0; k < 30; k++) { const a = Math.random() * 7; particles.push({ x: c.x, y: c.y, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, life: .5, c: '#fff' }); }
   b.blood = 0; b.water = 0; b.air = 0; flash = Math.max(flash, 0.25);
 }
-/** Emptied and pulled on still: it falls in on itself, to a point that draws in what is near it, and then is gone
+/** Emptied and pulled on past what its walls bear: they give way inward. The body is crushed to the volume of its
+ *  own flesh (it stays, caved in), and what was near it is drawn in a moment with the rush of air. */
+function implode(p, by) {
+  const c = { x: p.x + p.w / 2, y: p.y + p.h * 0.5 }, b = p.body;
+  b.crushed = true; b.air = 0; b.water = 0;
+  if (!b.dead) die(p, 'imploded: emptied, its walls drawn in past what they bear', by);
+  for (let k = 0; k < 26; k++) { const a = Math.random() * 7, r = 30 + Math.random() * 20; particles.push({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, vx: -Math.cos(a) * r * 3, vy: -Math.sin(a) * r * 3, life: .3, c: 'rgba(230,240,255,.9)' }); }
+  flash = Math.max(flash, 0.15);
+}
+/** Crushed past what matter bears: it falls in on itself, to a point that draws in what is near it, and then is gone
  *  in a burst of light (so small a hole cannot last). */
 function collapse(p, by) {
   const c = { x: p.x + p.w / 2, y: p.y + p.h * 0.5 };

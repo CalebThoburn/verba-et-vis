@@ -183,6 +183,15 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## Fullness, bursting, implosion and black holes
+
+How full a body is becomes a pressure on its walls, and that pressure over the walls' area is a force. Whether the walls hold depends on their strength, which is world data (compositions `walls`, the same for every body).
+- **Rounding out.** Overfull, the stretched walls push out with *stiff × how far past full*. The body rounds out: its sides bulge, its ends round, its head swells.
+- **Caving in.** Underfull, the air outside pushes in with *1 atm × how far short of full*. The frame keeps its size and the walls between sink: the sides draw in, the cheeks and temples hollow.
+- **Exploding.** When the outward force passes what the walls bear (60 kPa over about 0.82 m² for a man, so about 49 kN), they give way outward. That is a little past 220% full. The spell's notes give the force and the strength.
+- **Imploding.** Emptied, the air alone presses in with about 83 kN, and the walls bear 123 kN (150 kPa), so the body caves in but holds. Pulled on further, the pull adds the rest: the walls give way inward, and the body is crushed to the volume of its own flesh.
+- **Black holes.** A crushed body pulled on again has only matter left. Matter gives way no further, except all the way. Crushing it within its Schwarzschild radius (2Gm/c²) takes ½mc², about 3 × 10¹⁸ J for a man, and that is what the magic charges. Only then is it a black hole.
+
 ## Readings, objects and "sum canis"
 
 - **First and second person.** *sum canis* means "I am a dog", so you become one. *es canis* / *sīs canis* mean you, and *fīam canis* also means "I". With *esse* in the first or second person, the verb itself is the subject, so a lone nominative is what the subject is.

@@ -1970,11 +1970,25 @@ function forceWay(ctx, t, act, step, plan, o) {
 // A body holds stuffs that are not solid: its blood, what water it has taken in, the air in its lungs (body.blood,
 // body.water, body.air, in litres). Whether a stuff is a liquid or a gas is what its definition makes it (D.status).
 // Moved out of a body, it leaves it, through a way the magic opens; moved in, it fills it, and the body swells.
-// Past what a body can hold, it bursts. A body with nothing left in it, pulled on again, has only its own walls
-// to give: the air outside crushes it in on itself, to a point.
+// How full it is is a pressure on its walls: overfilled, the stretched walls push out (walls.stiff × how far past
+// full); underfilled, the air outside pushes in (ATM × how far short of full). That pressure over the walls' area
+// is the force on them. Past what the walls bear (compositions: walls.burst outward, walls.crush inward) they give
+// way: outward it explodes, inward it implodes, crushed to the volume of its own flesh. Crushed further than any
+// matter can bear, within its Schwarzschild radius (r = 2Gm/c², the work G·m²/r = ½mc²), it is a black hole.
 export const HOLDS = { blood: 5, water: 0, air: 3 };            // a whole body, litres
-export const BURST_L = 2.2 * (HOLDS.blood + HOLDS.water + HOLDS.air);
-const ATM = 101325;
+const ATM = 101325, G_N = 6.674e-11;
+export const WALLS = { stiff: 5e4, burst: 6e4, crush: 1.5e5 };
+export const wallsOf = (comp) => ({ ...WALLS, ...(comp?.walls || {}) });
+/** What a whole body holds (L): its own fluid and its breath, in proportion to its size. */
+export const capOf = (b) => (b?.fluidFull || HOLDS.blood) * (HOLDS.blood + HOLDS.air) / HOLDS.blood;
+/** The net pressure on the walls (Pa) at fullness f (held / what it holds): + outward, − inward. */
+export const wallPressure = (W, f) => f >= 1 ? W.stiff * (f - 1) : -ATM * (1 - f);
+/** The litres past which the walls burst. */
+export const burstL = (b, comp) => { const W = wallsOf(comp); return capOf(b) * (1 + W.burst / W.stiff); };
+export const BURST_L = burstL(null);                              // a man's
+/** A body's mass (kg) and the area of its walls (m², as a sphere of its volume). */
+export const bodyKg = (p, comp) => p?.isAnimal ? (p.kg || comp?.animalia?.[p.isAnimal] || 25) : (p?.kg || comp?.animalia?.homo || 70);
+export const wallArea = (kg) => 4 * Math.PI * Math.cbrt(3 * (kg / 1000) / (4 * Math.PI)) ** 2;
 // which store of a body a stuff goes to: its own fluid (the part of its makeup that is fluid, by name in the world
 // data), its air (any gas, by its definition), or the water it has taken in (any other liquid, by its definition)
 const contentKind = (ctx, lemma, body = null) => {
@@ -2005,12 +2019,12 @@ function fillAct(ctx, t, step, plan) {
   let kind = contentKind(ctx, np.lemma, b);
   if (!kind) {
     // a solid runs into it only as grains that run like water (fluere: "sīcut aqua movērī")
-    const kg0 = (BURST_L - 0.5 - heldBy(b)) / 1000 * (ctx.world.mats[stuff]?.density || 1000);
+    const kg0 = (burstL(b, ctx.comp) - 0.5 - heldBy(b)) / 1000 * (ctx.world.mats[stuff]?.density || 1000);
     if (ctx.world.mats[stuff]) step(`grind ${kgs(kg0)} of ${stuff} to grains that run like water`, bondsOf(ctx, stuff, kg0, true) * 2, 'bond energy of every grain');
     say(`${cap(stuff)} is no liquid: ground to grains, it runs in as water does.`);
     kind = 'water';
   }
-  let l = BURST_L - 0.5 - heldBy(b); const name = p === ctx.caster ? 'you' : p.name;
+  let l = burstL(b, ctx.comp) - 0.5 - heldBy(b); const name = p === ctx.caster ? 'you' : p.name;
   // where it comes from: the nearest of it in the world, not the body being filled; the air is everywhere
   const src = kind === 'air' ? null : resolve(ctx, { ...np, mods: np.mods || [] }, 'move', { exclude: (c) => c.p === p });
   if (src?.p?.body) { const ob = src.p.body; l = Math.min(l, stuff === ob.fluid ? ob.blood : (ob[kind] || 0)); }   // another body gives only what it has
@@ -2034,13 +2048,17 @@ function contentsAct(ctx, t, act, step, plan) {
   // into a body
   const into = it.goal && it.goal.rel === 'in' ? personAt(it.goal) : null;
   if (into && act !== 'drink') {
-    const b = into.body, room = BURST_L - heldBy(b); kind = contentKind(ctx, it.patient?.lemma, b) || kind;
+    const b = into.body, room = burstL(b, ctx.comp) - heldBy(b); kind = contentKind(ctx, it.patient?.lemma, b) || kind;
     const STUFF_OF = { [kind]: stuffName(ctx, kind, b, it.patient?.lemma) };
     const have = t.type === 'pool' ? t.pool.l : t.type === 'tile' || t.tiles ? (t.tiles?.length || 1) * 216 : Infinity;
     const l = Math.min(have, room + 0.5), kg = kind === 'air' ? l * 0.0012 : l;
     step(`drive ${l.toFixed(1)} L of ${STUFF_OF[kind]} into ${into === ctx.caster ? 'yourself' : into.name}`, 0.5 * kg * 16 + (kind === 'air' ? ATM * l / 1000 : kg * G * 1), kind === 'air' ? '½mv² + p·ΔV' : '½mv² + mgh');
     plan.fx.push({ k: 'contents', id: into.id, op: 'add', kind, l, stuff: kind === 'water' ? bareF(it.patient?.lemma) : undefined, from: t.type === 'pool' ? { pool: t.pool.id } : t.tiles ? { tiles: t.tiles.slice(0, Math.ceil(l / 216)) } : null });
-    say(l > room ? `${into === ctx.caster ? 'You hold' : into.name + ' holds'} no more than ${BURST_L.toFixed(1)} L in all: past that the body bursts.` : `${into === ctx.caster ? 'You swell' : into.name + ' swells'} with it.`);
+    { // the force on the walls, outward, against what they bear
+      const W = wallsOf(ctx.comp), A = wallArea(bodyKg(into, ctx.comp)), f = (heldBy(b) + l) / capOf(b), P = wallPressure(W, f), who = into === ctx.caster ? 'your' : into.name + "'s";
+      if (P > W.burst) say(`So full (${(f * 100).toFixed(0)}% of what it holds), the walls are pushed out with ${(P / 1000).toFixed(0)} kPa over ${A.toFixed(2)} m²: ${(P * A / 1000).toFixed(1)} kN, more than the ${(W.burst * A / 1000).toFixed(1)} kN ${who} walls bear. They give way outward: it explodes.`);
+      else say(`${into === ctx.caster ? 'You swell' : into.name + ' swells'} with it${f > 1 ? `, rounded out: ${(P / 1000).toFixed(0)} kPa on the walls, ${(P * A / 1000).toFixed(1)} kN of the ${(W.burst * A / 1000).toFixed(1)} kN they bear` : ''}.`);
+    }
     return true;
   }
   // out of a body: "sanguis ex Simulācrō moveātur", "āēr ex Simulācrō", "sanguis Simulācrī effluat"
@@ -2050,11 +2068,20 @@ function contentsAct(ctx, t, act, step, plan) {
   const STUFF_OF = { [kind]: stuffName(ctx, kind, from.body, it.patient?.lemma) };
   const b = from.body, had = kind === 'air' ? (b.air ?? HOLDS.air) : b[kind] || 0, name = from === ctx.caster ? 'you' : from.name;
   if (had <= 0.05 && heldBy(b) < 0.3) {
-    // nothing left to draw out: the pull draws the body's own walls in, and the air outside crushes it
-    const V = (from.isAnimal ? (from.kg || 25) : 70) / 1000;
-    step(`pull on ${name}, emptied: the walls of the body are drawn in`, ATM * V, 'p·V: the air outside crushes the emptied body');
+    // nothing left to draw out: what the pull draws on is the body's own walls
+    const W = wallsOf(ctx.comp), m = bodyKg(from, ctx.comp), A = wallArea(m), V = capOf(b) / 1000;
+    if (!b.crushed) {
+      // emptied, the air outside already presses in with a full atmosphere; the pull adds what the walls cannot bear
+      step(`draw ${name}'s emptied walls in, past the ${(W.crush / 1000).toFixed(0)} kPa they bear (the air outside gives ${(ATM / 1000).toFixed(0)})`, (W.crush - ATM) * V + W.crush * V, 'pressure × the volume they are drawn in by');
+      plan.fx.push({ k: 'contents', id: from.id, op: 'implode' });
+      say(`There is nothing left in ${name} to draw out. Emptied, the air outside presses on the walls with ${(ATM * A / 1000).toFixed(0)} kN; the walls bear ${(W.crush * A / 1000).toFixed(0)} kN. The pull adds the rest: they give way inward, and the body implodes, crushed to the volume of its own flesh.`);
+      return true;
+    }
+    // crushed already: what is left is matter itself; past what matter can bear, only a black hole is smaller
+    const rs = 2 * G_N * m / C_LIGHT ** 2;
+    step(`crush ${kgs(m)} within its Schwarzschild radius (${rs.toExponential(2)} m)`, 0.5 * m * C_LIGHT ** 2, 'G·m²/r at r = 2Gm/c²: ½mc²');
     plan.fx.push({ k: 'contents', id: from.id, op: 'collapse' });
-    say(`There is nothing left in ${name} to draw out. The pull takes the body itself: it falls in on itself, into a point, and the point swallows what comes near it.`);
+    say(`Crushed already, there is nothing in ${name} but matter, and matter gives way no further except all the way: drawn in within ${rs.toExponential(2)} m, it is a black hole, and the hole swallows what comes near it.`);
     return true;
   }
   if (had <= 0.05) { say(`There is no ${STUFF_OF[kind]} left in ${name}: the words are already true.`); return true; }

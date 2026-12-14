@@ -939,5 +939,11 @@
   "homo": 70,
   "puer": 30,
   "infans": 4
+ },
+ "walls": {
+  "_comment": "The walls of a body (skin, muscle, the ribs): how hard they push back when overfilled (Pa per unit of overfilling: half again as full pushes out with half this), and the pressure across them they bear before they give way, outward (burst) or inward (crush). One set for every body.",
+  "stiff": 50000,
+  "burst": 60000,
+  "crush": 150000
  }
 }
