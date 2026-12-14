@@ -120,7 +120,30 @@ Nothing a spell moves jumps from place to place. The magic takes hold of the thi
 - **Bad speech:** if any clause is bad Latin, none of the series is done.
 - **Stopping:** if the speaker dies or is stunned, the rest is not done.
 
-New words: *vir* ("homō magnus": any man; like *homō*, it means someone other than the speaker when there is anyone else) and *percutere* ("aliquid valdē ferīre": strike hard, by hurling something into it, as *ferīre* does).
+New words: *vir* ("homō magnus": any man) and *percutere* ("aliquid valdē ferīre": strike hard, by hurling something into it, as *ferīre* does).
+
+## Which one is meant: rules for every word
+
+No word carries a rule of its own; these hold for every noun.
+- **The subject:** among things that fit equally, it is the one nearest the speaker.
+- **Every other noun:** it is the one nearest the subject. *Simulācrum lapidem moveat* means the stone nearest the Simulacrum.
+- **A command:** its subject is the one who speaks it.
+- **Sē, mē, tē:** Latin says an object that is its own subject with *sē*, *mē* or *tē*. So a noun object is someone other than the subject wherever there is someone else. *percute virum* is not yourself; *percute mē* is.
+
+## Vowel length
+
+Every vowel of a word must be spoken right, stem and ending alike: a long vowel marked, a short one not. A vowel whose length is not known may not be marked long, since no one can mark what no one knows.
+- **The words of the definitions** carry their full quantities: *cănis*, *ămbŭlō*, *mūtō*, *dīvīdō*, *ōstium* …
+- **Names that are Latin words** are spoken as the word: *Simulācrum*.
+- **Fixed entries:** Whitaker's entries that were wrong are corrected. *edō* "eat" (3rd conjugation, as the definition means it) and *adaperīre* (4th).
+- **The dictionary over the law:** where the dictionary marks a long vowel before a marked short one (*āĕr*), it has said the length, and the law "a vowel before a vowel is short" yields to it.
+
+## *dēsinere* and *posse*: basic words
+
+- ***dēsinere*:** the act named is made not to be; its opposite is done, and only that. *dēsine cadere* stops a fall, not a rise.
+- ***posse*:** to be able is to have whole what the act is done with, read from the definitions alone. These are the parts the act's own definition does it with (*ambulāre* is "crūribus movērī": the legs), and the parts whose work the act is (*loquī*: the tongue and windpipe). They are mended or made, and the act itself is not done.
+  - If the definition names nothing it is done with, anything is able already.
+  - *nōn posse*: those parts are broken.
 
 ## A spell never fails
 

@@ -228,7 +228,7 @@
    "gloss": "foliage",
    "ref": "part:frons",
    "q": {
-    "l": "frons",
+    "l": "frōns",
     "gen": "frŏndĭs"
    }
   },
@@ -688,7 +688,10 @@
    "d": "vis",
    "g": "f",
    "gloss": "force, energy",
-   "ref": "energy"
+   "ref": "energy",
+   "q": {
+    "l": "vīs"
+   }
   },
   {
    "l": "silva",
@@ -2442,11 +2445,11 @@
    "magis": "măgĭs",
    "o": "ō",
    "et": "ĕt",
-   "atque": "atquĕ",
-   "ac": "ac",
+   "atque": "ătquĕ",
+   "ac": "ăc",
    "que": "qŭĕ",
-   "sed": "sed",
-   "autem": "autem",
+   "sed": "sĕd",
+   "autem": "autĕm",
    "enim": "ĕnĭm",
    "uero": "vērō",
    "igitur": "ĭgĭtŭr",
@@ -2499,7 +2502,7 @@
    "priusquam": "prĭŭsqŭăm",
    "quam": "qŭăm",
    "nam": "năm",
-   "tum": "tum",
+   "tum": "tŭm",
    "tam": "tăm",
    "ita": "ĭtă",
    "sic": "sīc",
@@ -2508,16 +2511,16 @@
    "uel": "vĕl",
    "aut": "aut",
    "neue": "nēvĕ",
-   "deinde": "deindĕ",
-   "dein": "dein",
-   "tunc": "tunc",
-   "postea": "posteā",
-   "posthac": "posthāc",
-   "inde": "indĕ",
+   "deinde": "dĕindĕ",
+   "dein": "dĕin",
+   "tunc": "tŭnc",
+   "postea": "pŏstĕā",
+   "posthac": "pŏsthāc",
+   "inde": "ĭndĕ",
    "denique": "dēnĭquĕ",
-   "tandem": "tandem",
-   "mox": "mox",
-   "deinceps": "deinceps"
+   "tandem": "tăndĕm",
+   "mox": "mŏx",
+   "deinceps": "dĕincĕps"
   }
  }
 }

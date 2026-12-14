@@ -28,8 +28,9 @@ function fin(q) {
     for (let i = 0; i < a.length; i++) {
       if (!LONGV.includes(a[i])) continue;
       const rest = norm(a.slice(i + 1).join(''));
-      // vocalis ante vocalem corripitur (audiō, moneō; but diēī)
-      if (isVowel(a[i + 1]) && !(a[i] === 'ē' && norm(a[i + 1]) === 'i' && i > 0 && norm(a[i - 1]) === 'i')) a[i] = TO_SHORT[a[i]];
+      // vocalis ante vocalem corripitur (audiō, moneō; but diēī). Where the dictionary itself marks both vowels
+      // (āĕr: a breve is only ever the dictionary's), it has said the length, and the law yields to it
+      if (isVowel(a[i + 1]) && !SHORTV.includes(a[i + 1]) && !(a[i] === 'ē' && norm(a[i + 1]) === 'i' && i > 0 && norm(a[i - 1]) === 'i')) a[i] = TO_SHORT[a[i]];
       // short before final -m, -t, -r, and before -nt, -nd (amat, amem, amer, amant, amandus; but amāns)
       else if (/^(m|t|r)$/.test(rest) || /^n[td]/.test(rest)) a[i] = TO_SHORT[a[i]];
     }
@@ -37,14 +38,14 @@ function fin(q) {
   return a.join('').replace(/ae|au|oe|[aeiou]/g, m => m.length > 1 ? m : TO_BREVE[m]).toLowerCase();
 }
 /** Do the vowels typed agree with a form's quantities? A long vowel must be marked, a short one must not;
- *  a vowel whose length is not known may be either. */
+ *  a vowel whose length is not known must not be marked long either: no one can mark what no one knows. */
 export function qOK(typed, q) {
   if (!q) return true;
   const t = [...String(typed).normalize('NFC').toLowerCase()], Q = [...q];
   if (t.length !== Q.length) return true;
   for (let i = 0; i < Q.length; i++) {
     if (LONGV.includes(Q[i]) && !LONGV.includes(t[i])) return false;
-    if (SHORTV.includes(Q[i]) && LONGV.includes(t[i])) return false;
+    if (!LONGV.includes(Q[i]) && LONGV.includes(t[i])) return false;
   }
   return true;
 }
@@ -348,14 +349,14 @@ const IRREGULAR = {
     const [S, V, s3] = F(e, 'st'), pot = norm(S) === 'poss';
     many(add, [S + 'um', V + 'es', V + 'est', S + 'umus', V + 'estis', S + 'unt'], 'ind', 'act');
     many(add, [S + 'im', S + 'īs', S + 'it', S + 'īmus', S + 'ītis', S + 'int'], 'subj', 'act');
-    add(pot ? 'posse' : V + 'esse', 'inf', 0, null);
+    add(pot ? S + 'e' : V + 'esse', 'inf', 0, null);
     add(V + 'erit', 'ind', 3, 'sg', 'act', 'fut'); add(V + 'erunt', 'ind', 3, 'pl', 'act', 'fut');
     add(V + 'erat', 'ind', 3, 'sg', 'act', 'impf'); add(V + 'erant', 'ind', 3, 'pl', 'act', 'impf');
     if (!pot) { add(V + 'es', 'imp', 2, 'sg'); add(V + 'este', 'imp', 2, 'pl'); }
     ['eram', 'erās', 'erat', 'erāmus', 'erātis', 'erant'].forEach((x, i) => add(V + x, 'ind', ...P6[i], 'act', 'impf'));
     ['erō', 'eris', 'erit', 'erimus', 'eritis', 'erunt'].forEach((x, i) => add(V + x, 'ind', ...P6[i], 'act', 'fut'));
-    A6.forEach((x, i) => add((pot ? 'possē' : V + 'essē') + x, 'subj', ...P6[i], 'act', 'impf'));
-    const pp = pot ? 'pot' : S;
+    A6.forEach((x, i) => add((pot ? S + 'ē' : V + 'essē') + x, 'subj', ...P6[i], 'act', 'impf'));
+    const pp = pot ? V : S;
     if (pot || /s$/.test(norm(S))) out.push(...adj3(e.l, pp + 'ēns', pp + 'ēns', pp + 'ēnt', { pos: 'part', partType: 'pres', verb: e.l }));
     perfAndSupine(e, add, out, s3, null);
     return out;
@@ -884,6 +885,13 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     for (const name of knownNames) {
       const rs = nameForms(name).filter(r => r.form === nt);
       if (!rs.length) continue;
+      const asWord = lex.entries.has(norm(name)) ? lex.analyze(t) : null, own = asWord?.analyses.filter(a => a.lemma === norm(name)) || [];
+      if (own.length) {
+        const qOf = (r) => own.find(a => a.case === r.case)?.q || own[0].q;
+        const an = rs.map(r => ({ form: nt, q: qOf(r), lemma: name, pos: 'name', case: r.case, num: 'sg' }));
+        if (asWord.via === 'quantity') return { word: t, analyses: an, via: 'quantity', heard: nt, want: asWord.want, wants: asWord.wants || [asWord.want] };
+        return { word: t, analyses: an, via: 'exact', heard: nt };
+      }
       const ok = rs.filter(r => qOK(t, r.q));
       if (ok.length) return { word: t, analyses: ok.map(r => ({ form: nt, q: r.q, lemma: name, pos: 'name', case: r.case, num: 'sg' })), via: 'exact', heard: nt };
       return { word: t, analyses: rs.map(r => ({ form: nt, q: r.q, lemma: name, pos: 'name', case: r.case, num: 'sg' })), via: 'quantity', heard: nt, want: shown(rs[0].q), wants: [...new Set(rs.map(r => shown(r.q)))] };

@@ -122,6 +122,8 @@ function castOne(ctx) {
   const plan = { steps: [], fx: [], notes: [...intent.notes], targetDesc: '', targetPos: null, wardOf: null, ok: true };
   const say = (m) => plan.notes.push(m);
   if (intent.words.some(w => w.via === 'unknown')) { plan.ok = false; plan.base = 0; say('The magic will not act on a word it does not know: the spell fizzles.'); return finish(plan, ctx); }
+  // "posse" is a basic word: to be able is to have whole what the act is done with
+  if (intent.frame && bareF(intent.frame) === 'possum' && lex.official('possum')?.basic) return ableAct(ctx, plan);
   // "dicere" and "sentire" are basic acts: the magic gives the doer what it needs to do them (a tongue, an eye)
   if (intent.action === 'speak' || intent.action === 'sense') {
     const doerNp = intent.agent || intent.patient || { self: true, lemma: 'ego' };
@@ -282,6 +284,40 @@ function castOne(ctx) {
 // blood as the heart did; "spiritus intret in pulmonem meum" breathes as the lung did; "claudatur membrana" holds
 // the brain's rent membrane shut. A ward ("si cor meum frangatur, sanguis meus fluat") keeps doing it.
 const SUPPLY_S = 10;
+const bareF = (l) => String(l || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/v/g, 'u').replace(/j/g, 'i').replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
+/** "Bromus ambulāre potest" (possum, a basic word): to be able to do an act is to have whole what it is done with.
+ *  That is read from the definitions alone: the parts the act's own definition does it with (ambulāre is
+ *  "crūribus movērī": the legs), and the parts whose work the act is (lingua: loquī). The act itself is not done.
+ *  "nōn potest": those parts are made unable: broken. */
+function ableAct(ctx, plan) {
+  const { intent, lex } = ctx, D = lex.D || {}, v = bareF(intent.verb), say = (m) => plan.notes.push(m);
+  plan.notes = plan.notes.filter(n => !/^"non" inverts the act/.test(n));        // "nōn posse" is unable, not the act undone
+  const step = (what, J, how) => plan.steps.push({ what, J, how });
+  const parts = new Set();
+  for (const seq of D.verba?.[v]?.opts || []) for (const o of seq) { const a = o.op?.abl?.l; if (a && (D.does?.[a] || isBodyPart(ctx, a))) parts.add(a); }
+  for (const [part, list] of Object.entries(D.does || {})) if (list.some(k => k.split(':')[0] === v)) parts.add(part);
+  const doerNp = intent.agent || intent.patient || { self: true, lemma: 'ego' };
+  const doer = doerNp.self && !intent.agent && !intent.patient ? { type: 'person', p: ctx.caster, pos: center(ctx.caster), desc: 'you' } : resolve(ctx, doerNp, 'use');
+  const cite = lex.cite(intent.verb);
+  if (!parts.size) {
+    say(`The definition of "${cite}" names nothing it is done with: anything can be made to do it, so ${doer.desc || 'it'} is able already. The words are true.`);
+    plan.base = 0; return finish(plan, ctx);
+  }
+  say(`"${cite}" is done with ${[...parts].join(', ')} (by its definition): to be able, ${doer.desc || 'it'} must have ${parts.size > 1 ? 'them' : 'it'} whole.`);
+  if (doer.type === 'none') createThing(ctx, doerNp, 'create', step, plan);
+  const d = doer.type === 'none' ? { type: 'piece', desc: `the new ${doerNp.lemma}` } : doer;
+  plan.targetDesc = d.desc; plan.targetPos = d.pos || plan.targetPos;
+  const homo = ctx.comp?.things?.homo, count = (n) => { let k = 0; const f = (x) => { for (const q of x.parts || []) { if (q.n === n) k += q.count || 1; f(q); } }; if (homo) f(homo); return Math.max(1, k); };
+  const need = [...parts].flatMap(n => Array(count(n)).fill(n));
+  if (intent.neg) {
+    // unable: what it is done with is broken
+    if (d.type !== 'person') { say(`${cap(d.desc)} has no ${[...parts].join(', ')}: it is unable already.`); plan.base = 0; return finish(plan, ctx); }
+    for (const n of parts) { const pt = resolve(ctx, { lemma: n, pos: 'noun', num: 'pl', mods: [], desc: [], poss: doerNp }, 'break'); if (pt.type !== 'none') partAct(ctx, pt, 'break', step, plan, {}); }
+  } else enableDoer(ctx, d, null, null, step, plan, need);
+  plan.base = plan.steps.reduce((s, x) => s + x.J, 0);
+  return finish(plan, ctx);
+}
+const isBodyPart = (ctx, n) => { let hit = false; const f = (x) => { for (const q of x.parts || []) { if (q.n === n) hit = true; f(q); } }; if (ctx.comp?.things?.homo) f(ctx.comp.things.homo); return hit; };
 const DOER_KIND = { uideo: 'see', aspicio: 'see', specto: 'see', cerno: 'see', audio: 'hear', loquor: 'speak', dico: 'speak', clamo: 'speak', canto: 'speak', cano: 'speak', spiro: 'breathe', respiro: 'breathe', uiuo: 'live', rideo: 'laugh', dormio: 'sleep', uigilo: 'wake', expergiscor: 'wake' };
 /** What the spell's words come to in basic acts (data/definitiones.json), with "aliquid" made the thing named. */
 function spellOps(ctx) {
@@ -1938,8 +1974,8 @@ function growAct(ctx, t, step, plan, o) {
 // given is its own: the magic does not reach into a will.
 const ORGANS = { see: ['oculus', 'oculus', 'cerebrum'], hear: ['auris', 'auris', 'cerebrum'], speak: ['lingua', 'arteria', 'pulmo', 'cerebrum'], breathe: ['pulmo', 'arteria'], live: ['cor', 'pulmo', 'cerebrum'], laugh: ['praecordia', 'pulmo'], sleep: ['cerebrum'], wake: ['cerebrum'] };
 const REALM_ORGANS = { sense: ORGANS.see, speech: ORGANS.speak, mind: ['cerebrum', 'cor'], body: ORGANS.live };
-export function enableDoer(ctx, doer, kind, realm, step, plan) {
-  const need = ORGANS[kind] || REALM_ORGANS[realm];
+export function enableDoer(ctx, doer, kind, realm, step, plan, needIn = null) {
+  const need = needIn || ORGANS[kind] || REALM_ORGANS[realm];
   if (!need) return false;
   const homo = ctx.comp?.things?.homo, massOf = (n) => { let kg = 0.1; const f = (s) => { for (const q of s.parts || []) { if (q.n === n) { kg = q.mass; return true; } if (f(q)) return true; } }; if (homo) f(homo); return kg; };
   if (doer.type === 'person') {

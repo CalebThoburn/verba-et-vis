@@ -91,7 +91,20 @@ export function rank(ctx, np, act, opts = {}) {
     const best = Math.max(...out.map(f));
     for (const c of out) if (f(c) >= best - 1e-6) c.score += 2;
   }
-  out.sort((a, b) => b.score - a.score || a.dist - b.dist);
+  // ties: the subject is the one nearest the speaker; every other noun the one nearest the subject
+  // ("Bromus lapidem moveat": the stone nearest Bromus). A command's subject is the one who speaks it.
+  // And as Latin says it: an object that is its own subject is said with sē, mē or tē, so a noun object is
+  // someone else wherever there is someone else ("percute virum": not yourself; "percute mē": yourself).
+  const imp = it?.mood === 'imp', sub = it ? it.agent || (!imp ? it.patient : null) : null;
+  let subC = null;
+  if (it && np !== sub && !opts.asSubject) {
+    if (sub) { if (!ctx._subjAt || ctx._subjAt.np !== sub) ctx._subjAt = { np: sub, c: resolve(ctx, sub, 'use', { asSubject: true }) }; subC = ctx._subjAt.c?.type !== 'none' ? ctx._subjAt.c : null; }
+    else if (imp) subC = asSelf(ctx);
+  }
+  const from = subC?.pos || center(ctx.caster);
+  if (subC && !np.self && !np.you && np.lemma !== 'sui') for (const c of out) if (same(c, subC) || (c.p && c.p === subC.p && ['person', 'part'].includes(subC.type) && c.type === 'person')) c.score -= 0.5;
+  for (const c of out) c.tie = distM(from, c.pos);
+  out.sort((a, b) => b.score - a.score || a.tie - b.tie);
   return out;
 }
 /** What a person sees: what is on their screen. The speaker's own view is the screen itself; anyone else's, a
@@ -305,8 +318,7 @@ function candidates(ctx, np, act) {
   // people
   // a man is not a dog: "homo", "hostis", "simulācrum" find people; "canis" finds the dogs
   const men = persons.filter(p => !p.isAnimal);
-  // "homō", "vir": a man spoken of is another; the speaker is one only when there is no other ("mē" names yourself)
-  if (ref === 'person') men.forEach(p => add(asPerson(p, p === caster && men.some(q => q !== caster) ? EXACT - 1 : EXACT)));
+  if (ref === 'person') men.forEach(p => add(asPerson(p, EXACT)));
   if (ref === 'enemy') men.filter(p => p !== caster).forEach(p => add(asPerson(p, EXACT)));
   if (ref === 'dummy') men.filter(p => p.isDummy).forEach(p => add(asPerson(p, EXACT)));
   if (ref.startsWith('animal:')) persons.filter(p => p.isAnimal === ref.slice(7)).forEach(p => add(asPerson(p, EXACT)));
