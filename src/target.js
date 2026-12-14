@@ -5,6 +5,7 @@
 // TO THE CASTER. So a bare "caput" means your own head; the enemy's head needs "caput hostis".
 import { TILE, W, M, MAT } from './world.js';
 import { partsNamed, regionOf, walk } from './body.js';
+import { bodiesOf, joined } from './links.js';
 
 export const PXM_T = TILE / 0.6;
 const center = (p) => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 });
@@ -58,6 +59,8 @@ export function rank(ctx, np, act, opts = {}) {
     for (const st of np.desc || []) { const m = stateMatch(c, st); if (m === true) s += 2; if (m === false) s -= 2; }
     if (np.mods?.includes('mine')) s += c.ownerP === ctx.caster ? 3 : -3;
     if (np.mods?.includes('alien') || np.mods?.includes('yours')) s += c.ownerP && c.ownerP !== ctx.caster ? 3 : -3;
+    // to move or wield a thing, the one that can move is meant before the one that is one with the land
+    if ((MOTION.includes(act) || act === 'use') && ctx.world && !['person', 'part'].includes(c.type) && joined(ctx, c).land) s -= 2;
     c.score = s;
     c.dist = distM(center(ctx.caster), c.pos);
     // no thing is out of the magic's reach: what is far only costs more to reach (magic.js finish: range)
@@ -107,7 +110,8 @@ export const MOTION = ['move', 'push', 'pull', 'raise', 'fall', 'throw', 'detach
 export function placeFit(ctx, c, x) {
   const rel = x.rel || 'in';
   if (rel === 'without') return placeFit(ctx, c, { ...x, rel: 'with' }) >= 1 ? -1 : 3;
-  if (['in', 'out', 'at', 'with', 'away', 'down'].includes(rel) && x.self) return c.ownerP === ctx.caster && c.type !== 'piece' || inside(ctx, c)?.p === ctx.caster ? 3 : distM(center(ctx.caster), c.pos) < 1.5 ? 1 : -1;
+  if (rel === 'away') return 0;
+  if (['in', 'out', 'at', 'with', 'down'].includes(rel) && x.self) return c.ownerP === ctx.caster && c.type !== 'piece' || inside(ctx, c)?.p === ctx.caster ? 3 : distM(center(ctx.caster), c.pos) < 1.5 ? 1 : -1;
   const ref = x.self ? null : refOf(ctx, x.lemma);
   if (ref?.startsWith('tile:') && ['in', 'out'].includes(rel) && !c.tiles?.length && !ctx.world?.mats[ref.slice(5)]?.fluid) {
     // in solid ground only when buried in it: what lies on the earth is not in it
@@ -130,7 +134,8 @@ export function placeFit(ctx, c, x) {
     let f = -1;
     switch (rel) {
       case 'in': case 'out': f = holds(ctx, h, c) ? 3 : d < 1.2 ? 1 : -1; break;
-      case 'at': case 'around': case 'with': case 'away': f = holds(ctx, h, c) || d < 1.5 ? 3 : d < 3 ? 1 : -1; break;
+      case 'at': case 'around': case 'with': f = holds(ctx, h, c) || d < 1.5 ? 3 : d < 3 ? 1 : -1; break;
+      case 'away': return 0;                // "ab": away from it wherever it is; it does not say which thing
       case 'down': f = holds(ctx, h, c) || (over && c.pos.y < E.y0 + 8) ? 3 : d < 1.5 ? 1 : -1; break;
       case 'over': f = over && c.pos.y < E.y0 ? 3 : -1; break;
       case 'under': f = over && c.pos.y > E.y1 ? 3 : -1; break;
@@ -169,7 +174,7 @@ function holds(ctx, h, c) {
 }
 /** The box a thing fills, in pixels. */
 export function extentOf(ctx, c) {
-  const box = (pts) => ({ x0: Math.min(...pts.map(q => q.x)), x1: Math.max(...pts.map(q => q.x)), y0: Math.min(...pts.map(q => q.y)), y1: Math.max(...pts.map(q => q.y)) });
+  const box = (pts) => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const q of pts) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.y < y0) y0 = q.y; if (q.y > y1) y1 = q.y; } return { x0, x1, y0, y1 }; };
   if (c.tiles?.length) return box(c.tiles.flatMap(q => [{ x: q.x * TILE, y: q.y * TILE }, { x: (q.x + 1) * TILE, y: (q.y + 1) * TILE }]));
   if (c.type === 'tree') { const ts = ['radix', 'truncus', 'ramus', 'frons'].flatMap(pt => ctx.world.treeTiles(c.tree, pt)); if (ts.length) return box(ts.flatMap(q => [{ x: q.x * TILE, y: q.y * TILE }, { x: (q.x + 1) * TILE, y: (q.y + 1) * TILE }])); }
   if (c.type === 'person' || c.type === 'part') { const p = c.p; if (!p.body?.dead || !ctx.debris) return { x0: p.x, x1: p.x + p.w, y0: p.y, y1: p.y + p.h }; }
@@ -187,9 +192,10 @@ export function locatedIn(ctx, c, x) {
   if (ref?.startsWith('tile:') && k?.type === 'tile') { const mat = ref.slice(5); return k.mat === mat || (mat === 'terra' && k.mat === 'herba'); }
   if (ref?.startsWith('tile:') && world) {
     const mat = ref.slice(5), want = mat === 'terra' ? [M.terra, M.herba] : [M[mat]];
-    const spots = (c.tiles?.length ? c.tiles : [{ x: Math.floor(c.pos.x / TILE), y: Math.floor(c.pos.y / TILE) }]).slice(0, 40);
+    const spots = (c.tiles?.length ? c.tiles : [{ x: Math.floor(c.pos.x / TILE), y: Math.floor(c.pos.y / TILE) }]).slice(0, 5000);
+    const own = new Set((c.tiles || []).map(u => u.x + ',' + u.y));
     for (const t of spots) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      if (c.tiles?.some(u => u.x === t.x + dx && u.y === t.y + dy)) continue;     // the thing itself is not where it is
+      if (own.has((t.x + dx) + ',' + (t.y + dy))) continue;     // the thing itself is not where it is
       if (want.includes(world.get(t.x + dx, t.y + dy))) return true;
     }
     return false;
@@ -338,18 +344,20 @@ function candidates(ctx, np, act) {
 
   // tiles of a material, and what is made of it
   if (ref.startsWith('tile:')) {
-    const mat = ref.slice(5), want = mat === 'terra' ? [M.terra, M.herba] : [M[mat]];
-    const c = center(caster), tx = Math.floor(c.x / TILE), ty = Math.floor(c.y / TILE);
-    const tiles = world.nearestTile(tx, ty, 40, (m) => want.includes(m), np.num === 'pl' ? 6 : 1);
-    if (tiles.length) add({ type: 'tile', mat, tiles, tier: EXACT, desc: `${tiles.length > 1 ? tiles.length + ' tiles of ' : ''}${lemma}`, pos: tileC(tiles[0]) });
+    // a stuff names the whole body of it, not one bit: all the earth that touches, the whole pool, the whole wall
+    const mat = ref.slice(5), c = center(caster);
+    for (const b of bodiesOf(world, M[mat])) {
+      let near = b.tiles[0], nd = Infinity;
+      for (const q of b.tiles) { const d = (tileC(q).x - c.x) ** 2 + (tileC(q).y - c.y) ** 2; if (d < nd) { nd = d; near = q; } }
+      add({ type: 'tile', mat, tiles: b.tiles, mass: b.kg, tier: EXACT, desc: `the ${lemma}${b.tiles.length > 1 ? ` (${b.tiles.length} tiles)` : ''}`, pos: tileC(near) });
+    }
     if (mat === 'lignum') world.trees.filter(t => world.treeAlive(t)).forEach(t => { const tl = world.treeTiles(t, 'truncus'); add({ type: 'treepart', tree: t, part: 'truncus', tiles: tl, tier: MATERIAL, desc: 'the wood of a tree trunk', pos: tileC(tl[0]) }); });
   }
 
-  // stones: one in your pouch, one lying loose, or one cracked from rock
+  // stones: one in your pouch, or one lying loose
   if (ref === 'stone') {
     if ((caster.inv?.lapis || 0) > 0) add({ type: 'stone', from: 'pouch', tier: EXACT, desc: 'the stone in your pouch', pos: { x: center(caster).x, y: caster.y + 10 } });
-    const c = center(caster), rock = world.nearestTile(Math.floor(c.x / TILE), Math.floor(c.y / TILE), 12, m => m === M.saxum, 1)[0];
-    if (rock) add({ type: 'stone', from: 'rock', rock, tier: MATERIAL, desc: 'a stone cracked from the rock', pos: tileC(rock) });
+    // a stone is a stone: one lying loose (below) or in the pouch. Rock is not a stone until something parts one from it
   }
 
   // wreckage: loose pieces are still the things they were

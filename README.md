@@ -102,6 +102,20 @@ Every preposition says where. With a verb of motion the accusative is where the 
 - **What came from a thing is still its own (the genitive).** A heart torn out is still *cor simulacrī*, a plank of a broken door is the door's, and a log is its tree's.
 - **What the words name but is gone is made again,** where it belongs. *cor simulacrī* when the simulacrum has none makes a new heart in its body first. Flesh comes only out of nothing, at E = mc².
 
+## Joined and nested
+
+A thing can be *nested* in another, like a stone in a pouch or a heart lodged in someone else's breast, without being part of it. Or it can be *joined* to it:
+- a head to its body;
+- a tile to every solid tile it touches;
+- a tree to the earth by its roots;
+- a door to its wall by its hinges;
+- a thing stuck fast with *haeret*.
+
+**To move a thing is to move all that is joined to it.** *caput simulācrī movētur ad Bromum* drags the whole dummy over by the head, and nothing comes off. Only a word whose definition says *dīvidere* (*ēripere*, *āvellere*, *solvere*, …) parts what is joined. *movēre* says nothing of parting, so it parts nothing: the definition the player reads is the one the magic uses. The prefixes *ex-* and *ab-* say where a thing goes, not that it is torn free.
+- **Land.** Whatever is joined to the bottom of the world is the land. Moving the earth, a rooted tree or a hut wall means moving the whole land, thousands of tonnes, and that is priced as such. A hung door is the exception: it swings on its hinges.
+- ***ab* is away from the thing, wherever it is.** It no longer picks out a thing by being near it. With a passive verb, *ab* names the doer only when the noun is someone who can act: *ā Bromō*, but *ab arbore* is "away from the tree".
+- **Stuffs are whole.** *terra*, *aqua*, *lignum* and *saxum* name a whole body of the stuff: all the earth that touches, a whole pool, a whole wall. They no longer mean one tile of it. For moving, a loose thing is meant before what is one with the land.
+
 ## More words, and how they work
 
 - **New words.**

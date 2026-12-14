@@ -3,6 +3,7 @@
 //   "ianua erepta est"      -> shear 2 hinges + the bolt, fling 31 kg  (~5.6 kJ of work)
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
+import { joined, massAt, kgText } from './links.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable } from './body.js';
 import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView } from './target.js';
 
@@ -90,8 +91,7 @@ function castAct(ctx) {
   const np = ctx.intent.patient, every = !!np?.mods?.includes('all');
   if (!ctx.presetTarget && np && (np.num === 'pl' || every) && !np.self && !['throw', 'create'].includes(ctx.intent.action) && ctx.intent.action) {
     // a block of tiles is many things: each tile is one of them ("ligna": every piece of wood, wall or plank)
-    const all = rankNP(ctx, np, ctx.intent.action).flatMap(c => c.type === 'tile' && c.tiles?.length > 1
-      ? c.tiles.map(q => ({ ...c, tiles: [q], pos: { x: (q.x + 0.5) * TILE, y: (q.y + 0.5) * TILE }, desc: `a tile of ${c.mat}` })) : [c]);
+    const all = rankNP(ctx, np, ctx.intent.action);
     // "omnēs": every one of them in sight (on the speaker's screen), up to 40; a plain plural: those that fit best
     const top = all[0]?.score, group = [], cap = every ? 40 : 12;
     for (const c of all) if ((every ? inView(ctx, ctx.caster, c.pos) && !(c.type === 'stone' && c.from === 'rock') : c.score >= top) && !group.some(d => sameThing(c, d)) && group.length < cap) group.push(c);
@@ -221,6 +221,8 @@ function castOne(ctx) {
 
   // "movē lapidem ad hostem", "saxum in aquam movētur": the thing is carried where the words say
   if (!o.instrument && (intent.goal || intent.source) && (['move', 'push', 'pull', 'raise', 'fall'].includes(act) || (act === 'detach' && (intent.goal || t.type !== 'part'))) && placeAct(ctx, t, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
+  // moving moves whatever is joined: a head its body, a rooted tree the land (links.js). Nothing is torn free.
+  if (!o.instrument && ['move', 'push', 'pull', 'raise', 'fall', 'turn'].includes(act) && moveJoined(ctx, t, act, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   // a broken part's work, done by the magic in its place: "sanguis meus fluat" when the heart is broken
   if (!o.instrument && officiumAct(ctx, t, act, step, plan)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   if (act === 'flow' || act === 'stanch') { o.stanch = act === 'stanch'; const n0 = plan.notes.length; flowAct(ctx, t, step, plan, o); if (!plan.ok && !plan.steps.length) { plan.notes.length = n0; physical(ctx, t, act, step, plan, o); } plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
@@ -459,6 +461,13 @@ function resolve(ctx, np, act, opts) { return resolveNP(ctx, np, act, opts); }
 // ------------------------------------------------------------ instruments and agents
 // What a thing is as a tool: its mass, what it is made of, how hard, how it gets free, where it is.
 function instrumentOf(ctx, I) {
+  const T = instrumentOf0(ctx, I);
+  if (!T || ['stone', 'fire'].includes(I.type)) return T;
+  // what is wielded is all that is joined to it: nothing is torn free to make a tool of it
+  const J = joined(ctx, I);
+  return { ...T, free: [], mass: Math.max(T.mass, J.kg), land: !!J.land, why: J.why };
+}
+function instrumentOf0(ctx, I) {
   const mats = ctx.world.mats;
   const hardOf = (m) => mats[m]?.hard ?? 1;
   switch (I.type) {
@@ -512,8 +521,8 @@ function instrumentCast(ctx, t, act, step, plan, o, handler) {
     step(`bore a way through ${bore.length} tile${bore.length > 1 ? 's' : ''}`, bore.reduce((s, q) => s + (w.mats[q.m]?.break || 300), 0), 'fracture energy');
     bore.forEach(q => plan.fx.push({ k: 'shatter', x: q.x, y: q.y, m: q.m, drops: w.mats[q.m]?.drops || q.m }));
   }
-  // 1. free it
-  for (const [what, J, how] of T.free) step(what, J, how);
+  // 1. what it is joined to comes with it
+  if (T.land) plan.notes.push(`${cap(name)} is ${T.why}: to wield it, the magic must move all of it, ${kgText(T.mass)}.`);
   if (T.pouch) plan.fx.push({ k: 'inv', item: 'lapis', n: -1 });
   // 2. carry it
   const d = distM(from, to), v = o.speed >= 40 ? 10 : o.speed <= 12 ? 1.5 : 4;
@@ -555,40 +564,35 @@ const cap = (x) => x[0].toUpperCase() + x.slice(1);
 
 /** What holds the thing now, what freeing it costs, and what is carried. */
 function holdOf(ctx, t, step, plan) {
-  const cause = `${ctx.caster.name}'s word`;
-  if (t.type === 'part') {
-    const p = t.p, n = t.nodes[0], id = `og${Math.random().toString(36).slice(2, 8)}`;
-    let mass = 0; walk(n, x => { mass += x.mass || 0; });
-    plan.wardOf = p;
-    const limb = !n.d || n.side || n.children.length;
-    if (t.regrown) { /* made just now: nothing holds it yet */ }
-    else if (limb) { step(`tear the ${n.n} from ${p === ctx.caster ? 'your' : p.name + "'s"} body`, n.bond || n.brk || 100, 'bond energy'); }
-    else {
-      const r = layeredCost(p.body, n);
-      for (const q of r.path) step(`${q === n ? 'tear out' : 'open'} the ${q.n}`, q.brk || 50, 'bond energy');
-      const outer = r.path.filter(q => q !== n).map(q => q.path);
-      if (outer.length) plan.fx.push({ k: 'person', id: p.id, op: 'break', paths: outer, cause });
-    }
-    plan.fx.push({ k: 'person', id: p.id, op: 'detach', paths: [n.path], cause, keep: true });
-    return { name: n.n, mass: Math.max(0.1, mass || n.mass || 0.3), src: { kind: 'bodypart', pid: p.id, path: n.path, id, limb: !!limb }, organ: n.n, from: t.pos, held: { type: 'person', p } };
-  }
-  if (t.type === 'piece' && t.piece?.inside) {
-    const k = insideOf(ctx, t);
+  // a thing lodged inside another (not joined to it) must find its way out through what holds it
+  if (t.type === 'piece' && t.piece?.inside && !t.piece.inside.on) {
+    const k = insideOf(ctx, t), cause = `${ctx.caster.name}'s word`;
     if (k?.type === 'person') {
       const open = woundWay(k.p, k.region);
-      for (const q of open) step(`open ${k.p === ctx.caster ? 'your' : k.p.name + "'s"} ${q.n} to reach it`, q.brk || 50, 'bond energy');
+      for (const q of open) step(`force a way out through ${k.p === ctx.caster ? 'your' : k.p.name + "'s"} ${q.n}`, q.brk || 50, 'bond energy of what it breaks on the way');
       if (open.length) plan.fx.push({ k: 'person', id: k.p.id, op: 'break', paths: open.map(q => q.path), cause });
       plan.wardOf = k.p;
-    } else if (k) step(`break it out of ${k.desc}`, embedJ(ctx, k.mat || 'lignum', t.mass, t.mat), 'fracture energy around it');
+    } else if (k) step(`force a way out of ${k.desc}`, embedJ(ctx, k.mat || 'lignum', t.mass, t.mat), 'fracture energy of what it breaks on the way');
     return { name: t.piece.name, mass: t.mass || 1, src: { kind: 'debris', group: t.group }, organ: t.piece.path ? t.piece.name : null, from: t.pos, held: k };
   }
+  // anything joined to it comes with it: a head brings its body, a stone stuck to a man brings the man
+  const J = joined(ctx, t);
+  if (J.person) {
+    const p = J.person;
+    if (t.type !== 'person') plan.notes.push(`${cap(t.desc)} is ${J.why}.`);
+    if (p !== ctx.caster) plan.wardOf = p;
+    return { name: p === ctx.caster ? 'yourself' : p.name, mass: J.kg, src: { kind: 'person', id: p.id }, person: p, from: t.pos, offset: { x: personPos(ctx, p).x - t.pos.x, y: personPos(ctx, p).y - t.pos.y }, held: null };
+  }
+  if (J.land) {
+    plan.notes.push(`${cap(t.desc)} is ${J.why}: to move it, the magic must move all of it, ${kgText(J.kg)}. Only "dīvidere" parts what is joined.`);
+    return { name: t.desc.replace(/^the /, ''), mass: J.kg, src: null, from: t.pos, land: true, held: null };
+  }
   if (t.type === 'piece' && t.piece?.path) return { name: t.piece.name, mass: t.mass || 0.3, src: { kind: 'debris', group: t.group }, organ: t.piece.name, from: t.pos, held: null };
-  if (t.type === 'person') return { name: t.p === ctx.caster ? 'yourself' : t.p.name, mass: 70, src: { kind: 'person', id: t.p.id }, person: t.p, from: t.pos, held: null };
-  const T = ['tile', 'stone', 'piece', 'door', 'tree'].includes(t.type) ? instrumentOf(ctx, t) : null;
-  if (!T || !T.mass) return null;
-  for (const [what, J, how] of T.free) step(what, J, how);
-  if (T.pouch) plan.fx.push({ k: 'inv', item: 'lapis', n: -1 });
-  return { name: T.name, mass: T.mass, src: T.src, from: T.pos, held: t.type === 'tile' ? { type: 'tile', mat: t.mat } : null, tiles: T.src?.tiles };
+  if (t.type === 'stone') { if (t.from === 'pouch') plan.fx.push({ k: 'inv', item: 'lapis', n: -1 }); return { name: 'stone', mass: 2, src: { kind: 'stone' }, from: t.pos, held: null }; }
+  if (t.type === 'piece') return { name: t.piece.name, mass: J.kg, src: { kind: 'debris', group: t.group }, from: t.pos, held: null };
+  if (t.type === 'door') return { name: 'door', mass: J.kg, src: { kind: 'door', id: t.door.id }, from: t.pos, held: null };
+  if (t.type === 'tile') { const all = massAt(ctx.world, t.tiles[0].x, t.tiles[0].y)?.tiles || t.tiles; return { name: t.mat, mass: J.kg, src: { kind: 'tiles', tiles: all }, from: t.pos, held: null, tiles: all }; }
+  return null;
 }
 /** The layers between the skin and the inside of a body's region, the ones not broken yet. */
 function woundWay(p, regionName) {
@@ -633,7 +637,7 @@ function placeAct(ctx, t, step, plan, o) {
   const name = t.desc;
   // what the words say it comes out of must hold it, or be where it is
   const inS = S ? placeFit(ctx, t, { ...it.source, rel: srel }) : 0;
-  if (S && inS < 1) {
+  if (S && inS < 1 && srel !== 'away') {
     say(`${cap(name)} is not ${srel === 'out' ? 'in' : srel === 'down' ? 'on' : 'at'} ${S.desc}: there is nothing to take it ${srel === 'out' ? 'out of' : srel === 'down' ? 'down from' : 'away from'}.`);
     if (!G_) return true;
   }
@@ -688,7 +692,11 @@ function placeAct(ctx, t, step, plan, o) {
       else to = beside(S, Math.sign(casterX - S.pos.x) || 1);
       how = `out of ${S.desc}`;
     } else if (srel === 'down') { to = beside(S, Math.sign(casterX - S.pos.x) || 1); to.y = Math.max(to.y, from.y); how = `down off ${S.desc}`; }
-    else { const dx = Math.sign(from.x - S.pos.x) || 1; to = { x: from.x + dx * 2 * m, y: from.y }; how = `away from ${S.desc}`; }
+    else {
+      // "ab": away from it, wherever it is: 2 m further from it, along the line from it to the thing
+      const dx = from.x - S.pos.x, dy = from.y - S.pos.y, L = Math.hypot(dx, dy) || 1;
+      to = { x: from.x + (dx || 1) / L * 2 * m, y: from.y + Math.min(0, dy / L * 2 * m) }; how = `away from ${S.desc}`;
+    }
   }
   // the way there, bored open where it is shut
   const L = G_ && G_.type !== 'pair' ? G_ : { tiles: [] };
@@ -705,7 +713,9 @@ function placeAct(ctx, t, step, plan, o) {
   step(`carry ${H.person ? H.name : 'the ' + H.name} ${d.toFixed(1)} m ${how} (${H.mass.toFixed(H.mass < 10 ? 1 : 0)} kg at ${speed} m/s)`, 0.5 * H.mass * speed * speed, '½mv² to set it moving');
   if (rise > 0.05) step(`lift it ${rise.toFixed(1)} m`, H.mass * G * rise, 'mgh');
   if (H.person && H.person !== ctx.caster) plan.wardOf = H.person;
-  plan.fx.push({ k: 'carry', src: H.src, from, to, dur: Math.max(0.35, Math.min(3, d / speed)), by: ctx.caster.id, then });
+  if (H.land) return true;                       // the cost is shown; the land does not fly
+  const at = H.offset ? { x: to.x + H.offset.x, y: to.y + H.offset.y } : to;
+  plan.fx.push({ k: 'carry', src: H.src, from, to: at, dur: Math.max(0.35, Math.min(3, d / speed)), by: ctx.caster.id, then });
   return true;
 }
 const relWord = (rel) => ({ in: 'in', over: 'on', under: 'under', front: 'before', behind: 'behind', across: 'across', around: 'round', between: 'between', right: 'right of' })[rel] || 'at';
@@ -807,6 +817,44 @@ function stickAct(ctx, t, goalNP, step, plan, o) {
   plan.notes.push(`${H.person ? H.name : 'The ' + H.name} clings to ${L.desc}, and goes where it goes.`);
   plan.fx.push({ k: 'carry', src: H.src, from: H.from, to, dur: Math.max(0.35, Math.min(3, d / 4)), by: ctx.caster.id, then: [{ k: 'contain', group: '$carried', in: { ...into, on: true, off: { x: to.x - holder.x, y: to.y - holder.y } } }] });
   return true;
+}
+/** Motion of a thing joined to others: the body its part belongs to moves; a hung door swings; what is one with the
+ *  land moves only with the whole land; a joined mass not anchored moves whole. False: an unjoined thing, the
+ *  ordinary handlers move it. */
+function moveJoined(ctx, t, act, step, plan, o) {
+  if (['person', 'fire', 'light', 'air', 'energy'].includes(t.type)) return false;
+  const J = joined(ctx, t), say = (m) => plan.notes.push(m);
+  if (act === 'turn' && t.type === 'part') return false;                       // a part turns in its joint
+  if (J.person && t.type !== 'person') {
+    say(`${cap(t.desc)} is ${J.why}.`);
+    personAct(ctx, { type: 'person', p: J.person, pos: personPos(ctx, J.person), desc: J.person === ctx.caster ? 'yourself' : J.person.name }, act, step, plan, o);
+    return true;
+  }
+  if (J.hinged && ['move', 'push', 'pull', 'turn'].includes(act)) { say('A door hung on hinges moves by swinging on them.'); doorAct(ctx, t.type === 'door' ? t : { ...t, type: 'door' }, t.door.open ? 'close' : 'open', step, plan, o); return true; }
+  if (J.land) {
+    say(`${cap(t.desc)} is ${J.why}: to move it, the magic must move all of it, ${kgText(J.kg)}. Only "dīvidere" parts what is joined.`);
+    if (act === 'fall') { plan.ok = false; say('The land rests on the bottom of the world: there is nothing below it to fall into.'); return true; }
+    const kg = J.kg;
+    if (act === 'raise') step(`lift all of it 2 m (${kgText(kg)})`, kg * G * 2, 'mgh');
+    else if (act === 'turn') step(`turn all of it about (${kgText(kg)})`, 0.5 * kg * 100 / 12 * (2 * Math.PI) ** 2, '½Iω², I = mL²/12, L ≈ 10 m');
+    else step(`set all of it moving at 6 m/s (${kgText(kg)})`, 0.5 * kg * 36, '½mv²');
+    return true;
+  }
+  if (t.type === 'tile') {
+    // a joined mass that rests on nothing: all of it moves together
+    const all = massAt(ctx.world, t.tiles[0].x, t.tiles[0].y)?.tiles || t.tiles, kg = J.kg;
+    if (all.length > t.tiles.length) say(`${cap(t.desc)} is joined to ${all.length - t.tiles.length} more tiles: they move with it.`);
+    const away = Math.sign(t.pos.x - center(ctx.caster).x) || 1;
+    const [vx, vy, J1, how] = act === 'raise' ? [0, -Math.sqrt(2 * G * 2), kg * G * 2, 'mgh'] : act === 'fall' ? [0, 0, 0, 'it rests on nothing: gravity does it'] : act === 'turn' ? [0, 0, 0.5 * kg * 0.25 / 12 * (2 * Math.PI) ** 2, '½Iω²'] : [(act === 'pull' ? -away : away) * 6, -1, 0.5 * kg * 36, '½mv²'];
+    step(`${act === 'raise' ? 'lift' : act === 'fall' ? 'let fall' : act === 'turn' ? 'turn' : 'move'} ${kgText(kg)} of joined ${t.mat}`, J1, how);
+    if (act !== 'turn') plan.fx.push(...all.map(({ x, y }) => ({ k: 'block', x, y, m: MAT[ctx.world.get(x, y)], vx: vx * PXM, vy: vy * PXM })));
+    return true;
+  }
+  if (t.type === 'piece' && t.piece?.inside?.on && J.kg > (t.mass || 1)) {
+    say(`${cap(t.desc)} is ${J.why}: ${J.land ? 'it' : 'what holds it'} must move too.`);
+    return false;
+  }
+  return false;
 }
 function intentRole(ctx) { return ctx.intent.agent ? 'vocative' : 'ablative'; }
 function targetHardness(ctx, t) {
@@ -1356,7 +1404,7 @@ export function physical(ctx, t, act, step, plan, o = {}) {
   if (v.immaterial) return immaterial(ctx, t, act, step, plan);
   const fx = (list) => plan.fx.push(...list);
   const away = Math.sign((t.pos?.x ?? 0) - center(ctx.caster).x) || 1;
-  const leave = () => { if (v.inside && v.bond > 0) step(`free ${name} from ${v.inside}`, v.bond, 'bond energy: what holds it there'); };
+  const leave = () => {};               // nothing is torn free by moving it (moveJoined has moved what is joined)
   const thermal = (dT, what) => step(`${what} ${v.mass.toFixed(v.mass < 10 ? 1 : 0)} kg of ${v.mat || 'it'} by ${Math.abs(dT)} °C`, v.mass * (mp.c || 1500) * Math.abs(dT), 'm·c·ΔT');
   switch (act) {
     case 'open': {

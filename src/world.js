@@ -44,6 +44,7 @@ export class World {
   set(x, y, m, record = true) {
     if (!this.in(x, y)) return;
     this.t[y * W + x] = m;
+    this.version = (this.version || 0) + 1;      // links.js recounts what is joined to what
     if (m === M.air || !this.mats[MAT[m]]?.ignite) this.fire[y * W + x] = 0;
     if (record) this.edits.set(y * W + x, m);
     this.updateSky(x);

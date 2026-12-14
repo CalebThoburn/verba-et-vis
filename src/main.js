@@ -365,6 +365,10 @@ function carryFx(f, from) {
   switch (src.kind) {
     case 'bodypart': if (group) wreck.carryGroup(group, f.from, f.to, time, f.dur); break;
     case 'tile': { const m = world.get(src.x, src.y); world.set(src.x, src.y, M.air); wreck.fromTile(src.x, src.y, m, MAT[m], (src.x * 7 + src.y * 13) % atlas.VARIANTS, id, { m: comp.materials[MAT[m]]?.drops || MAT[m], n: 1 }, (comp.materials[MAT[m]]?.density || 1000) * TILE_M ** 3); wreck.carryGroup(id, f.from, f.to, time, f.dur); break; }
+    case 'tiles': {                         // a joined mass that rests on nothing moves whole, one piece
+      for (const q of src.tiles) { const m = world.get(q.x, q.y); if (m === M.air) continue; world.set(q.x, q.y, M.air); wreck.fromTile(q.x, q.y, m, MAT[m], (q.x * 7 + q.y * 13) % atlas.VARIANTS, id, { m: comp.materials[MAT[m]]?.drops || MAT[m], n: 1 }, (comp.materials[MAT[m]]?.density || 1000) * TILE_M ** 3); }
+      wreck.carryGroup(id, f.from, f.to, time, f.dur); break;
+    }
     case 'stone': wreck.stone(id, f.from.x, f.from.y); wreck.carryGroup(id, f.from, f.to, time, f.dur); break;
     case 'debris': wreck.carryGroup(src.group, f.from, f.to, time, f.dur); break;
     case 'door': { const d = world.doors.find(x => x.id === src.id); if (!d) break; if (d.attached) { d.px = d.x * TILE; d.py = d.y * TILE; } Object.assign(d, { attached: false, hinges: 0, locked: false, open: true, vx: 0, vy: 0 }); carriers.push({ door: d, from: { x: d.px, y: d.py }, to: { x: f.to.x - 7, y: f.to.y - 23 }, t0: time, dur: f.dur }); break; }

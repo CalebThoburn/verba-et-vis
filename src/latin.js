@@ -1189,7 +1189,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     const p = verbA?.prefix || lex.entries.get(verbA?.lemma)?.prefix;
     if (!p) return null;
     if (p === 're') { intent.re = true; return null; }      // re-: back to the way it was ("reiungatur": joined again to what it was joined to)
-    if (['ex', 'e', 'ab', 'abs', 'a'].includes(p)) return 'detach';
+    // ex-, ab-: out of, away from (where it moves), never a parting: only dīvidere parts (data/definitiones)
     if (['dis', 'di'].includes(p)) return 'break';
     if (['con', 'com', 'co'].includes(p)) return 'repair';
     if (p === 'de') return 'fall';
@@ -1209,7 +1209,9 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     } else if (passive || intrans || (vEntry?.dep && !obj)) {
       patient = np(subj || obj);
       // "ianua a lapide aperiatur": with a passive verb, a/ab + ablative names the doer
-      if (passive && srcNP && ['a', 'ab'].includes(srcNP.prep)) { agent = ppNP(srcNP); intent.source = null; }
+      // only one who can act is a doer; "ab arbore" is away from the tree, wherever it is
+      const living = (x) => x.a.pos === 'name' || ['ego', 'tu', 'is', 'ille', 'hic', 'sui'].includes(x.a.lemma) || ['person', 'enemy'].includes(lex.entries.get(x.a.lemma)?.ref);
+      if (passive && srcNP && ['a', 'ab'].includes(srcNP.prep) && living(srcNP)) { agent = ppNP(srcNP); intent.source = null; }
     } else {
       patient = np(obj || (isImpAct ? null : null));
       agent = np(subj);
