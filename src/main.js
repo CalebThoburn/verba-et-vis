@@ -34,7 +34,7 @@ let ZOOM = 2, VW = 0, VH = 0;
 let world, atlas, me, myId = 'me', room = { lenient: false, code: null, vis: VIS_DEFAULT };   // vis: the energy each player starts with (and can hold), set by whoever opens the room
 const persons = new Map();      // id -> person (me, remote players, dummy)
 const projs = [], blocks = [], lights = [], particles = [], bubbles = [], bolts = [];
-const carriers = [], timeline = [];   // things being carried by a spell, and what they do when they arrive
+const timeline = [];   // what a spell does later: when a thing it moves arrives, or after a time
 let wreck = null;                     // everything broken: loose parts of what was there (debris.js)
 let flash = 0;
 const keys = new Set();
@@ -187,7 +187,8 @@ function applyFx(list, from) {
       }
       case 'block': {
         world.set(f.x, f.y, M.air);
-        blocks.push({ x: f.x * TILE, y: f.y * TILE, vx: f.vx, vy: f.vy * VSCALE, m: f.m });
+        const b = { x: f.x * TILE, y: f.y * TILE, vx: 0, vy: 0, m: f.m }; blocks.push(b);
+        pushOver((x, y) => { b.vx += x; b.vy += y; }, f.vx || 0, (f.vy || 0) * VSCALE, 0.3, f.cast);
         break;
       }
       case 'shatter': {
@@ -211,7 +212,8 @@ function applyFx(list, from) {
         if (f.burn) { const ps = wreck.list.filter(q => q.group === f.group); ps.forEach(q => { const c = wreck.center(q); for (let k = 0; k < 8; k++) particles.push({ x: c.x, y: c.y, vx: (Math.random() - .5) * 40, vy: -40 - Math.random() * 60, life: .8, c: '#ff8a20' }); }); wreck.removeGroup(f.group); break; }
         if (f.turn) { wreck.turn(f.group); break; }
         if (f.grow) { wreck.scale(f.group, f.grow); break; }
-        wreck.kick(f.group, f.vx || 0, (f.vy || 0) * VSCALE);
+        wreck.wake(f.group);
+        pushOver((x, y) => wreck.nudge(f.group, x, y), f.vx || 0, (f.vy || 0) * VSCALE, 0.3, f.cast);
         break;
       }
       case 'tree': treeFx(f); break;
@@ -243,7 +245,9 @@ function personFx(p, f, from) {
     case 'burn': { const n = byPath(p.body, f.path); if (n) n.burning = 6; break; }
     case 'extinguish': walk(p.body.root, n => n.burning = 0); break;
     case 'heal': healBody(p.body); break;
-    case 'vel': p.vx = f.vx; p.vy = f.vy * VSCALE; p.onGround = false; if (f.stop) { p.vx = 0; p.vy = 0; p.fallY = p.y; if (f.hold) p.holdT = f.hold; }
+    case 'vel':
+      if (f.stop) { p.vx = 0; p.vy = 0; p.fallY = p.y; if (f.hold) p.holdT = f.hold; break; }
+      pushOver((x, y) => { p.vx += x; p.vy += y * VSCALE; if (y < 0 || Math.abs(x) > 0) p.onGround = false; }, f.vx - (p.vx || 0), f.vy - (p.vy || 0) / VSCALE, 0.22, f.cast);
  p.knock = 0.5; break;
     // the magic stops only the motion the words name: "dēsine cadere" stops moving downward, not a jump's rise
     case 'halt':
@@ -253,7 +257,7 @@ function personFx(p, f, from) {
       if (f.hold) p.holdT = f.hold;
       break;
     case 'stun': p.stunT = f.t; break;
-    case 'walk': p.walkT = f.t; p.walkDir = f.dir; p.walkTo = f.to; p.walkCarried = !!f.carried; p.face = f.dir; break;    // their own legs carry them
+    case 'walk': p.walkCast = f.cast; p.walkT = f.t; p.walkDir = f.dir; p.walkTo = f.to; p.walkCarried = !!f.carried; p.face = f.dir; break;    // their own legs carry them
     case 'turn': p.face = -(p.face || 1); break;
     case 'stick': p.stuck = f.into; p.vx = 0; p.vy = 0; p.glide = null; bubble(p.id, 'stuck fast!'); break;
     case 'unstick': p.stuck = null; break;
@@ -277,7 +281,7 @@ function personFx(p, f, from) {
     case 'graft': case 'regrow': { const n = byPath(p.body, f.path); if (n) { rejoin(p.body, n); walk(n, x => { x.broken = false; x.torn = false; }); } break; }
     case 'rejoin': { const n = byPath(p.body, f.path); if (n && rejoin(p.body, n)) { const seg = REGION_SEG[n.path] || (n.path === 'homo/collum' ? 'caput' : null); if (seg) wreck.removeGroup(`limb:${p.id}:${p.deaths}:${seg}`); } break; }
     case 'lose': { const n = byPath(p.body, f.path); if (n) walk(n, x => { x.torn = false; }); break; }
-    case 'glide': p.glide = { from: { x: p.x, y: p.y }, to: { x: f.to.x - p.w / 2, y: f.to.y - p.h / 2 }, t0: time, dur: f.dur }; p.vx = 0; p.vy = 0; break;
+    case 'glide': guide(personBody(p), { from: { x: p.x + p.w / 2, y: p.y + p.h / 2 }, to: f.to, dur: f.dur, cast: f.cast }, [], p.id); break;
   }
   if (['vel', 'glide', 'walk'].includes(f.op)) p.events.move = time;
   if (f.op === 'halt') p.events.halt = time;
@@ -401,27 +405,114 @@ function carryFx(f, from) {
   const src = f.src || {}, id = f.id || `carry:${time}`;
   const group = src.kind === 'debris' ? src.group : src.kind === 'bodypart' ? bodypartGroup(src, f.from) : id;
   const then = (f.then || []).map(x => x.k === 'shatterCarried' ? { ...x, group } : x.group === '$carried' ? { ...x, group } : x);
+  let body = null;
+  const tileStuff = (q, gid) => { const m = world.get(q.x, q.y); if (m === M.air) return false; world.set(q.x, q.y, M.air); wreck.fromTile(q.x, q.y, m, MAT[m], (q.x * 7 + q.y * 13) % atlas.VARIANTS, gid, { m: comp.materials[MAT[m]]?.drops || MAT[m], n: 1 }, (comp.materials[MAT[m]]?.density || 1000) * TILE_M ** 3); return true; };
   switch (src.kind) {
-    case 'bodypart': if (group) wreck.carryGroup(group, f.from, f.to, time, f.dur); break;
-    case 'tile': { const m = world.get(src.x, src.y); world.set(src.x, src.y, M.air); wreck.fromTile(src.x, src.y, m, MAT[m], (src.x * 7 + src.y * 13) % atlas.VARIANTS, id, { m: comp.materials[MAT[m]]?.drops || MAT[m], n: 1 }, (comp.materials[MAT[m]]?.density || 1000) * TILE_M ** 3); wreck.carryGroup(id, f.from, f.to, time, f.dur); break; }
-    case 'tiles': {                         // a joined mass that rests on nothing moves whole, one piece
-      for (const q of src.tiles) { const m = world.get(q.x, q.y); if (m === M.air) continue; world.set(q.x, q.y, M.air); wreck.fromTile(q.x, q.y, m, MAT[m], (q.x * 7 + q.y * 13) % atlas.VARIANTS, id, { m: comp.materials[MAT[m]]?.drops || MAT[m], n: 1 }, (comp.materials[MAT[m]]?.density || 1000) * TILE_M ** 3); }
-      wreck.carryGroup(id, f.from, f.to, time, f.dur); break;
+    case 'bodypart': if (group) body = pieceBody([group]); break;
+    case 'tile': tileStuff(src, id); body = pieceBody([id]); break;
+    case 'tiles': for (const q of src.tiles) tileStuff(q, id); body = pieceBody([id]); break;      // a joined mass moves whole, one piece
+    case 'stone': wreck.stone(id, f.from.x, f.from.y); body = pieceBody([id]); break;
+    case 'debris': body = pieceBody([src.group]); break;
+    case 'door': { const d = world.doors.find(x => x.id === src.id); if (!d) break; if (d.attached) { d.px = d.x * TILE; d.py = d.y * TILE; } Object.assign(d, { attached: false, hinges: 0, locked: false, open: true }); body = doorBody(d); break; }
+    case 'person': {
+      const p = persons.get(src.id); if (!p) break;
+      // a body is moved where it is simulated; elsewhere its arrival is awaited
+      if (!authoritative(p)) { if (then.length) timeline.push({ at: time + f.dur, list: then, from, cast: f.cast }); return; }
+      body = personBody(p); break;
     }
-    case 'stone': wreck.stone(id, f.from.x, f.from.y); wreck.carryGroup(id, f.from, f.to, time, f.dur); break;
-    case 'debris': wreck.carryGroup(src.group, f.from, f.to, time, f.dur); break;
-    case 'door': { const d = world.doors.find(x => x.id === src.id); if (!d) break; if (d.attached) { d.px = d.x * TILE; d.py = d.y * TILE; } Object.assign(d, { attached: false, hinges: 0, locked: false, open: true, vx: 0, vy: 0 }); carriers.push({ door: d, from: { x: d.px, y: d.py }, to: { x: f.to.x - 7, y: f.to.y - 23 }, t0: time, dur: f.dur }); break; }
-    case 'person': { const p = persons.get(src.id); if (p && authoritative(p)) personFx(p, { op: 'glide', to: f.to, dur: f.dur }, from); break; }
     case 'tree': {
       const t = world.trees.find(x => x.id === src.id); if (!t) break;
       const groups = [];
-      for (const q of src.tiles) { const m = world.get(q.x, q.y); if (m === M.air) continue; const g2 = `${t.id}:${q.x},${q.y}`; world.set(q.x, q.y, M.air); wreck.fromTile(q.x, q.y, m, MAT[m], (q.x * 7 + q.y * 13) % atlas.VARIANTS, g2, { m: MAT[m] === 'frons' ? 'frons' : 'lignum', n: 1 }, 50); groups.push(g2); }
-      t.dead = true;
-      wreck.carryGroup(groups, f.from, f.to, time, f.dur);
-      break;
+      for (const q of src.tiles) { const g2 = `${t.id}:${q.x},${q.y}`; if (tileStuff(q, g2)) groups.push(g2); }
+      t.dead = true; body = pieceBody(groups); break;
     }
   }
-  if (then.length) timeline.push({ at: time + f.dur, list: then, from });
+  if (!body) { if (then.length) timeline.push({ at: time + f.dur, list: then, from, cast: f.cast }); return; }
+  guide(body, f, then, from);
+}
+// ------------------------------------------------------------------ guided motion
+// A thing a spell moves is not set down where it is going. The magic takes hold of it as it is, where it is and
+// however it is already moving, and acts on it until the words are true: each moment it pushes the straightest way
+// from its present state toward the goal, never harder than the push allows. So it speeds up, slows to arrive, and
+// if the goal runs it overshoots and swings round after it. Done is when it is there ("in arborem": inside the tree).
+const guides = [], pushes = [];
+function guide(body, f, then, from) {
+  for (let i = guides.length - 1; i >= 0; i--) if (guides[i].body.key === body.key) guides.splice(i, 1);     // a new command on the same thing replaces the old
+  const into = then.find(x => x.k === 'contain' || (x.k === 'person' && x.op === 'stick'))?.[then.find(x => x.k === 'contain') ? 'in' : 'into'];
+  const track = into || f.track || null;
+  const at = body.pos(), d0 = Math.max(8, Math.hypot(f.to.x - f.from.x, f.to.y - f.from.y)), cruise = d0 / Math.max(0.35, f.dur);
+  const vmax = Math.max(90, cruise * 1.6), amax = Math.max(320, vmax * 2.4);
+  let off = { x: 0, y: 0 };
+  if (track) { const w = whereIn0(track); if (w) off = { x: f.to.x - w.x, y: f.to.y - w.y }; }
+  body.hold();
+  guides.push({ body, to: f.to, track, off, v: body.vel(), vmax, amax, then, from, cast: f.cast, age: 0, into: !!into, gv: { x: 0, y: 0 }, last: null, start: at });
+}
+function runGuides(dt) {
+  for (let i = guides.length - 1; i >= 0; i--) {
+    const g = guides[i];
+    if (!g.body.alive()) { guides.splice(i, 1); if (g.then.length) applyFx(g.then, g.from); continue; }
+    g.age += dt;
+    let goal = g.to;
+    if (g.track) { const w = whereIn0(g.track); if (w) goal = { x: w.x + g.off.x, y: w.y + g.off.y }; }
+    // how the goal itself is moving, smoothed: the magic leads a running goal a little
+    if (g.last) { const k = Math.min(1, dt * 6); g.gv.x += ((goal.x - g.last.x) / dt - g.gv.x) * k; g.gv.y += ((goal.y - g.last.y) / dt - g.gv.y) * k; }
+    g.last = goal;
+    const at = g.body.pos(), dx = goal.x - at.x, dy = goal.y - at.y, d = Math.hypot(dx, dy) || 0.001;
+    const lead = Math.min(0.5, d / g.vmax), ax = dx + g.gv.x * lead, ay = dy + g.gv.y * lead, ad = Math.hypot(ax, ay) || 0.001;
+    // the speed that can still be shed before the goal, and the goal's own speed on top
+    const want = Math.min(g.vmax, Math.sqrt(2 * g.amax * 0.8 * ad));
+    const tx = ax / ad * want + g.gv.x, ty = ay / ad * want + g.gv.y;
+    let px = tx - g.v.x, py = ty - g.v.y; const pm = Math.hypot(px, py), lim = g.amax * dt;
+    if (pm > lim) { px *= lim / pm; py *= lim / pm; }
+    g.v.x += px; g.v.y += py;
+    g.body.move(g.v.x * dt, g.v.y * dt);
+    const rel = Math.hypot(g.v.x - g.gv.x, g.v.y - g.gv.y);
+    const there = g.into ? d < 9 : d < 6 && rel < 60;
+    if (there || g.age > 30) {
+      if (!there) g.body.move(dx, dy);           // long past any reason: the magic sets it down
+      guides.splice(i, 1);
+      g.body.release(g.into ? { x: 0, y: 0 } : { x: g.v.x * 0.3, y: g.v.y * 0.3 });
+      if (g.then.length) applyFx(g.then, g.from);
+    }
+  }
+  // a push is a force over a moment, not a jolt: the speed is given over a fifth to a third of a second
+  for (let i = pushes.length - 1; i >= 0; i--) {
+    const u = pushes[i], k = Math.min(dt, u.left) / u.T;
+    u.left -= dt; u.add(u.dv.x * k, u.dv.y * k);
+    if (u.left <= 0) pushes.splice(i, 1);
+  }
+}
+function pushOver(add, dvx, dvy, T, cast) { if (dvx || dvy) pushes.push({ add, dv: { x: dvx, y: dvy }, T, left: T, cast }); }
+const busy = (cast) => [...persons.values()].some(p => p.walkCast === cast && p.walkT > 0) || guides.some(g => g.cast === cast) || pushes.some(u => u.cast === cast) || timeline.some(e => e.cast === cast);
+// what a guide holds: a group of pieces, a door, a body
+function pieceBody(groups) {
+  const set = new Set(groups), ps = () => wreck.list.filter(p => set.has(p.group));
+  return {
+    key: 'g:' + groups.join('|'),
+    alive: () => ps().length > 0,
+    pos: () => { const l = ps(); if (!l.length) return { x: 0, y: 0 }; const c = l.map(p => wreck.center(p)); return { x: c.reduce((s, q) => s + q.x, 0) / c.length, y: c.reduce((s, q) => s + q.y, 0) / c.length }; },
+    vel: () => { const q = ps()[0]?.pts[0]; return q ? { x: (q.x - q.px) * 60, y: (q.y - q.py) * 60 } : { x: 0, y: 0 }; },
+    move: (dx, dy) => { for (const p of ps()) for (const q of p.pts) { q.x += dx; q.y += dy; q.px = q.x; q.py = q.y; } },
+    hold: () => { for (const p of ps()) { p.carry = { guided: true }; p.sleep = 0; delete p.inside; } },
+    release: (v) => { for (const p of ps()) { p.carry = null; p.sleep = 0; p.still = 0; for (const q of p.pts) { q.px = q.x - v.x / 60; q.py = q.y - v.y / 60; } } },
+  };
+}
+function doorBody(d) {
+  return {
+    key: 'd:' + d.id, alive: () => !d.broken,
+    pos: () => ({ x: d.px + 7, y: d.py + 23 }), vel: () => ({ x: d.vx || 0, y: d.vy || 0 }),
+    move: (dx, dy) => { d.px += dx; d.py += dy; },
+    hold: () => { d.guided = true; d.vx = 0; d.vy = 0; }, release: (v) => { d.guided = false; d.vx = v.x; d.vy = v.y; },
+  };
+}
+function personBody(p) {
+  return {
+    key: 'p:' + p.id, alive: () => persons.has(p.id) && !(p.body.dead && !p.isAnimal && p.deadT > 0 && p.corpseId),
+    pos: () => ({ x: p.x + p.w / 2, y: p.y + p.h / 2 }), vel: () => ({ x: p.vx || 0, y: (p.vy || 0) / VSCALE }),
+    move: (dx, dy) => { p.x += dx; p.y += dy; },
+    hold: () => { p.glide = { guided: true }; p.stuck = null; },
+    release: (v) => { p.glide = null; p.vx = v.x; p.vy = v.y * VSCALE; p.fallY = p.y; },
+  };
 }
 function runTimeline() {
   for (let i = timeline.length - 1; i >= 0; i--) {
@@ -429,11 +520,6 @@ function runTimeline() {
     timeline.splice(i, 1);
     for (const f of e.list) if (f.k === 'shatterCarried') wreck.kick(f.group, 0, -60, 220);
     applyFx(e.list.filter(f => f.k !== 'shatterCarried'), e.from);
-  }
-  for (let i = carriers.length - 1; i >= 0; i--) {
-    const c = carriers[i], u = Math.min(1, (time - c.t0) / c.dur);
-    c.door.px = c.from.x + (c.to.x - c.from.x) * u; c.door.py = c.from.y + (c.to.y - c.from.y) * u - Math.sin(u * Math.PI) * 10; c.door.vx = 0; c.door.vy = 0;
-    if (u >= 1) carriers.splice(i, 1);
   }
 }
 
@@ -448,7 +534,28 @@ function cast(text) {
   const intent = parseCast(lex, text, names());
   if (intent.errors.length) return smite(text, intent);
   if (intent.refuse) { logNote(intent.refuse); return; }
+  if (intent.series) {
+    // one command after another: each is done until it is true, then the next is spoken by the magic
+    series = { steps: intent.steps, i: 0, cast: null, t: time, text };
+    return;
+  }
+  castOne(text, intent);
+}
+let series = null;
+function runSeries() {
+  if (!series || !me) return;
+  if (me.body.dead || me.stunT > 0) { logNote(`The rest of "${series.text}" is not done: ${me.body.dead ? 'you are dead' : 'you are stunned'}.`); series = null; return; }
+  if (series.cast && (busy(series.cast) || time - series.t < 0.25)) return;
+  const st = series.steps[series.i++];
+  if (!st) { series = null; return; }
+  series.t = time;
+  series.cast = castOne(st.text, st.intent);
+  if (series.i >= series.steps.length && !series.cast) series = null;
+}
+/** Cast one command; what it sets moving carries its cast id, so a series can wait until it is done. */
+function castOne(text, intent) {
   me.castT = 0.7;
+  const cast = uid();
   if (intent.conditional) {
     if (intent.cond.dropped) fillDropped(intent.cond);
     if (intent.then.dropped && !intent.then.patient && !intent.then.inherited) fillDropped(intent.then);
@@ -458,11 +565,13 @@ function cast(text) {
   const filled = fillDropped(intent);
   const plan = castSpell(baseCtx(intent, filled?.cand ? { presetTarget: filled.cand } : {}));
   remember(intent, plan);
+  plan.fx.forEach(f => { f.cast = cast; });
   const outcome = spend(plan, text);
   const report = buildReport(text, intent, plan, outcome, me.name);
   addEntry(report, true);
   bubble(myId, text);
   net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
+  return outcome === 'done' ? cast : null;
 }
 function baseCtx(intent, extra = {}) { return { lex, intent, world, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, senses, lights, time, view: { x0: cam.x, y0: cam.y, w: VW, h: VH }, viewSize: { w: VW, h: VH }, ...extra }; }
 const senses = new Senses();     // who touches what, without any spell
@@ -764,6 +873,7 @@ $('incant').addEventListener('input', () => {
   const v = $('incant').value;
   if (!v.trim() || !room.lenient) { $('preview').textContent = ''; return; }   // in a true duel you learn your mistakes from the lightning
   const it = parseCast(lex, v, names());
+  if (it.series && !it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">in order:</span> ` + it.steps.map((st, k) => `${k + 1}. ${esc(st.intent.action || '?')}${st.intent.patient ? ' · ' + esc(st.intent.patient.self ? 'yourself' : st.intent.patient.name || st.intent.patient.lemma) : ''}`).join(' <span style="color:#9cf">→</span> ') + (it.refuse ? ` <span style="color:#f87">${esc(it.refuse)}</span>` : ''); return; }
   if (it.conditional && !it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">${it.standing ? 'ward (subjunctive): whenever' : 'check once (indicative): if'}</span> ${esc(it.cond.baseAction || it.cond.verb || '?')}${it.condNeg ? ' (not)' : ''} · ${esc(it.cond.patient?.self ? 'you' : it.cond.patient?.lemma || '?')} <span style="color:#9cf">→</span> ${esc(it.then.action || '?')}${it.then.re ? ' (back to where it was)' : ''}${it.then.goal ? ' · to ' + esc(it.then.goal.lemma) : ''}`; return; }
   if (it.errors.length) { $('preview').innerHTML = `<span style="color:#9cf">⚡ ${it.errors.map(e => e.msg.replace(/[<>&]/g, '')).join(' · ')}</span>`; return; }
   $('preview').innerHTML = it.words.map(w => `<span style="color:${w.via === 'exact' ? '#e8c060' : w.via === 'unknown' ? '#f87' : w.via === 'fuzzy' ? '#fc7' : '#9cf'}">${w.via === 'exact' ? w.word : w.via === 'unknown' ? w.word + '?' : w.heard}</span>`).join(' ') + (it.action ? ` → <b>${it.action}</b>${it.patient ? ' · ' + (it.patient.self ? 'yourself' : it.patient.name || it.patient.lemma) + (it.patient.poss ? ' of ' + (it.patient.poss.self ? 'you' : it.patient.poss.lemma) : '') : ''}` : '');
@@ -957,12 +1067,9 @@ function bodyClock(p) {
   return false;
 }
 function glide(p) {
-  const gl = p.glide; if (!gl) return false;
-  const u = Math.min(1, (time - gl.t0) / gl.dur);
-  p.x = gl.from.x + (gl.to.x - gl.from.x) * u; p.y = gl.from.y + (gl.to.y - gl.from.y) * u - Math.sin(u * Math.PI) * 12;
-  p.vx = 0; p.vy = 0; p.fallY = p.y;
-  if (u >= 1) p.glide = null;
-  return true;
+  if (!p.glide) return false;
+  if (!guides.some(g => g.body.key === 'p:' + p.id)) { p.glide = null; return false; }     // the guide is gone: it falls free
+  p.fallY = p.y; return true;
 }
 function updateDummy(p, dt) {
   if (p.body.dead) { if (p.isAnimal) return; p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }    // a creature dies once
@@ -1075,7 +1182,7 @@ function updateThings(dt) {
     }
   }
   for (const d of world.doors) {
-    if (d.attached || d.broken) continue;
+    if (d.attached || d.broken || d.guided) continue;
     const body = { x: d.px, y: d.py, w: 14, h: 46, vx: d.vx, vy: d.vy, onGround: false, noStep: true };
     if (Math.abs(d.vx) > 1 || Math.abs(d.vy) > 1 || !collides(d.px, d.py + 1, 14, 46)) {
       moveBody(body, dt);
@@ -1083,7 +1190,7 @@ function updateThings(dt) {
       d.rot = body.onGround ? Math.PI / 2 * Math.sign(d.vx || 1) : (d.rot || 0) + d.vx * dt * 0.05;
     }
   }
-  runTimeline();
+  runTimeline(); runGuides(dt); runSeries();
   wreck.update(dt, (x, y) => world.solid(Math.floor(x / TILE), Math.floor(y / TILE)), time, whereIn);
   // walking over loose pieces picks them up (a whole tile's quarters at once)
   if (!me.body.dead && (me.status?.hands ?? 2) > 0) {
@@ -1346,6 +1453,8 @@ function defHtml(l) {
   // each word of a definition, with its number: every one is lower than the word it defines
   const numOf = (w) => { const a = lex.analyze(w).analyses.find(x => x.lemma); if (!a) return 0; const d = lex.official(a.verb || a.lemma); return d ? d.level ?? 0 : 0; };
   const words = (t) => esc(t).replace(/[A-Za-zĀ-ž]+/g, (w) => `<span class="lemma" title="numerus ${numOf(w)}">${w}</span>`);
+  const cj = DEFS.coniunctiones?.[l === 'que' ? 'que' : l];
+  if (cj) return `<div class="def"><div><b>coniūnctiō</b>: ${esc(cj.d)}</div><div class="small">${esc(cj.note)}. Joined commands are done in the order spoken, each until it is true, then the next.</div></div>`;
   if (o?.basic) return `<div class="def"><div><b>verbum prīmitīvum</b>, numerus 0: the magic does this itself, in the world (${esc(o.why)}).</div></div>`;
   if (o) {
     let h = o.d.length > 1 ? `<ol>${o.d.map(x => `<li>${words(x)}</li>`).join('')}</ol><div class="small">Said in ${o.d.length} ways: the magic does the one that can happen most easily.</div>` : o.d.length ? `<div>${words(o.d[0])}</div>` : '';

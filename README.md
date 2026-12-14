@@ -102,6 +102,26 @@ Every preposition says where. With a verb of motion the accusative is where the 
 - **What came from a thing is still its own (the genitive).** A heart torn out is still *cor simulacrī*, a plank of a broken door is the door's, and a log is its tree's.
 - **What the words name but is gone is made again,** where it belongs. *cor simulacrī* when the simulacrum has none makes a new heart in its body first. Flesh comes only out of nothing, at E = mc².
 
+## Motion: the magic acts until it is true
+
+Nothing a spell moves jumps from place to place. The magic takes hold of the thing as it is, where it is and however it is already moving. Each moment it pushes it the straightest way toward its goal, never harder than the push allows.
+- **Speed:** a thing speeds up, cruises, and slows to arrive.
+- **A moving goal:** it is led a little. If the goal runs or turns, the thing overshoots and swings back round after it.
+- **Done:** a spell is done when its words are true. *sagitta in arborem movētur* is done when the arrow is in the tree; *ad* is done when the thing is there and has come to rest. It then falls free, keeping some of its speed.
+- **Shoves:** a fling, a push, or a block of earth set moving gets its speed over a fifth to a third of a second, not in one jolt. Stopping (*dēsine cadere*) is still at once.
+- **Cost:** the price is reckoned when the spell is cast. A long chase costs no more.
+
+## Several commands: *et*, *-que*, *deinde* …
+
+*frange iānuam et aperī*, *tolle lapidem, deinde movē in arborem*, *Bromus saliat et cadat*: commands joined by *et, atque, ac, -que, deinde, dein, tum, tunc, posteā, posthāc, inde, deinceps, dēnique, tandem, mox, sed, autem* (or by ; or .) are done in the order spoken. Each is done until it is true, then the next begins.
+- **Naming:** a later command that names no one is about what the one before was about. A command done by one's own legs (*ambulā*, *salī*) is still the speaker's.
+- **"And not":** *nec* and *neque* join a command that is denied.
+- **Nouns:** two nouns joined by *et* under one verb are one command.
+- **Bad speech:** if any clause is bad Latin, none of the series is done.
+- **Stopping:** if the speaker dies or is stunned, the rest is not done.
+
+New words: *vir* ("homō magnus": any man; like *homō*, it means someone other than the speaker when there is anyone else) and *percutere* ("aliquid valdē ferīre": strike hard, by hurling something into it, as *ferīre* does).
+
 ## A spell never fails
 
 If the Latin is good, the words are made true, and the speaker pays what it costs. If doing it needs something done first, the magic does that too, and charges for it. Some examples:

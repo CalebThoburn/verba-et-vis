@@ -1351,6 +1351,7 @@ const NEG_FRAME = new Set(['desino', 'desisto', 'cesso', 'omitto', 'nolo', 'ueto
 const FEAR = new Set(['timeo', 'metuo', 'uereor']);
 const SUBJ_FRAME = new Set(['uolo', 'nolo', 'malo', 'facio', 'curo', 'sino', 'oro', 'rogo', 'licet', 'oportet', 'caueo', 'opto', 'precor', 'quaeso']);
 const SUBORD = new Set(['ut', 'uti', 'ne', 'quin', 'quominus']);
+const SUBORD_ALL = new Set([...SUBORD, 'si']);
 const bareL = (l) => norm(String(l || '')).replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
 const finiteA = (w) => w.analyses.filter(a => a.pos === 'verb' && a.lemma !== 'sum' && ['ind', 'subj', 'imp'].includes(a.mood));
 function frameOf(w, prefer) {
@@ -1426,11 +1427,87 @@ export function parseSpell(lex, text, knownNames = []) {
 }
 
 
+// ---------- a series: "frange iānuam et aperī" ----------
+// Commands joined by et, atque, ac, -que, deinde, tum, posteā, sed … are done one after another, in the order
+// spoken: each is done until it is true, then the next. A later clause that names no one is about the same
+// thing as the one before ("Bromus cadat et surgat"; "frange iānuam et aperī", where aperīre takes a thing).
+// Two nouns joined by et with one verb are one command ("movē lapidem et lignum"): only clauses are split.
+const SERIES_JOIN = new Set(['et', 'atque', 'ac', 'deinde', 'dein', 'tum', 'tunc', 'postea', 'posthac', 'inde', 'denique', 'tandem', 'mox', 'deinceps', 'sed', 'autem']);
+const SERIES_NEG = new Set(['nec', 'neque']);        // "and not": the word stays, as the next clause's "not"
+function parseSeries(lex, text, knownNames) {
+  const toks = text.match(/[^\s,.;:!?"'()]+|[,;.]/g) || [];
+  if (toks.some(t => SUBORD_ALL.has(norm(t)))) return null;
+  const isName = (t) => knownNames.some(n => norm(t).startsWith(norm(n).replace(/(us|a|um)$/, '')));
+  // a word that commands: a finite verb that is not as well a noun ("canis": the dog, not "you sing")
+  // a word that commands: a finite verb; "weak" when it is as well a noun ("canis": the dog, or "you sing")
+  const verbOf = (t) => { if (isName(t) || /^[,;.]$/.test(t)) return 0; const w = lex.analyze(t); return !finiteA(w).length ? 0 : w.analyses.some(a => ['noun', 'name', 'pron'].includes(a.pos)) ? 1 : 2; };
+  let verbish = (t) => verbOf(t) === 2;
+  // cut points: a joining word, or "-que" on a verb, or ; and .
+  const cuts = [];        // { at, drop, keep, glue }
+  toks.forEach((t, i) => {
+    const n = norm(t);
+    if (t === ';' || t === '.') cuts.push({ at: i, drop: 1 });
+    else if (SERIES_JOIN.has(n)) cuts.push({ at: i, drop: 1, word: t });
+    else if (SERIES_NEG.has(n)) cuts.push({ at: i, drop: 0, word: t });
+    else if (n.length > 4 && n.endsWith('que') && !lex.analyze(t).analyses.some(a => a.lemma && norm(a.lemma).endsWith('que') && a.via !== 'enclitic') && verbish(t.slice(0, -3))) cuts.push({ at: i, que: true, word: t });
+  });
+  if (!cuts.length) return null;
+  // ranges between cuts; a range with no command is joined back to the one before ("lapidem et lignum")
+  const ranges = []; let from = 0, joinIn = null;
+  for (const c of cuts) { ranges.push({ a: from, b: c.at, joinIn }); from = c.que ? c.at : c.at + c.drop; joinIn = c; }
+  ranges.push({ a: from, b: toks.length, joinIn });
+  const tokOf = (r) => toks.slice(r.a, r.b).map((t, k) => k === 0 && r.joinIn?.que ? t.slice(0, -3) : t).filter((t, k, arr) => !(t === ',' && (k === 0 || k === arr.length - 1)));
+  const group = () => {
+    const out = [];
+    for (const r of ranges) {
+      const prev = out[out.length - 1];
+      if (prev && (!tokOf(prev).some(verbish) || !tokOf(r).some(verbish))) { prev.b = r.b; continue; }      // one command still
+      out.push({ ...r });
+    }
+    return out;
+  };
+  // a word that may be noun or verb is read whichever way makes good Latin: "ambulā et salī" is two commands,
+  // "canis et Bromus" two nouns
+  let clauses = group();
+  if (ranges.some(r => tokOf(r).some(t => verbOf(t) === 1))) {
+    const strict = clauses; verbish = (t) => verbOf(t) > 0; const loose = group();
+    const bad = (cs) => cs.reduce((n, c) => { const it = parseCast(lex, tokOf(c).join(' '), knownNames, true); return n + it.errors.length + (it.refuse ? 1 : 0) + (it.action ? 0 : 1); }, 0);
+    clauses = loose.length !== strict.length && bad(loose) < bad(strict) ? loose : strict;
+  }
+  if (clauses.length < 2) return null;
+  clauses.forEach(c => { c.toks = tokOf(c); c.join = c.joinIn; });
+  const textOf = (ts) => ts.join(' ').replace(/ ([,;.])/g, '$1');
+  const steps = [];
+  for (const c of clauses) {
+    const t = textOf(c.toks), it = parseCast(lex, t, knownNames);
+    const prev = steps[steps.length - 1]?.intent;
+    // a clause that names no one goes on with what the clause before was about
+    // a command that takes a thing ("aperī") takes the one before; one that does not ("ambulā", "salī": by one's
+    // own legs) is the speaker's own, as when it is said alone
+    const ownAct = it.mood === 'imp' && (lex.entries.get(it.verb)?.intr || ['walk', 'jump'].includes(it.action));
+    if (prev && !it.conditional && it.action && !it.patient && !ownAct) {
+      if (it.person === 1) it.patient = { lemma: 'ego', self: true, num: 'sg', pos: 'pron', mods: [], desc: [] };
+      else if (prev.patient) { it.patient = prev.patient; it.inherited = true; it.notes.push(`No one is named: it is ${prev.patient.self ? 'you' : prev.patient.name || prev.patient.lemma}, as in the clause before.`); }
+    }
+    steps.push({ text: t, intent: it, join: c.join?.word || null });
+    if (c.join?.que) it.words.forEach((w, k) => { if (k === 0) w.word = w.word; });
+  }
+  const conjW = (w) => ({ word: w, analyses: [{ lemma: norm(w), pos: 'conj' }], via: 'exact', heard: norm(w) });
+  const words = steps.flatMap((s, k) => [...(k && clauses[k].join?.drop && clauses[k].join.word ? [conjW(clauses[k].join.word)] : []), ...s.intent.words, ...(clauses[k + 1]?.join?.que ? [conjW('-que')] : [])]);
+  return {
+    series: true, steps, words, fuzzy: steps.reduce((s, x) => s + (x.intent.fuzzy || 0), 0),
+    errors: steps.flatMap(x => x.intent.errors), notes: [], refuse: steps.map(x => x.intent.refuse).find(Boolean) || null,
+    action: steps[0].intent.action, patient: null, adverbs: [],
+  };
+}
+
 // ---------- conditions: "si ..., ..." ----------
 // The mood of the si-clause decides what kind of spell it is:
 //   subjunctive "si cor moveatur, reiungatur ad venam"  -> a standing ward: whenever the first happens, the second is done
 //   indicative  "si cor movetur, reiungitur ad venam"   -> checked once, now: if the first is true, the second is done
-export function parseCast(lex, text, knownNames = []) {
+export function parseCast(lex, text, knownNames = [], whole = false) {
+  const series = whole ? null : parseSeries(lex, text, knownNames);
+  if (series) return series;
   const toks = (text.match(/[^\s,.;:!?"'()]+|,/g) || []);
   const siAt = toks.findIndex(t => norm(t) === 'si');
   if (siAt < 0) return parseSpell(lex, text, knownNames);

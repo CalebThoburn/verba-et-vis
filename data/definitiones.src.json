@@ -58,6 +58,7 @@
   "iacio": { "n": 1, "d": ["aliquid celeriter ab sē movēre"] },
   "mitto": { "n": 1, "d": ["aliquid ab sē movēre"] },
   "ferio": { "n": 1, "d": ["rem celeriter in aliquid movēre"] },
+  "percutio": { "n": 2, "d": ["aliquid valdē ferīre"] },
   "traho": { "n": 1, "d": ["aliquid ad sē movēre"] },
   "pello": { "n": 1, "d": ["aliquid ab sē movēre"] },
   "cado": { "n": 1, "d": ["deōrsum movērī"] },
@@ -130,6 +131,7 @@
   "animal": { "n": 2, "d": ["corpus quod animam habet et sentit"] },
   "canis": { "n": 6, "d": ["animal quod quattuor crūribus ambulat"] },
   "homo": { "n": 3, "d": ["animal quod loquitur"] },
+  "vir": { "n": 4, "d": ["homō magnus"], "note": "a grown man: in the world, any person" },
   "locutor": { "n": 2, "d": ["is quī loquitur"] },
   "hostis": { "n": 4, "d": ["homō quī contrā locūtōrem huius verbī pugnat"] },
   "inimicus": { "n": 5, "d": ["hostis"] },
@@ -245,5 +247,27 @@
   "proximus": { "n": 1, "d": ["quī maximē prope est"] },
   "ferreus": { "n": 3, "d": ["ex ferrō factus"] },
   "ligneus": { "n": 5, "d": ["ex lignō factus"] }
+ },
+ "coniunctiones": {
+  "_comment": "Words that join commands. The magic does the first until it is true, then the next, in the order spoken. A later command that names no one is about what the one before was about.",
+  "et": {"d": "and: this, then that", "note": "the next command is done when this one is true"},
+  "atque": {"d": "and (more strongly)", "note": "as et"},
+  "ac": {"d": "and", "note": "as et"},
+  "que": {"d": "-que, on the second word: and", "note": "as et, joined to the front word of the next command"},
+  "deinde": {"d": "then, next", "note": "as et"},
+  "dein": {"d": "then", "note": "as deinde"},
+  "tum": {"d": "then, at that time", "note": "as et"},
+  "tunc": {"d": "then", "note": "as tum"},
+  "postea": {"d": "afterwards", "note": "as et"},
+  "posthac": {"d": "after this", "note": "as et"},
+  "inde": {"d": "from there, then", "note": "as et"},
+  "deinceps": {"d": "one after another", "note": "as et"},
+  "denique": {"d": "at last, finally", "note": "as et"},
+  "tandem": {"d": "at length, finally", "note": "as et"},
+  "mox": {"d": "soon, next", "note": "as et"},
+  "sed": {"d": "but", "note": "as et: the commands are still done in order"},
+  "autem": {"d": "but, moreover", "note": "as et"},
+  "nec": {"d": "and not", "note": "the next command, denied: what it says is kept from happening, or undone"},
+  "neque": {"d": "and not", "note": "as nec"}
  }
 }

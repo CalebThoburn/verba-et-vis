@@ -595,8 +595,10 @@ function instrumentCast(ctx, t, act, step, plan, o, handler) {
     plan.notes.push(`${T.person ? name : 'The ' + name} is softer than what it strikes${T.person ? ' and takes the blow back' : ' and breaks'}.`);
   }
   const dur = Math.max(0.35, Math.min(3, d / v));
-  plan.fx.push({ k: 'carry', src: T.src, from, to, dur, by: ctx.caster.id, then: innerFx });
+  plan.fx.push({ k: 'carry', src: T.src, from, to, dur, by: ctx.caster.id, then: innerFx, track: trackOf(t) });
 }
+/** What a moved thing keeps after, if its goal can move: a body or a door. */
+const trackOf = (c) => !c ? null : c.p && ['person', 'part', 'enemy', 'dummy'].includes(c.type) ? { kind: 'person', id: c.p.id } : c.type === 'door' && c.door ? { kind: 'door', id: c.door.id } : null;
 const cap = (x) => x[0].toUpperCase() + x.slice(1);
 // ------------------------------------------------------------ places: into, out of, onto, under, through
 // "cor ex simulacrō in Bromum movētur": the heart is torn out of the one body, carried, and set in the other.
@@ -769,7 +771,7 @@ function placeAct(ctx, t, step, plan, o, made = null) {
   if (H.person && H.person !== ctx.caster) plan.wardOf = H.person;
   if (H.land) return true;                       // the cost is shown; the land does not fly
   const at = H.offset ? { x: to.x + H.offset.x, y: to.y + H.offset.y } : to;
-  plan.fx.push({ k: 'carry', src: H.src, from, to: at, dur: Math.max(0.35, Math.min(3, d / speed)), by: ctx.caster.id, then });
+  plan.fx.push({ k: 'carry', src: H.src, from, to: at, dur: Math.max(0.35, Math.min(3, d / speed)), by: ctx.caster.id, then, track: trackOf(G_) });
   return true;
 }
 const relWord = (rel) => ({ in: 'in', over: 'on', under: 'under', front: 'before', behind: 'behind', across: 'across', around: 'round', between: 'between', right: 'right of' })[rel] || 'at';

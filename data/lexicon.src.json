@@ -2342,7 +2342,18 @@
    "ut",
    "uti",
    "quin",
-   "quominus"
+   "quominus",
+   "deinde",
+   "dein",
+   "tum",
+   "tunc",
+   "postea",
+   "posthac",
+   "inde",
+   "denique",
+   "tandem",
+   "mox",
+   "deinceps"
   ],
   "self": {
    "ego": "nom",
@@ -2431,11 +2442,11 @@
    "magis": "măgĭs",
    "o": "ō",
    "et": "ĕt",
-   "atque": "ătqŭĕ",
-   "ac": "ăc",
+   "atque": "atquĕ",
+   "ac": "ac",
    "que": "qŭĕ",
-   "sed": "sĕd",
-   "autem": "autĕm",
+   "sed": "sed",
+   "autem": "autem",
    "enim": "ĕnĭm",
    "uero": "vērō",
    "igitur": "ĭgĭtŭr",
@@ -2488,7 +2499,7 @@
    "priusquam": "prĭŭsqŭăm",
    "quam": "qŭăm",
    "nam": "năm",
-   "tum": "tŭm",
+   "tum": "tum",
    "tam": "tăm",
    "ita": "ĭtă",
    "sic": "sīc",
@@ -2496,7 +2507,17 @@
    "quod": "qŭŏd",
    "uel": "vĕl",
    "aut": "aut",
-   "neue": "nēvĕ"
+   "neue": "nēvĕ",
+   "deinde": "deindĕ",
+   "dein": "dein",
+   "tunc": "tunc",
+   "postea": "posteā",
+   "posthac": "posthāc",
+   "inde": "indĕ",
+   "denique": "dēnĭquĕ",
+   "tandem": "tandem",
+   "mox": "mox",
+   "deinceps": "deinceps"
   }
  }
 }

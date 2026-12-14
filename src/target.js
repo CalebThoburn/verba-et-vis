@@ -305,7 +305,8 @@ function candidates(ctx, np, act) {
   // people
   // a man is not a dog: "homo", "hostis", "simulācrum" find people; "canis" finds the dogs
   const men = persons.filter(p => !p.isAnimal);
-  if (ref === 'person') men.forEach(p => add(asPerson(p, EXACT)));
+  // "homō", "vir": a man spoken of is another; the speaker is one only when there is no other ("mē" names yourself)
+  if (ref === 'person') men.forEach(p => add(asPerson(p, p === caster && men.some(q => q !== caster) ? EXACT - 1 : EXACT)));
   if (ref === 'enemy') men.filter(p => p !== caster).forEach(p => add(asPerson(p, EXACT)));
   if (ref === 'dummy') men.filter(p => p.isDummy).forEach(p => add(asPerson(p, EXACT)));
   if (ref.startsWith('animal:')) persons.filter(p => p.isAnimal === ref.slice(7)).forEach(p => add(asPerson(p, EXACT)));

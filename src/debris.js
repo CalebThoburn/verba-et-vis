@@ -92,12 +92,9 @@ export class Wreckage {
     for (const p of ps) { p.sleep = 0; p.still = 0; for (const q of p.pts) { q.x = 2 * cx - q.x; q.y = 2 * cy - q.y; q.px = q.x; q.py = q.y; } }
   }
   /** Carry a group through the air to a point, keeping its shape. */
-  carryGroup(group, from, to, t0, dur) {
-    for (const p of this.list) if (p.group === group || (Array.isArray(group) && group.includes(p.group))) {
-      const c = this.center(p), off = { x: c.x - from.x, y: c.y - from.y };
-      p.carry = { from: c, to: { x: to.x + off.x * 0.5, y: to.y + off.y * 0.5 }, t0, dur }; p.sleep = 0; delete p.inside;
-    }
-  }
+  /** Add speed to a whole group (px/s), as a push over a moment does. */
+  nudge(group, dvx, dvy) { for (const p of this.list) if (p.group === group && !p.carry) { p.sleep = 0; p.still = 0; for (const q of p.pts) { q.px -= dvx * H; q.py -= dvy * H; } } }
+  wake(group) { for (const p of this.list) if (p.group === group) { p.sleep = 0; p.still = 0; } }
   /** Verlet step with tile collisions; pieces at rest fall asleep and wake when the ground goes. */
   update(dt, solidAt, now, whereIn) {
     for (const p of this.list) {
@@ -107,13 +104,7 @@ export class Wreckage {
         if (!at) { delete p.inside; p.sleep = 0; p.still = 0; }
         else { const c = this.center(p); for (const q of p.pts) { q.x += at.x - c.x; q.y += at.y - c.y; q.px = q.x; q.py = q.y; } continue; }
       }
-      if (p.carry) {
-        const u = Math.min(1, (now - p.carry.t0) / p.carry.dur), c = this.center(p);
-        const tx = p.carry.from.x + (p.carry.to.x - p.carry.from.x) * u, ty = p.carry.from.y + (p.carry.to.y - p.carry.from.y) * u - Math.sin(u * Math.PI) * 6;
-        for (const q of p.pts) { q.x += tx - c.x; q.y += ty - c.y; q.px = q.x; q.py = q.y; }
-        if (u >= 1) { p.carry = null; p.sleep = 0; }
-        continue;
-      }
+      if (p.carry) continue;          // a spell holds it: its guide moves it
       if (p.sleep) {
         if ((p.wakeT += dt) > 0.5) { p.wakeT = 0; if (p.pts.some(q => !solidAt(q.x, q.y + 2))) { p.sleep = 0; p.still = 0; } }
         continue;

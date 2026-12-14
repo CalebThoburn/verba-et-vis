@@ -221,6 +221,7 @@ for (const O of Object.values(D.officia)) {
 }
 
 if (errors.length) { console.error(errors.join('\n')); console.error(`\n${errors.length} problem(s): nothing written.`); process.exit(1); }
+D.coniunctiones = Object.fromEntries(Object.entries(S.coniunctiones || {}).filter(([k]) => k !== '_comment'));
 D.genus = Object.fromEntries(Object.keys(D.nomina).map(l => [l, genusOf(l)]).filter(([, g]) => g));
 for (const g of ['verba', 'nomina', 'adiectiva']) for (const e of Object.values(D[g])) delete e.ast;
 fs.writeFileSync(R + 'data/definitiones.json', JSON.stringify(D));
