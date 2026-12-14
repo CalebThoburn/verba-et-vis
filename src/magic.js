@@ -5,7 +5,7 @@
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
 import { joined, massAt, kgText } from './links.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable, status as bodyStatus, buildBody } from './body.js';
-import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M, stateMatch } from './target.js';
+import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M, stateMatch, wherePhrases, isWhere } from './target.js';
 
 export const G = 9.81;
 export const ETA = 0.25;                 // a body turns food into work at ~25%
@@ -106,14 +106,29 @@ function castAct(ctx) {
   const np = ctx.intent.patient, every = !!np?.mods?.includes('all');
   // "caput ēreptum est": is there such a thing? If one is in the world (of the owner the words name), the words are
   // true already and cost nothing; if none is, the magic makes one so: the one the words pick (ties: nearest)
-  if (ctx.intent.such && np && !ctx.presetTarget) {
-    const st = ctx.intent.such, word = ctx.intent.suchWord || ctx.intent.verb;
-    const such = rankNP(ctx, np, st).filter(c => stateMatch(c, st) === true);
-    if (such.length >= (np.num === 'pl' ? 2 : 1)) {
-      const plan = { steps: [], fx: [], notes: [...ctx.intent.notes, `${cap(such[0].desc)} is ${word}: such a ${np.lemma} is in the world, so the words are true already.`], targetDesc: such[0].desc, targetPos: such[0].pos, wardOf: null, ok: true, base: 0 };
+  // "lapis in aquā est", "caput ēreptum sub arbore est": what is said of where it is, is part of what is said of it.
+  // It is true if such a thing is there; if none is, the magic makes one so: it is given the state, then moved there
+  const it0 = ctx.intent, where = (it0.such || it0.exist) && np && !np.self && !ctx.presetTarget ? wherePhrases(it0) : [];
+  if ((it0.such || where.length) && np && !ctx.presetTarget) {
+    const st = it0.such, word = it0.suchWord || it0.verb;
+    const all = rankNP(ctx, np, st || 'use');
+    const fits = all.filter(c => (!st || stateMatch(c, st) === true) && where.every(w => isWhere(ctx, c, w)));
+    const said = [st ? word : null, ...where.map(w => w.adv ? (it0.words || []).find(x => x.analyses?.some(a => a.pos === 'adv' && a.role === w.adv))?.word || w.adv : `${w.rel === 'away' ? 'away from' : w.rel === 'not-in' ? 'out of' : w.rel === 'at' ? 'at' : w.rel} ${w.np.name || (w.np.self ? 'you' : w.np.lemma)}`)].filter(Boolean).join(', ');
+    if (fits.length >= (np.num === 'pl' ? 2 : 1)) {
+      const plan = { steps: [], fx: [], notes: [...it0.notes, `${cap(fits[0].desc)} is ${said}: such ${/^[aeiou]/.test(np.lemma) ? 'an' : 'a'} ${np.lemma} is in the world, so the words are true already.`], targetDesc: fits[0].desc, targetPos: fits[0].pos, wardOf: null, ok: true, base: 0 };
       return finish(plan, ctx);
     }
-    ctx = { ...ctx, intent: { ...ctx.intent, notes: [...ctx.intent.notes, `No ${np.lemma} ${np.poss ? `of ${np.poss.name || np.poss.lemma} ` : ''}is ${word}: to make the words true, the magic makes one so.`] } };
+    const note = `No ${np.lemma} ${np.poss ? `of ${np.poss.name || np.poss.lemma} ` : ''}is ${said}: to make the words true, the magic makes one so.`;
+    if (!where.length) ctx = { ...ctx, intent: { ...it0, notes: [...it0.notes, note] } };
+    else {
+      // made so: the state first (a description castOne makes true), then carried where the words say
+      const pl = where.find(w => !w.adv), adv = where.find(w => w.adv);
+      const toPlace = pl ? (pl.rel === 'away' ? { source: { ...pl.np, rel: 'away' }, goal: null } : pl.rel === 'not-in' ? { source: { ...pl.np, rel: 'out' }, goal: null } : { goal: { ...pl.np, rel: pl.rel }, source: null })
+        : adv.adv === 'near' ? { goal: { lemma: 'ego', self: true, pos: 'pron', num: 'sg', mods: [], desc: [], rel: 'at' }, source: null }
+        : adv.adv === 'far' ? { source: { lemma: 'ego', self: true, pos: 'pron', num: 'sg', mods: [], desc: [], rel: 'away' }, goal: null } : { goal: null, source: null };
+      const action = !pl && adv?.adv === 'up' ? 'raise' : !pl && adv?.adv === 'down' ? 'fall' : 'move';
+      ctx = { ...ctx, intent: { ...it0, ...toPlace, at: null, with: null, action, exist: false, such: null, readings: null, patient: { ...np, desc: [...(np.desc || []), ...(st ? [st] : [])] }, notes: [...it0.notes, note] } };
+    }
   }
   if (!ctx.presetTarget && np && (np.num === 'pl' || every) && !np.self && !['throw', 'create'].includes(ctx.intent.action) && ctx.intent.action) {
     // a block of tiles is many things: each tile is one of them ("ligna": every piece of wood, wall or plank)
@@ -253,7 +268,7 @@ function castOne(ctx) {
     if (st === 'detach' && t.type === 'part' && ['move', 'push', 'pull', 'raise', 'fall', 'throw'].includes(intent.action)) {
       // torn away and moved: it is torn from its body and goes by itself (placeAct tears the joint)
       say(`${cap(t.desc)} is not ${word}: to make the words true, the magic first tears it away.`);
-      if (!intent.goal && !intent.source) { ctx = { ...ctx, intent: { ...intent, fromHolder: intent.fromHolder || 'away' } }; intent = ctx.intent; }
+      ctx = { ...ctx, intent: { ...intent, tearFirst: true, fromHolder: !intent.goal && !intent.source ? intent.fromHolder || 'away' : intent.fromHolder } }; intent = ctx.intent;
       continue;
     }
     const sub = castOne({ ...ctx, presetTarget: t, intent: { ...intent, verb: byA?.verb || byA?.lemma || intent.verb, action: st, patient: { ...intent.patient, desc: [] }, goal: null, source: null, agent: null, means: null, fromHolder: null, readings: null, such: null, exist: false, notes: [] } });
@@ -817,7 +832,7 @@ function placeAct(ctx, t, step, plan, o, made = null) {
   const SL = S && S.type === 'pair' ? S.two[0] : S;
   // a part joined to the body the words take it from can never leave that body's range while joined, and what is torn
   // away (the act "detach") comes away alone: either way the joint is torn first, and the part goes by itself
-  const sever = t.type === 'part' && t.nodes?.length && ((SL && SL.p === t.p) || it.action === 'detach') ? t.p : null;
+  const sever = t.type === 'part' && t.nodes?.length && ((SL && SL.p === t.p) || it.action === 'detach' || it.tearFirst) ? t.p : null;
   if (!G_ && !S) {
     // the words name as its source only the thing itself (a thing is never its own landmark): it cannot leave itself
     if (it.source?.name && t.p?.name === it.source.name) { plan.ok = false; plan.notes.length = 0; say(`${cap(name)} cannot be moved away from itself: wherever it goes, it is itself`); }

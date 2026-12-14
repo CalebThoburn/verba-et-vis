@@ -171,6 +171,32 @@ export function placeFit(ctx, c, x) {
   return best;
 }
 const asSelf = (ctx) => ({ type: 'person', p: ctx.caster, pos: center(ctx.caster), desc: 'you' });
+
+/** Where a statement with "sum" says the thing is: its place phrases ("in aquā", "sub arbore", "prope mē", "ā mē",
+ *  "cum Simulācrō") and its adverbs of place ("procul", "prope", "sursum", "deorsum"). Adverbs of manner
+ *  ("celeriter") say how a thing is made so, not where it is: they are not here. */
+const PLACE_ADV = ['far', 'near', 'up', 'down'];
+export function wherePhrases(it) {
+  const w = [];
+  for (const x of [it.at, it.goal, it.with]) if (x) w.push({ np: x, rel: x.rel === 'with' ? 'at' : x.rel || 'at' });
+  if (it.source) w.push({ np: it.source, rel: it.source.rel === 'out' ? 'not-in' : 'away' });
+  for (const a of it.adverbs || []) if (PLACE_ADV.includes(a)) w.push({ adv: a });
+  return w;
+}
+/** Is it there? Measured by the same range as motion (NEAR_M): "ad / prope" within it, "ab / procul" outside it. */
+export function isWhere(ctx, c, w) {
+  if (w.adv) {
+    const me = ctx.caster, g = gapM(ctx, c.pos, asSelf(ctx));
+    if (w.adv === 'near') return g <= NEAR_M;
+    if (w.adv === 'far') return g > NEAR_M;
+    if (w.adv === 'up') return c.pos.y < me.y;                // above the speaker's head
+    if (w.adv === 'down') return c.pos.y > me.y + me.h;       // below the speaker's feet
+    return true;
+  }
+  if (w.rel === 'away') return placeFit(ctx, c, { ...w.np, rel: 'at' }) < 3;
+  if (w.rel === 'not-in') return placeFit(ctx, c, { ...w.np, rel: 'in' }) < 3;
+  return placeFit(ctx, c, { ...w.np, rel: w.rel }) >= 3;
+}
 const same = (a, b) => a === b || (a.type === b.type && ((a.p && a.p === b.p && a.type === 'person') || (a.group && a.group === b.group) || (a.door && a.door === b.door && a.type === 'door') || (a.tree && a.tree === b.tree && a.type === 'tree')));
 /** What holds a thing now, if anything: the body it is part of or lodged in, the ground it is buried in, the
  *  door or tree it is driven into. Where it came from is another matter (ownedBy: the genitive). */

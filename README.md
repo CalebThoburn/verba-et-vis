@@ -176,6 +176,11 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
 - **With *est* / *sunt*, it asks whether such a thing exists.** *Caput ēreptum est* is true if any torn-off head is in the world (of the owner named, if one is). Then it costs nothing.
   - If there is none, the magic makes one so: the one the words pick, by the tie rules. With no owner named, that is the speaker's own.
   - *Sit* and *fīat* still act on the thing the words pick.
+- **With *est*, where it is counts too.** Place phrases (*in aquā*, *sub arbore*, *prope mē*, *ā mē*, *cum Simulācrō*) and adverbs of place (*procul*, *prope*, *sursum*, *deorsum*) are part of what is said.
+  - *Lapis procul est* is true if some stone is out of your range already. If none is, one is carried out of it.
+  - *Caput ēreptum in aquā est* is true if a torn-off head lies in the water. If none does, one is torn off, then carried there.
+  - Near and far are judged by the same range as motion.
+  - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
 ## Range, readings, and tearing free
