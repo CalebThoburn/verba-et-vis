@@ -564,9 +564,20 @@ export class Lexicon {
         const d = D.verba[b];
         if (basic) { e.defd = true; e.basic = true; e.act = BASIC_ACT[b] || null; e.acts = e.act ? [[e.act]] : null; continue; }
         if (d) { const o0 = d.opts?.[0]?.[0]?.op; e.defOp = o0 || null; e.defVoice = o0?.voice || null; e.defObj = o0?.obj?.slot ? 'slot' : o0?.obj?.l || null; }
-        // a verb whose definition has a place for another ("ab aliquō", "aliquid") takes an object, whatever the old
-        // dictionary said ("fugere: sē ab aliquō celeriter movēre": "fuge hostem")
-        if (d && e.intr && (d.opts || []).some(seq => seq.some(o => JSON.stringify(o.op || {}).includes('"slot":"O"')))) e.intr = false;
+        // whether a verb takes an object is what its definition says, whatever the old dictionary said: it does when
+        // its definition acts on something other than its doer ("frangere: aliquid … dīvidere", "bibere: ūmōrem …
+        // movēre") or has a place for another ("fugere: sē ab aliquō … movēre": "fuge hostem"). A passive definition's
+        // "aliquid" is the one the verb is said of, its subject ("fluere: sīcut aqua movērī": "lignum fluat" is the
+        // wood flowing, not something making it flow); "sē" is the doer itself.
+        // A definition that names what it acts on outright ("morī: animam … mittere", "bibere: ūmōrem … movēre")
+        // takes an object only of that kind ("bibe aquam": water is a ūmor), or none.
+        if (d) {
+          const other = (op) => { if (!op) return false; const o = { ...op }; if (op.voice === 'pas' && op.obj?.slot === 'O') o.obj = null; return JSON.stringify(o).includes('"slot":"O"'); };
+          const ops = (d.opts || []).flatMap(seq => seq.map(o => o.op)).filter(Boolean);
+          const fixed = ops.find(op => op.voice !== 'pas' && op.obj?.l && op.obj.l !== 'res')?.obj.l;
+          e.intr = !ops.some(other) && !fixed;
+          e.objKind = !ops.some(other) && fixed ? fixed : null;
+        }
         if (d) { e.defd = true; const acts = D.acts[b]; e.acts = Array.isArray(acts) ? acts.filter(o => o.every(Boolean)) : null; e.act = e.acts?.[0]?.[0] || null; if (!e.act) { delete e.act; e.realm = e.realm || 'relation'; } continue; }
         if (e.act || e.state) { e.undefined = true; delete e.act; delete e.state; }
         else e.undefined = true;
@@ -879,10 +890,22 @@ const relRole = (rel, cas) => ['out', 'away', 'down'].includes(rel) ? 'source' :
  *  reading tried lets the parser choose among them all; if that reading breaks the grammar, every other way of
  *  reading the words is tried, holding words to one reading at a time, then two, then three, and the first that
  *  makes good Latin is used. Only when none does is the speaker punished. */
+/** Is a thing of kind `x` one of kind `k`, by the definitions? Its genus, and its genus's, up the chain; or, where `k`
+ *  is defined as "rēs" with a quality ("ūmor: rēs ūmida"), anything whose definition gives it that state of matter. */
+function fitsKind(lex, x, k) {
+  const D = lex.D || {}, b = (l) => bareLemma(l);
+  let c = b(x); const K = b(k);
+  for (let n = 0; c && n < 12; n++, c = D.genus?.[c]) if (c === K) return true;
+  return D.genus?.[K] === 'res' && D.status?.[K] && D.status[K] !== 'object' && D.status[b(x)] === D.status[K];
+}
 function parseSimple(lex, text, knownNames = [], frame = null) {
   const first = parseSimple0(lex, text, knownNames, frame);
-  const grammar = (it) => it.errors.filter(e => e.kind !== 'quantity' && e.kind !== 'unknown').length + (it.strain || 0);
-  if (!grammar(first) || !first.errors.some(e => e.kind !== 'quantity' && e.kind !== 'unknown')) return first;
+  const grammar = (it) => it.errors.filter(e => e.kind !== 'quantity' && e.kind !== 'unknown').length + (it.strain || 0) + (it.refuse ? 1 : 0);
+  // a reading the magic cannot do (a word in it has no definition) is kept only if no reading can be done
+  const undefinedIn = (it) => [it.verb, it.patient?.lemma, it.agent?.lemma, it.into?.lemma].some(l => l && lex.entries.get(l)?.undefined);
+  if (!grammar(first) && !undefinedIn(first)) return first;
+  if (grammar(first) && !first.errors.some(e => e.kind !== 'quantity' && e.kind !== 'unknown') && !first.refuse && !undefinedIn(first)) return first;
+  let fallback = !grammar(first) ? first : null;
   // each word's distinct readings
   const keyOf = (a) => [a.lemma, a.pos, a.case, a.num, a.gen, a.mood, a.person, a.morphVoice, a.tense, a.partType].join('|');
   const groups = first.words.map(w => { const m = new Map(); (w.analyses || []).forEach(a => { const k = keyOf(a); if (!m.has(k)) m.set(k, []); m.get(k).push(a); }); return [...m.values()]; });
@@ -892,8 +915,9 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   let best = null;
   const tryPins = (pins) => {
     const it = parseSimple0(lex, text, knownNames, frame, pins);
-    if (!grammar(it)) { best = it; return true; }
-    return false;
+    if (grammar(it)) return false;
+    if (undefinedIn(it)) { fallback ||= it; return false; }
+    best = it; return true;
   };
   for (let size = 1; size <= 3 && !best; size++) {
     const pick = (start, chosen) => {
@@ -907,7 +931,8 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     };
     pick(0, []);
   }
-  if (best) { best.notes.push('The words can be read more than one way: the magic takes the reading that makes good Latin.'); return best; }
+  best ||= fallback;
+  if (best && best !== first) { best.notes.push('The words can be read more than one way: the magic takes the reading that makes good Latin.'); return best; }
   return first;
 }
 function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
@@ -1003,7 +1028,8 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   if (copula) used.add(copula.i);
   used.forEach(i => role.add(i));
   // a word that is also a noun, taken as the noun ("canis dormiat": the dog, not "you sing"), is no second command
-  const finiteVerbs = frame?.inf ? 1 : words.filter((w, i) => i !== vIdx ? w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf') && !(nounToo(w) && vA) : true).filter((w, i) => w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf')).length;
+  const finiteCopula = vA && copula && ['ind', 'subj', 'imp'].includes(copula.a.mood) && !frame?.inf ? 1 : 0;     // "sum" beside another verb: two verbs and no conjunction
+  const finiteVerbs = finiteCopula + (frame?.inf ? 1 : words.filter((w, i) => i !== vIdx ? w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf') && !(nounToo(w) && vA) : true).filter((w, i) => w.analyses.some(a => a.pos === 'verb' && a.lemma !== 'sum' && a.mood !== 'inf')).length);
   if (copula && !vA) {
     // "fiat lux" goes through fio, but the plain "sit lux" means let there be light too.
   }
@@ -1124,13 +1150,15 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     // in a command the "subject" is the one addressed: a vocative. That reading is the last resort, unless
     // commas or "o" mark the word as addressed. Outside a command a word that is only vocative is no subject.
     const command = vA?.mood === 'imp';
-    if (nom) o.push({ r: 'subj', a: nom, bad: (agreesV(nom) ? 0 : 1) + (!command && nom.case === 'voc' && !marked ? 1 : 0), voc: command && !marked ? 1 : 0, impMeans: isImpAct && !marked && abl ? 1 : 0 });
+    // with "esse" and no other verb, the subject agrees with "esse" ("sum canis": canis cannot be the subject of sum)
+    const copAgrees = (x) => !(copula && !vA) || x.case === 'any' || ((x.pos === 'pron' ? copula.a.person === x.person : (copula.a.person || 3) === 3) && (!copula.a.num || !x.num || copula.a.num === x.num));
+    if (nom) o.push({ r: 'subj', a: nom, bad: (agreesV(nom) && copAgrees(nom) ? 0 : 1) + (!command && nom.case === 'voc' && !marked ? 1 : 0), voc: command && !marked ? 1 : 0, impMeans: isImpAct && !marked && abl ? 1 : 0 });
     // "arbor est terra": with "esse" a second nominative is what the subject is (it need not agree with the verb);
     // with "fierī" what it comes to be ("Simulācrum fīat canis")
     if (nom && ((!vA && copula) || vA?.lemma === 'fio') && !marked) o.push({ r: 'pnom', a: nom, bad: 0, pn: 1 });
     // the subject of an infinitive under a frame verb is accusative ("iube hostem cadere")
     if (frame?.inf && acc && !marked) o.push({ r: 'subj', a: acc, bad: 0, accSubj: true });
-    if (acc && !marked) o.push({ r: 'obj', a: acc, bad: canObj ? 0 : 1 });
+    if (acc && !marked) o.push({ r: 'obj', a: acc, bad: canObj && (!vE?.objKind || fitsKind(lex, acc.lemma, vE.objKind)) ? 0 : 1 });
     if (abl && !marked) o.push({ r: 'means', a: abl, bad: !isImpAct && nom ? 1 : 0 });   // outside a command, a word that can be nominative is not the means
     o.push({ r: 'subj', a: n.cands[0], bad: 2, last: true });     // nothing fits: the checks below will say why
     o.push({ r: null, bad: 3 });
@@ -1139,7 +1167,9 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   let best = null;
   const score = (as) => {
     const has = (r) => as.find(x => x.o.r === r);
-    const s = has('subj'), lonePn = has('pnom') && !s ? 3 : 0;
+    // with no subject spoken, "sum canis" / "fīās canis": the verb's person is the subject, the nominative what it is
+    const cop0 = vA?.lemma === 'fio' ? vA : copula?.a, ownSubj = cop0 && (cop0.person === 1 || cop0.person === 2 || cop0.mood === 'imp');
+    const s = has('subj'), lonePn = has('pnom') && !s && !ownSubj ? 3 : 0;
     // a word read as genitive must have a head that is itself in the sentence, and no circle of possessors
     const roleOf = new Map(as.map(x => [x.n, x.o]));
     const genBad = as.reduce((t, x) => t + (x.o.r === 'gen' && !x.o.head.pp && (!roleOf.get(x.o.head)?.r || roleOf.get(x.o.head).head === x.n) ? 3 : 0), 0)
@@ -1211,6 +1241,7 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
 
   const genOf = (a) => a.pos === 'name' ? (/um$/.test(a.lemma) ? 'n' : /a$/.test(a.lemma) ? 'f' : 'm') : a.gen || null;
   const possOf = (m) => m ? { at: m.i, gen: genOf(m.gA), lemma: m.gA.lemma, num: m.gA.num, self: m.gA.lemma === 'ego', name: m.gA.pos === 'name' ? m.gA.lemma : null, pos: m.gA.pos, mods: [...(m.mods || [])], desc: [...(m.desc || [])], poss: possOf(m.possN) } : null;
+  const personNP = (a) => a?.person === 1 ? { lemma: 'ego', self: true, pos: 'pron', num: 'sg', mods: [], desc: [] } : (a?.person === 2 || a?.mood === 'imp') ? { lemma: 'tu', you: true, pos: 'pron', num: 'sg', mods: [], desc: [] } : null;
   const np = (n) => n && ({
     at: n.i, gen: genOf(n.a), lemma: n.a.lemma, num: n.a.num, pos: n.a.pos, self: n.a.lemma === 'ego', you: n.a.lemma === 'tu', name: n.a.pos === 'name' ? n.a.lemma : null,
     poss: possOf(n.possN),
@@ -1272,9 +1303,9 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     const pm = prefixMod(vA);
     if (pm && ['break', 'move', 'push', 'pull', 'detach', 'throw', 'raise', 'fall', 'open'].includes(action)) action = pm === 'repair' && action !== 'break' ? action : pm;
     intent.verb = vA.lemma;
-    if (vA.lemma === 'fio' && pnomN && subj) {
-      // "Simulācrum fīat canis": the subject comes to be what the second nominative names
-      patient = np(subj); action = 'become'; intent.into = np(pnomN);
+    if (vA.lemma === 'fio' && pnomN && (subj || personNP(vA))) {
+      // "Simulācrum fīat canis": the subject comes to be what the second nominative names ("fīam canis": I)
+      patient = subj ? np(subj) : personNP(vA); action = 'become'; intent.into = np(pnomN);
     } else if (vA.lemma === 'fio' || vA.lemma === 'creo') {
       patient = np(subj || obj);
       action = predicate ? (predicate.e?.state || actOf(predicate.a.verb)) : 'create';
@@ -1343,8 +1374,8 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
       // The magic looks for one first (magic.js castAct: intent.such); only if there is none does it make one so
       if (action && copula?.a.mood === 'ind' && !intent.neg && patient && !patient.self && !patient.you) { intent.such = action; intent.suchWord = predicate.w.word; }
     } else if (pnomN) {
-      // "arbor est terra": the subject is made to be what the second nominative names
-      action = 'become'; intent.verb = 'sum'; intent.into = np(pnomN);
+      // "arbor est terra": the subject is made to be what the second nominative names ("sum canis": I)
+      action = 'become'; intent.verb = 'sum'; intent.into = np(pnomN); if (!patient) patient = personNP(copula.a);
     } else {
       // "lapis est", "sit lux": that it is. Said, it is made true: if there is none, one is made
       action = 'create'; intent.verb = 'sum'; intent.exist = true;

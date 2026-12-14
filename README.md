@@ -183,6 +183,16 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## Readings, objects and "sum canis"
+
+- **First and second person.** *sum canis* means "I am a dog", so you become one. *es canis* / *sīs canis* mean you, and *fīam canis* also means "I". With *esse* in the first or second person, the verb itself is the subject, so a lone nominative is what the subject is.
+- **Two verbs.** Two finite verbs with no conjunction are never a reading. *canis* is never "you sing" beside *sum*.
+- **Undefined words.** When the words can be read more than one way, a reading with an undefined word is used only if nothing else is valid. So the spell does not fizzle on an undefined word while a good reading exists.
+- **Objects.** Whether a verb takes an object comes from its definition.
+  - *fluere*, *cadere*, *ārdēre*, *currere*, *stāre*, *ambulāre* and *venīre* take none: their definitions are the subject's own motion or change. So *lignum fluat* is the wood flowing. Before, *lignum* was read as an object and the magic looked for something nearby to make it flow.
+  - *morī*, *lūcēre* and *spīrāre* name their object in the definition (*animam*, *lūcem*, *āerem*). They take only an object of that kind.
+  - *vidēre* is now "aliquid lūce sentīre" and *audīre* "sonum alicuius sentīre": what is seen or heard has its place in the definition.
+
 ## One rule for every liquid
 
 What a liquid does is written once, in the basic word *ūmidus*, and every liquid follows it. That covers water, blood, sap, and anything made to flow, whether molten or ground fine enough to pour.

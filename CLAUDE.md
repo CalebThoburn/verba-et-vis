@@ -18,6 +18,12 @@ Before committing any change, check it against these rules:
 5. **The parser tries every reading** (case, meaning, attachment). It punishes only if none is valid, and it uses a valid one if there is one.
    - "Valid" includes the world: when grammar allows more than one reading (*ā/ab* with a passive verb, as doer or as source), the parser keeps them all (`intent.readings`).
    - The magic does the first one that can happen (magic.js `castSpell`).
+   - A reading with two finite verbs and no conjunction is not valid ("sum canis" is never "I am, you sing"). *Esse* counts as one of them.
+   - A reading the magic cannot do, because a word in it has no definition, is used only if no other reading is valid.
+   - Whether a verb takes an object is read from its definition:
+     - it takes one if the definition has a place for another thing ("aliquid", "alicuius", "ab aliquō"), anywhere except as the one a passive definition is said of ("fluere: sīcut aqua movērī" takes none);
+     - a definition that names its object outright ("morī: animam … mittere") takes only an object of that kind.
+   - With *sum* / *es* / *fīam* and one nominative, the subject is the verb's own person, and the nominative is what it is ("sum canis": I am a dog).
 6. **Every stem vowel is quantity-checked.** A wrong macron is punished.
 7. **Spells never fail.** What must be done first is done and charged. Only bad Latin, unknown words, absent names and abstractions fail.
 8. **"To" and "away from" are measured by range** (target.js `NEAR_M`, from the thing's edge).
