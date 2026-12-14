@@ -2,7 +2,7 @@
 // A fallen person is the same head, torso, arms and legs, now loose (a verlet ragdoll);
 // a smashed door is its own planks, hinges and bolt; a broken tile is four pieces of itself.
 import { TILE } from './world.js';
-import { drawSeg, RIG_POINTS, RIG_SEGS, SEG_KIND, SEG, SEG_REGION } from './sprites.js';
+import { drawSeg, squash, applySquash, RIG_POINTS, RIG_SEGS, SEG_KIND, SEG, SEG_REGION } from './sprites.js';
 
 const GRAV = 1400, H = 1 / 60;
 // which words find which piece of a body ("caput" finds a severed head, "cor" the torso it is inside)
@@ -133,7 +133,21 @@ export class Wreckage {
     }
   }
   draw(g) {
-    for (const p of this.list) if (!p.inside || p.inside.on) for (const s of p.segs) drawSeg(g, p.pts[s.a], p.pts[s.b], s.kind, p.look, s.key, s.extra || {});
+    for (const p of this.list) {
+      if (p.inside && !p.inside.on) continue;
+      const ex = (s) => p.tint ? { ...(s.extra || {}), tint: p.tint.color } : (s.extra || {});
+      let look = p.tint && p.look ? { ...p.look, skin: p.tint.color, color: p.tint.color } : p.look;
+      // a corpse looks as full as the body it was
+      if (p.corpse && look && this.puffFor) look = { ...look, puff: this.puffFor(p.owner, p.group) };
+      // a thing in flight stretches along its way; one that strikes squashes, and springs back
+      const c = p.pts.reduce((a, q) => ({ x: a.x + q.x / p.pts.length, y: a.y + q.y / p.pts.length }), { x: 0, y: 0 });
+      const v = p.pts.reduce((a, q) => ({ vx: a.vx + (q.x - (q.px ?? q.x)) * 60 / p.pts.length, vy: a.vy + (q.y - (q.py ?? q.y)) * 60 / p.pts.length }), { vx: 0, vy: 0 });
+      p._sq = p._sq || {}; p._sq.vx = v.vx; p._sq.vy = v.vy;
+      g.save(); applySquash(g, squash(p._sq), c.x, c.y, c.y);
+      for (const s of p.segs) drawSeg(g, p.pts[s.a], p.pts[s.b], s.kind, look, s.key, ex(s), 'halo');
+      for (const s of p.segs) drawSeg(g, p.pts[s.a], p.pts[s.b], s.kind, look, s.key, ex(s), 'body');
+      g.restore();
+    }
   }
 }
 export { SEG_NAMES };

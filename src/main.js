@@ -3,10 +3,11 @@ import { Lexicon, parseSpell, parseCast, norm, shown, nameDeclension } from './l
 import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys, watchedBy } from './wards.js';
 import { resolve } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
-import { castSpell, fmtJ, ETA, PXM, G } from './magic.js';
+import { castSpell, fmtJ, ETA, PXM, G, HOLDS, BURST_L, heldBy } from './magic.js';
 import { Liquids } from './liquid.js';
 import { buildBody, bledOut, status as bodyStatus, byPath, breakPart, detachPart, impact, heal as healBody, serialize, deserialize, partsNamed, walk, mend, rejoin, lethal, judge } from './body.js';
-import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION } from './sprites.js';
+import { makeTileAtlas, drawPerson, drawDoor, drawFire, drawStone, poseOf, lookOf, SEG_REGION, squash, applySquash, puffOf } from './sprites.js';
+import { drawTerrain, drawLump, INK, OUT, HALO_W } from './vector.js';
 import { Wreckage } from './debris.js';
 import { Net } from './net.js';
 
@@ -36,7 +37,7 @@ const ov = $('overlay'), og = ov.getContext('2d');
 let ZOOM = 2, VW = 0, VH = 0;
 let world, atlas, me, myId = 'me', room = { lenient: false, code: null, vis: VIS_DEFAULT };   // vis: the energy each player starts with (and can hold), set by whoever opens the room
 const persons = new Map();      // id -> person (me, remote players, dummy)
-const projs = [], blocks = [], lights = [], particles = [], bubbles = [], bolts = [];
+const projs = [], blocks = [], lights = [], particles = [], bubbles = [], bolts = [], holes = [];
 const liquids = new Liquids();
 const timeline = [];   // what a spell does later: when a thing it moves arrives, or after a time
 let wreck = null;                     // everything broken: loose parts of what was there (debris.js)
@@ -76,6 +77,7 @@ function start(seed, mode) {
   { const set0 = world.set.bind(world); world.set = (x, y, m, record) => { changedTiles.add(`x:${x},${y}`); return set0(x, y, m, record); }; }
   atlas = makeTileAtlas(comp.materials);
   wreck = new Wreckage(atlas);
+  wreck.puffFor = (id, group) => { const q = persons.get(id); return q && q.corpseId === group ? puffOf(q) : 1; };
   const name = myName();
   const sp = world.spawns[mode === 'guest' ? 1 : 0];
   me = newPerson(myId, name, $('color').value, sp.x, sp.y);
@@ -220,6 +222,25 @@ function applyFx(list, from) {
         if (f.pool) { const pl = liquids.pools.find(x => x.id === f.pool); if (pl) pl.color = f.color; }
         break;
       }
+    case 'contents': {
+        const p = persons.get(f.id); if (!p) break;
+        const b = p.body; b.water ??= 0; b.air ??= HOLDS.air;
+        const c = { x: p.x + p.w / 2, y: p.y + p.h * 0.45 };
+        if (f.op === 'add') {
+          b[f.kind] = (b[f.kind] || 0) + f.l; if (f.kind === 'blood') b.bloodLoss = 5 - b.blood;
+          // what came in is gone from where it was
+          if (f.from?.pool) { const pl = liquids.pools.find(q => q.id === f.from.pool); if (pl) liquids.take(pl, f.l); }
+          if (f.from?.tiles) for (const q of f.from.tiles) if (world.get(q.x, q.y) === M.aqua) world.set(q.x, q.y, M.air, true);
+          if (heldBy(b) > BURST_L) burst(p);
+        } else if (f.op === 'out') {
+          const had = b[f.kind] || 0, l = Math.min(had, f.l ?? had);
+          b[f.kind] = had - l;
+          if (f.kind === 'air') { for (let k = 0; k < 14; k++) particles.push({ x: c.x, y: c.y - 8, vx: (Math.random() - .5) * 90, vy: -Math.random() * 70, life: .6, c: 'rgba(230,240,255,.8)' }); }
+          else { const w = woundAt(p); liquids.pour(f.kind === 'blood' ? 'sanguis' : 'aqua', l, w.x, w.y, w.dir * 80, -70, null, `${p.id}:out${time}`); }
+          if (f.kind === 'blood') { b.bloodLoss = 5 - b.blood; const v = bledOut(b); if (v && !b.dead) { b.dead = true; b.cause = v; die(p, v, from); } }
+        } else if (f.op === 'collapse') collapse(p, from);
+        break;
+      }
     case 'pool': {
         const pl = liquids.find(f.at); if (!pl) break;
         if (f.op === 'fling') { liquids.pools = liquids.pools.filter(q => q !== pl); liquids.pour(pl.mat, pl.l, pl.x, pl.y - 3, f.vx, f.vy * VSCALE, pl.color); }
@@ -331,7 +352,7 @@ function die(p, cause, by) {
   if (p.deadT > 0) return;
   const pose = poseOf(p, time);
   p.body.dead = true; p.body.cause = cause; p.deadT = 6; p.deaths++;
-  corpseFalls(p, pose);
+  if (!p.noCorpse) corpseFalls(p, pose);
   if (p.body.laughing) bubble(p.id, 'ha… ha ha…');
   if (p.wards?.length) { logNote(`${p.name}'s ${p.wards.length} ward${p.wards.length > 1 ? 's' : ''} die with them.`); p.wards = []; }
   if (by && by !== p.id) { const k = persons.get(by); if (k && !k.remote) k.kills++; }
@@ -375,6 +396,68 @@ function bodypartGroup(src, at) {
   pc.owner = p.id; pc.path = n.path;
   return src.id;
 }
+/** Too full: the body bursts. Its parts fly apart, and what was in it spills out every way. */
+function burst(p) {
+  const pose = poseOf(p, time), look = lookOf(p), b = p.body, c = { x: p.x + p.w / 2, y: p.y + p.h * 0.45 };
+  p.noCorpse = true; if (!b.dead) die(p, `burst: ${heldBy(b).toFixed(1)} L in a body that holds ${BURST_L.toFixed(1)}`, p.lastHitBy); p.noCorpse = false;
+  if (p.corpseId) { wreck.removeGroup(p.corpseId); p.corpseId = null; }
+  for (const key of Object.keys(SEG_REGION)) {
+    if (look.detached[key]) continue;
+    const a = Math.random() * Math.PI * 2, v = 260 + Math.random() * 200;
+    wreck.fromPerson(`gib:${p.id}:${p.deaths}:${key}`, p, pose, look, [key], { x: Math.cos(a) * v, y: Math.sin(a) * v - 200 }, { corpse: false });
+  }
+  for (let k = 0; k < 6; k++) { const a = -Math.PI * (k + 0.5) / 6; liquids.pour('sanguis', b.blood / 6, c.x, c.y, Math.cos(a) * 220, Math.sin(a) * 220, null, `${p.id}:burst${k}`); if (b.water > 0) liquids.pour('aqua', b.water / 6, c.x, c.y, Math.cos(a) * 180, Math.sin(a) * 200, null, `${p.id}:burstw${k}`); }
+  for (let k = 0; k < 30; k++) { const a = Math.random() * 7; particles.push({ x: c.x, y: c.y, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, life: .5, c: '#fff' }); }
+  b.blood = 0; b.water = 0; b.air = 0; flash = Math.max(flash, 0.25);
+}
+/** Emptied and pulled on still: it falls in on itself, to a point that draws in what is near it, and then is gone
+ *  in a burst of light (so small a hole cannot last). */
+function collapse(p, by) {
+  const c = { x: p.x + p.w / 2, y: p.y + p.h * 0.5 };
+  p.noCorpse = true; if (!p.body.dead) die(p, 'collapsed: emptied of everything, crushed in on itself to a point', by); p.noCorpse = false;
+  if (p.corpseId) { wreck.removeGroup(p.corpseId); p.corpseId = null; }
+  holes.push({ x: c.x, y: c.y, born: time, life: 7, by });
+}
+function runHoles(dt) {
+  for (let i = holes.length - 1; i >= 0; i--) {
+    const h = holes[i], age = time - h.born;
+    if (age > h.life) { flash = Math.max(flash, 0.6); for (let k = 0; k < 40; k++) { const a = Math.random() * 7; particles.push({ x: h.x, y: h.y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, life: .7, c: k % 2 ? '#fff' : '#c9a0ff' }); } holes.splice(i, 1); continue; }
+    const K = 9e5 * Math.min(1, age * 2), pull = (x, y) => { const dx = h.x - x, dy = h.y - y, r2 = Math.max(64, dx * dx + dy * dy), r = Math.sqrt(r2), a = Math.min(4000, K / r2); return { ax: dx / r * a, ay: dy / r * a, r }; };
+    for (const q of particles) { const f = pull(q.x, q.y); q.vx += f.ax * dt; q.vy += f.ay * dt; }
+    for (let k = liquids.drops.length - 1; k >= 0; k--) { const d = liquids.drops[k], f = pull(d.x, d.y); if (f.r < 6) { liquids.drops.splice(k, 1); continue; } d.vx += f.ax * dt; d.vy += f.ay * dt; }
+    for (let k = liquids.pools.length - 1; k >= 0; k--) { const pl = liquids.pools[k]; if (Math.hypot(pl.x - h.x, pl.y - h.y) < 60) { liquids.pools.splice(k, 1); liquids.pour(pl.mat, pl.l, pl.x, pl.y - 2, 0, -40, pl.color, pl.id); } }
+    for (const pc of [...wreck.list]) {
+      if (pc.carry) continue;
+      let gone = false;
+      for (const q of pc.pts) { const f = pull(q.x, q.y); if (f.r < 7) gone = true; q.px -= f.ax * dt * dt * 0.5; q.py -= f.ay * dt * dt * 0.5; }
+      pc.sleep = 0; pc.still = 0;
+      if (gone) wreck.removeGroup(pc.group);
+    }
+    for (const p of persons.values()) {
+      if (p.body.dead || p.remote) continue;
+      const f = pull(p.x + p.w / 2, p.y + p.h / 2);
+      if (f.r > 220) continue;
+      p.vx += f.ax * dt * 0.35; p.vy += f.ay * dt * 0.35;
+      if (f.r < 10) die(p, 'fell into a black hole', h.by);
+    }
+  }
+}
+function drawHoles(g) {
+  for (const h of holes) {
+    const age = time - h.born, grow = Math.min(1, age * 3), fade = Math.max(0, Math.min(1, h.life - age));
+    const r = 5 * grow * (0.6 + 0.4 * fade);
+    g.save(); g.translate(h.x, h.y);
+    // the light bent round it, and the swirl of what falls in
+    for (let k = 0; k < 3; k++) {
+      g.rotate(time * (2.5 + k)); g.strokeStyle = ['#ff9a3a', '#c070ff', '#ffe08a'][k]; g.lineWidth = 2.2 - k * 0.5; g.lineCap = 'round';
+      g.beginPath(); g.ellipse(0, 0, r * (2.6 + k * 0.7), r * (1.1 + k * 0.3), 0, 0.3, 2.6); g.stroke();
+    }
+    g.restore();
+    g.fillStyle = 'rgba(251,246,236,.9)'; g.beginPath(); g.arc(h.x, h.y, r + OUT + HALO_W + 0.6, 0, 7); g.fill();
+    g.fillStyle = '#000'; g.beginPath(); g.arc(h.x, h.y, r + OUT, 0, 7); g.fill();
+    g.fillStyle = '#050208'; g.beginPath(); g.arc(h.x, h.y, r, 0, 7); g.fill();
+  }
+}
 /** Where a body bleeds from: its first broken, bleeding part, or the middle of it; and which way the blood spurts. */
 function woundAt(p) {
   let at = null; walk(p.body.root, x => { if (!at && x.broken && x.bleed > 0) at = x; });
@@ -382,23 +465,38 @@ function woundAt(p) {
   return { x: p.x + p.w / 2 + p.face * 3, y, dir: p.face || 1 };
 }
 /** Blood let out at once (a cut, a draining): a gush in an arc. */
-function spill(p, l, mat = 'sanguis') { const w = woundAt(p); liquids.pour(mat, l, w.x, w.y, w.dir * 70, -60); }
+function spill(p, l, mat = 'sanguis') { const w = woundAt(p); liquids.pour(mat, l, w.x, w.y, w.dir * 70, -60, null, p.id + ':gush' + Math.round(time * 10)); }
 const LIQ_COLOR = { sanguis: '#9a1414', aqua: '#3a6fc4', bilis: '#7a8a20' };
 function drawLiquids(g) {
   const col = (m, c) => c || LIQ_COLOR[m] || comp.materials[m]?.color || '#888';
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  // pools: round puddles, swelling to their size as the liquid comes in
   for (const p of liquids.pools) {
-    const w = Liquids.width(p.l) * (1 + (p.grow || 0) * 0.08), d = Liquids.depth(p.l);
-    g.save();
-    g.fillStyle = col(p.mat, p.color); g.strokeStyle = '#1a0a0a'; g.lineWidth = 1.5;
-    g.beginPath(); g.ellipse(p.x, p.y - d / 2 + 0.5, w / 2, d / 2 + 0.5, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.ellipse(p.x - w * 0.15, p.y - d * 0.7, w * 0.18, Math.max(0.6, d * 0.18), 0, 0, Math.PI * 2); g.fill();
-    g.restore();
+    p.shown = (p.shown || 0) + (p.l - (p.shown || 0)) * 0.12;
+    const l = Math.max(0.0005, p.shown), w = Liquids.width(l), d = Liquids.depth(l);
+    const shape = new Path2D(); shape.ellipse(p.x, p.y - d / 2 + 0.3, w / 2, d / 2 + 0.6, 0, 0, Math.PI * 2);
+    g.strokeStyle = INK; g.lineWidth = 2; g.stroke(shape);
+    g.fillStyle = col(p.mat, p.color); g.fill(shape);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(p.x - w * 0.18, p.y - d * 0.72, w * 0.16, Math.max(0.5, d * 0.16), 0, 0, Math.PI * 2); g.fill();
   }
-  for (const d of liquids.drops) {
-    if (d.delay > 0) continue;
-    g.fillStyle = col(d.mat, d.color);
-    const r = Math.max(1, Math.min(2.6, Math.sqrt(d.l) * 9));
-    g.beginPath(); g.ellipse(d.x, d.y, r, r * (1 + Math.min(1, Math.abs(d.vy) / 300)), Math.atan2(d.vy, d.vx) + Math.PI / 2, 0, Math.PI * 2); g.fill();
+  // the stream: drops from one source, in order, drawn as one arc of liquid
+  const by = new Map();
+  for (const d of liquids.drops) { if (d.delay > 0) continue; const k = d.src || d; if (!by.has(k)) by.set(k, []); by.get(k).push(d); }
+  for (const list of by.values()) {
+    list.sort((a, b) => (a.born || 0) - (b.born || 0));
+    const c = col(list[0].mat, list[0].color);
+    const runs = [[list[0]]];
+    for (let k = 1; k < list.length; k++) { const a = list[k - 1], b = list[k]; if (Math.hypot(a.x - b.x, a.y - b.y) < 14) runs[runs.length - 1].push(b); else runs.push([b]); }
+    for (const run of runs) {
+      const w = Math.max(1.4, Math.min(3, Math.sqrt(run.reduce((s, d) => s + d.l, 0) / run.length) * 22));
+      const path = new Path2D(); path.moveTo(run[0].x, run[0].y);
+      if (run.length === 1) path.lineTo(run[0].x + run[0].vx * 0.01, run[0].y + run[0].vy * 0.01);
+      for (let k = 1; k < run.length; k++) { const a = run[k - 1], b = run[k]; path.quadraticCurveTo(a.x, a.y, (a.x + b.x) / 2, (a.y + b.y) / 2); }
+      if (run.length > 1) path.lineTo(run[run.length - 1].x, run[run.length - 1].y);
+      g.strokeStyle = INK; g.lineWidth = w + 1.6; g.stroke(path);
+      g.strokeStyle = c; g.lineWidth = w; g.stroke(path);
+      g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = Math.max(0.5, w * 0.3); g.stroke(path);
+    }
   }
 }
 /** An organ torn out whole: a small piece of the same flesh, flung toward whoever tore it. */
@@ -968,10 +1066,11 @@ addEventListener('mouseup', (e) => { if (e.button === 0) { mouse.l = false; dig 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 function resize() {
   ZOOM = Math.max(2, Math.round(innerHeight / 380));
-  canvas.width = Math.ceil(innerWidth / ZOOM); canvas.height = Math.ceil(innerHeight / ZOOM);
-  VW = canvas.width; VH = canvas.height;
+  // the world is drawn at the screen's own resolution: smooth shapes, not enlarged pixels
+  canvas.width = Math.ceil(innerWidth * devicePixelRatio); canvas.height = Math.ceil(innerHeight * devicePixelRatio);
+  VW = Math.ceil(innerWidth / ZOOM); VH = Math.ceil(innerHeight / ZOOM);
   ov.width = innerWidth * devicePixelRatio; ov.height = innerHeight * devicePixelRatio;
-  g.imageSmoothingEnabled = false;
+  g.imageSmoothingEnabled = true;
 }
 addEventListener('resize', resize); resize();
 
@@ -1107,7 +1206,7 @@ function livingHazards(p, dt) {
     const out = Math.min(p.body.blood, st.bleeding * dt);
     p.body.blood -= out; p.body.bloodLoss = 5 - p.body.blood;
     const w = woundAt(p);
-    liquids.leak('sanguis', out / dt / 1.06, dt, w.x, w.y, w.dir);
+    liquids.leak('sanguis', out / dt / 1.06, dt, w.x, w.y, w.dir, null, p.id);
   }
   { const v = !p.body.dead && bledOut(p.body); if (v) die(p, v, p.lastHitBy); }
   if (p.body.dead && !p.deadT) die(p, p.body.cause || 'slain', p.lastHitBy);
@@ -1245,7 +1344,7 @@ function updateThings(dt) {
       d.rot = body.onGround ? Math.PI / 2 * Math.sign(d.vx || 1) : (d.rot || 0) + d.vx * dt * 0.05;
     }
   }
-  runTimeline(); runGuides(dt); runSeries(); liquids.update(dt, world, GAME_G);
+  runTimeline(); runGuides(dt); runSeries(); liquids.update(dt, world, GAME_G); runHoles(dt);
   wreck.update(dt, (x, y) => world.solid(Math.floor(x / TILE), Math.floor(y / TILE)), time, whereIn);
   // walking over loose pieces picks them up (a whole tile's quarters at once)
   if (!me.body.dead && (me.status?.hands ?? 2) > 0) {
@@ -1337,15 +1436,17 @@ function render() {
   cam.x = Math.max(0, Math.min(W * TILE - VW, cam.x)); cam.y = Math.max(0, Math.min(H * TILE - VH, cam.y));
   const cx = Math.round(cam.x), cy = Math.round(cam.y);
   mouse.wx = mouse.x / ZOOM + cx; mouse.wy = mouse.y / ZOOM + cy;
+  g.setTransform(ZOOM * devicePixelRatio, 0, 0, ZOOM * devicePixelRatio, 0, 0);
   // sky
   const sky = g.createLinearGradient(0, 0, 0, VH);
   sky.addColorStop(0, '#5f9ad6'); sky.addColorStop(1, '#bcd9f0');
   g.fillStyle = sky; g.fillRect(0, 0, VW, VH);
   // parallax hills
-  for (const [k, col, amp, base] of [[0.2, '#8fb0c8', 30, 0.55], [0.4, '#6f9a7a', 22, 0.7]]) {
-    g.fillStyle = col; g.beginPath(); g.moveTo(0, VH);
-    for (let x = 0; x <= VW; x += 4) { const wx = (x + cx * k) / 60; g.lineTo(x, VH * base - cy * k * 0.3 + Math.sin(wx) * amp + Math.sin(wx * 2.7) * amp * 0.4); }
-    g.lineTo(VW, VH); g.fill();
+  for (const [k, col, amp, base] of [[0.2, '#a9c6dc', 30, 0.55], [0.4, '#86b88a', 22, 0.7]]) {
+    const hill = new Path2D(); hill.moveTo(-4, VH + 4);
+    for (let x = -4; x <= VW + 4; x += 3) { const wx = (x + cx * k) / 60; hill.lineTo(x, VH * base - cy * k * 0.3 + Math.sin(wx) * amp + Math.sin(wx * 2.7) * amp * 0.4); }
+    hill.lineTo(VW + 4, VH + 4); hill.closePath();
+    g.fillStyle = col; g.fill(hill); g.strokeStyle = 'rgba(34,22,31,.35)'; g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke(hill);
   }
   const x0 = Math.floor(cx / TILE), y0 = Math.floor(cy / TILE), cols = Math.ceil(VW / TILE) + 2, rows = Math.ceil(VH / TILE) + 2;
   g.save(); g.translate(-cx, -cy);
@@ -1353,30 +1454,28 @@ function render() {
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const x = x0 + i, y = y0 + j;
     if (!world.in(x, y) || y <= world.sky[x] + 1) continue;
-    g.fillStyle = (x + y) % 2 ? '#2a1f16' : '#2e2218'; g.fillRect(x * TILE, y * TILE, TILE, TILE);
+    g.fillStyle = '#3a2a20'; g.fillRect(x * TILE - 0.3, y * TILE - 0.3, TILE + 0.6, TILE + 0.6);
   }
-  // tiles
+  // tiles: the ground as one smooth body
+  drawTerrain(g, world, x0, y0, cols, rows, t);
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const x = x0 + i, y = y0 + j;
-    if (!world.in(x, y)) continue;
-    const m = world.t[y * W + x];
-    if (m === M.air) continue;
-    const v = (x * 7 + y * 13) % atlas.VARIANTS;
-    g.drawImage(atlas.atlas, v * TILE, m * TILE, TILE, TILE, x * TILE, y * TILE, TILE, TILE);
-    if (world.heat[y * W + x] > 0) { g.fillStyle = `rgba(255,90,20,${world.heat[y * W + x] * 0.5})`; g.fillRect(x * TILE, y * TILE, TILE, TILE); world.heat[y * W + x] = Math.max(0, world.heat[y * W + x] - 0.002); }
+    if (!world.in(x, y) || !(world.heat[y * W + x] > 0)) continue;
+    g.fillStyle = `rgba(255,90,20,${world.heat[y * W + x] * 0.5})`; g.beginPath(); g.roundRect(x * TILE, y * TILE, TILE, TILE, 4); g.fill(); world.heat[y * W + x] = Math.max(0, world.heat[y * W + x] - 0.002);
   }
   // digging crack
   if (dig) { const need = comp.materials[world.matName(dig.x, dig.y)]?.break || 1; g.strokeStyle = '#000a'; g.lineWidth = 1; const k = dig.done / need; g.beginPath(); for (let s = 0; s < k * 6; s++) { g.moveTo(dig.x * TILE + 8, dig.y * TILE + 8); g.lineTo(dig.x * TILE + 8 + Math.cos(s * 2.1) * 8, dig.y * TILE + 8 + Math.sin(s * 2.1) * 8); } g.stroke(); }
   for (const d of world.doors) drawDoor(g, d, t);
-  for (const b of blocks) g.drawImage(atlas.atlas, 0, M[b.m] * TILE, TILE, TILE, Math.round(b.x), Math.round(b.y), TILE, TILE);
+  for (const b of blocks) drawLump(g, b.m, b.x, b.y);
   drawLiquids(g);
   wreck.draw(g);
   for (const p of persons.values()) drawPerson(g, p, t);
-  for (const pr of projs) { if (pr.kind === 'lapis') drawStone(g, pr.x, pr.y); else g.drawImage(atlas.atlas, 0, (M[pr.mat] || 4) * TILE, TILE, TILE, pr.x - 8, pr.y - 8, TILE, TILE); }
+  drawHoles(g);
+  for (const pr of projs) { g.save(); applySquash(g, squash(pr), pr.x, pr.y, pr.y); if (pr.kind === 'lapis') drawStone(g, pr.x, pr.y); else drawLump(g, pr.mat || 'saxum', pr.x - 8, pr.y - 8); g.restore(); }
   // fire
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const x = x0 + i, y = y0 + j; if (world.in(x, y) && world.fire[y * W + x] > 0) drawFire(g, x * TILE, y * TILE, t); }
   for (const d of world.doors) if (d.fire > 0 && !d.broken) for (let k = 0; k < 3; k++) drawFire(g, (d.attached ? d.x * TILE : d.px), (d.attached ? d.y * TILE : d.py) + k * TILE, t + k);
-  for (const q of particles) { g.fillStyle = q.c; g.fillRect(q.x, q.y, 2, 2); }
+  for (const q of particles) { g.fillStyle = q.c; g.beginPath(); g.arc(q.x + 1, q.y + 1, 1.2, 0, Math.PI * 2); g.fill(); }
   for (let bi = bolts.length - 1; bi >= 0; bi--) {
     const b = bolts[bi]; if (time > b.until) { bolts.splice(bi, 1); continue; }
     const r = rng(Math.floor(b.seed + time * 30)), top = cy - 10;
@@ -1395,9 +1494,7 @@ function render() {
   const img = lg.createImageData(cols, rows);
   for (let k = 0; k < L.length; k++) { img.data[k * 4 + 3] = Math.round((1 - Math.min(1, L[k])) * 245); }
   lg.putImageData(img, 0, 0);
-  g.imageSmoothingEnabled = true;
   g.drawImage(lightCanvas, x0 * TILE - cx - TILE / 2, y0 * TILE - cy - TILE / 2, cols * TILE, rows * TILE);
-  g.imageSmoothingEnabled = false;
   // blindness (Plin. 11.37: the eyes); one eye lost narrows the world, both put it out
   const blind = me.status?.blind || 0;
   if (blind && !me.body.dead) { g.fillStyle = blind >= 2 ? 'rgba(0,0,0,.96)' : 'rgba(0,0,0,.45)'; g.fillRect(0, 0, VW, VH); }

@@ -218,6 +218,8 @@ function castOne(ctx) {
   }
   plan.targetDesc = t.desc; plan.targetPos = t.pos; plan.target = t;
   const act = intent.action;
+  // a liquid or a gas moved out of a body, or into one: what the body holds changes (contentsAct)
+  if (!ctx.presetTarget?.noContents && contentsAct(ctx, t, act, step, plan)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
 
   // ---- an agent ("lapis, aperi ianuam") or a means ("aperi ianuam lapide") does the work physically
   const inp = intent.agent || intent.means;
@@ -1831,6 +1833,60 @@ function forceWay(ctx, t, act, step, plan, o) {
 
 // ------------------------------------------------------------ being and becoming, waking, drinking, blowing, growing
 /** How heavy a thing found in the world is. */
+// ------------------------------------------------------------ what a body holds
+// A body holds stuffs that are not solid: its blood, what water it has taken in, the air in its lungs (body.blood,
+// body.water, body.air, in litres). Whether a stuff is a liquid or a gas is what its definition makes it (D.status).
+// Moved out of a body, it leaves it, through a way the magic opens; moved in, it fills it, and the body swells.
+// Past what a body can hold, it bursts. A body with nothing left in it, pulled on again, has only its own walls
+// to give: the air outside crushes it in on itself, to a point.
+export const HOLDS = { blood: 5, water: 0, air: 3 };            // a whole body, litres
+export const BURST_L = 2.2 * (HOLDS.blood + HOLDS.water + HOLDS.air);
+const ATM = 101325;
+const contentKind = (ctx, lemma) => {
+  const D = ctx.lex.D || {}, l = bareF(lemma || '');
+  if (!l) return null;
+  if (l === 'sanguis') return 'blood';                           // the body's own store of it (body.blood)
+  const st = D.status?.[l];
+  return st === 'gas' ? 'air' : st === 'liquid' ? 'water' : null;
+};
+const STUFF_OF = { blood: 'sanguis', water: 'aqua', air: 'aer' };
+export const heldBy = (b) => (b.blood || 0) + (b.water || 0) + (b.air ?? HOLDS.air);
+function contentsAct(ctx, t, act, step, plan) {
+  const it = ctx.intent, kind = contentKind(ctx, it.patient?.lemma);
+  if (!kind || !['move', 'push', 'pull', 'throw', 'raise', 'fall', 'detach', 'drink'].includes(act)) return false;
+  const personAt = (np) => { if (!np) return null; const c = resolve(ctx, np, 'move'); return c?.type === 'person' ? c.p : null; };
+  const say = (m) => plan.notes.push(m);
+  // into a body
+  const into = it.goal && it.goal.rel === 'in' ? personAt(it.goal) : null;
+  if (into && act !== 'drink') {
+    const b = into.body, room = BURST_L - heldBy(b);
+    const have = t.type === 'pool' ? t.pool.l : t.type === 'tile' || t.tiles ? (t.tiles?.length || 1) * 216 : Infinity;
+    const l = Math.min(have, room + 0.5), kg = kind === 'air' ? l * 0.0012 : l;
+    step(`drive ${l.toFixed(1)} L of ${STUFF_OF[kind]} into ${into === ctx.caster ? 'yourself' : into.name}`, 0.5 * kg * 16 + (kind === 'air' ? ATM * l / 1000 : kg * G * 1), kind === 'air' ? '½mv² + p·ΔV' : '½mv² + mgh');
+    plan.fx.push({ k: 'contents', id: into.id, op: 'add', kind, l, from: t.type === 'pool' ? { pool: t.pool.id } : t.tiles ? { tiles: t.tiles.slice(0, Math.ceil(l / 216)) } : null });
+    say(l > room ? `${into === ctx.caster ? 'You hold' : into.name + ' holds'} no more than ${BURST_L.toFixed(1)} L in all: past that the body bursts.` : `${into === ctx.caster ? 'You swell' : into.name + ' swells'} with it.`);
+    return true;
+  }
+  // out of a body: "sanguis ex Simulācrō moveātur", "āēr ex Simulācrō", "sanguis Simulācrī effluat"
+  const from = (t.type === 'part' && t.nodes?.every(n => contentKind(ctx, n.n)) ? t.p : null) || (it.source ? personAt(it.source) : null);
+  if (!from || into === from) return false;
+  const b = from.body, had = kind === 'air' ? (b.air ?? HOLDS.air) : b[kind] || 0, name = from === ctx.caster ? 'you' : from.name;
+  if (had <= 0.05 && heldBy(b) < 0.3) {
+    // nothing left to draw out: the pull draws the body's own walls in, and the air outside crushes it
+    const V = (from.isAnimal ? (from.kg || 25) : 70) / 1000;
+    step(`pull on ${name}, emptied: the walls of the body are drawn in`, ATM * V, 'p·V: the air outside crushes the emptied body');
+    plan.fx.push({ k: 'contents', id: from.id, op: 'collapse' });
+    say(`There is nothing left in ${name} to draw out. The pull takes the body itself: it falls in on itself, into a point, and the point swallows what comes near it.`);
+    return true;
+  }
+  if (had <= 0.05) { say(`There is no ${STUFF_OF[kind]} left in ${name}: the words are already true.`); return true; }
+  const kg = kind === 'air' ? had * 0.0012 : had;
+  step(`open a way in ${name}'s skin`, 200, 'bond energy of a small opening');
+  step(`draw ${had.toFixed(2)} L of ${STUFF_OF[kind]} out of ${name}`, 0.5 * kg * 16 + (kind === 'air' ? ATM * had / 1000 : 0), kind === 'air' ? '½mv² + p·V' : '½mv²');
+  plan.fx.push({ k: 'contents', id: from.id, op: 'out', kind, l: had });
+  return true;
+}
+
 /** The colours the colour words name, as the eye sees them. */
 export const PAINT = { red: '#b8241c', white: '#f1ece0', black: '#1d1a1c', yellow: '#e9c23a', green: '#4c9a3c', blue: '#2e63bb', brown: '#7a4e2a', purple: '#6c2b7c' };
 /** "lapis ruber fiat": a colour is what a surface gives back of light. To give a thing another, the magic remakes the

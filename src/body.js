@@ -50,7 +50,7 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
   // every body's paths start "homo": the drawing and the wounds find their places the same way in any creature
   const spec = kind === 'homo' ? { n: 'homo', parts: things.homo.parts, mass: things.homo.mass } : creatureSpec(things, kind, kg);
   const root = make(spec, 'homo');
-  return { root, blood: 5, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {} };
+  return { root, blood: 5, water: 0, air: 3, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {} };
 }
 
 export function walk(node, f) { f(node); node.children.forEach(c => walk(c, f)); }
@@ -202,7 +202,7 @@ export function heal(body) {
   let cost = 0;
   walk(body.root, x => { if (x.broken && !x.nomend && !detachedAbove(body, x)) { cost += x.brk + x.bond; x.broken = false; x.torn = false; } x.burning = 0; });
   cost += body.bloodLoss * 20000;
-  body.blood = 5; body.bloodLoss = 0; body.since = {}; body.purged = false;
+  body.blood = 5; body.air = Math.max(body.air ?? 3, 3); body.bloodLoss = 0; body.since = {}; body.purged = false;
   return cost;
 }
 export function healCost(body) {
@@ -232,7 +232,7 @@ export function serialize(body) {
   const tn = [];
   walk(body.root, x => { if (x.broken) b.push(x.path); if (x.torn) tn.push(x.path); if (x.burning > 0) f.push(x.path); if (x.detached) dt.push(x.path); });
   const sp = {}; for (const [k, t] of Object.entries(body.supply)) if (t > body.now) sp[k] = +(t - body.now).toFixed(1);
-  return { b, f, dt, tn, bl: +body.blood.toFixed(2), d: body.dead ? 1 : 0, l: body.laughing ? 1 : 0, sp, pg: body.purged ? 1 : 0 };
+  return { b, f, dt, tn, bl: +body.blood.toFixed(2), bw: +(body.water || 0).toFixed(2), ba: +(body.air ?? 3).toFixed(2), d: body.dead ? 1 : 0, l: body.laughing ? 1 : 0, sp, pg: body.purged ? 1 : 0 };
 }
 /** Apply a remote body state; reports what newly happened so the observer can show it. */
 export function deserialize(body, s) {
@@ -244,7 +244,7 @@ export function deserialize(body, s) {
     if (dt && !x.detached) newlyDetached.push(x);
     x.detached = dt;
   });
-  body.blood = s.bl; body.dead = !!s.d; body.laughing = !!s.l; body.purged = !!s.pg;
+  body.blood = s.bl; if (s.bw != null) body.water = s.bw; if (s.ba != null) body.air = s.ba; body.dead = !!s.d; body.laughing = !!s.l; body.purged = !!s.pg;
   body.supply = {}; for (const [k, t] of Object.entries(s.sp || {})) body.supply[k] = body.now + t;
   return { newlyDetached, died, revived };
 }

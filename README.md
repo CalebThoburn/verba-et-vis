@@ -145,6 +145,32 @@ Every vowel of a word must be spoken right, stem and ending alike: a long vowel 
   - If the definition names nothing it is done with, anything is able already.
   - *nōn posse*: those parts are broken.
 
+## Objects, liquids and gases
+Every stuff is an object, a liquid or a gas, and its definition decides which: a noun is what its kind is (*sanguis* is a *ūmor*, so a liquid; *spīritus* is *āēr*, so a gas), unless its own words say otherwise (*dūrus*: an object; *ūmidus*: a liquid). The materials of the world take their state from this.
+
+**Blood.** *sanguis: ūmor corporis ruber in quō magna pars animae est, cuius dīmidiō ex corpore mōtō animal moritur* (Plin. 11.38.221, *magna et in eo vitalitatis portio*). The build reads the clause and takes the fraction from *dīmidium*'s own definition (*pars ūna ex duābus similibus*): a body that has lost half its blood dies, and the death names the definition. What leaves a wound is blood in the world. It arcs out of the body, lands, and gathers into a round pool that grows as more comes. Pools of the same stuff that touch become one. A pool spills over ledges, falls if the ground under it goes, and is lost into standing water. A pool is a thing the words can name, throw or boil away.
+
+**What a body holds.** A body holds blood (5 L), the water it has taken in, and the air in its lungs (3 L). It looks as full as it is: it swells with more and shrinks with less.
+- *aqua in Simulācrum moveātur* or *āēr in Simulācrum moveātur* fills it. Past 17.6 L it bursts: its limbs fly apart and everything in it spills.
+- *sanguis ex Simulācrō moveātur* or *āēr ex Simulācrō moveātur* draws that out through a way the magic opens.
+- Pull on a body with nothing left in it, and the pull takes its own walls (p·V). It falls in on itself to a point: a black hole that draws in what is near, swallows what reaches it, and after a few seconds is gone in a burst of light.
+
+## New words: *vīvere*, *fugere*, *fugāre*, *mūtāre in*, *omnēs*, the colours, *dum*
+- *vīvere: vīvus esse*. A verb that means "to be such" makes that state true, the same as its adjective.
+- *fugere: sē ab aliquō celeriter movēre*. When a definition acts on the doer (*sē*), the doer is what moves. The accusative fills the definition's *aliquis*: *fuge Simulācrum* takes you away from Simulacrum. With *ā mē* spoken, the place is filled and no object is wanted (*Simulācrum fugiat ā mē*). Whether a verb takes an object is decided by its definition.
+- *fugāre: aliquem ā sē celeriter movēre*: you drive the other off.
+- *mūtāre* with *in* and the accusative: *mūtā lapidem in aurum*, *terra mūtat in aquam*, *lapis in aurum mūtātur*. The thing is made to be what the noun names.
+- *omnēs*: every one of the thing in sight (*omnēs hominēs dormiant*, *omnis sanguis*).
+- The colours are *ruber*, *albus*, *niger*, *flāvus*, *viridis*, *caeruleus*, *fulvus* and *purpureus*. They pick things out by colour (*frange lapidem rubrum*). Said of a thing, they give it that colour by remaking a 0.1 mm skin of it (*Simulācrum caeruleum fīat*, *iānua nigra sit*).
+- *dum*: the commands on either side of it are begun together (*Simulācrum caeruleum fīat dum fuge Simulācrum*; *dum iānua aperītur, Simulācrum fugiat*).
+
+## The look
+The world is drawn at the screen's own resolution as smooth vector shapes:
+- **Ink and colour.** Thick dark ink and flat colours, with a soft light from above.
+- **Halo.** A white outer stroke round figures and loose things.
+- **Ground.** The ground is one body: tiles run together, and only its edge with the air is outlined and rounded. Grass is a scalloped cap, and leaves are round clumps under one outline.
+- **Squash and stretch.** A thing stretches along its way as it moves fast and squashes when it lands.
+
 ## A spell never fails
 
 If the Latin is good, the words are made true, and the speaker pays what it costs. If doing it needs something done first, the magic does that too, and charges for it. Some examples:

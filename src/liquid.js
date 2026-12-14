@@ -11,17 +11,19 @@ export const L_PER_TILE = 1000 * 0.6 ** 3;      // litres in one tile of liquid
 export class Liquids {
   constructor() { this.drops = []; this.pools = []; this.seq = 0; }
   /** Let out `l` litres of `mat` from (x, y), thrown at (vx, vy) px/s, as a stream of drops. */
-  pour(mat, l, x, y, vx = 0, vy = 0, color = null) {
+  pour(mat, l, x, y, vx = 0, vy = 0, color = null, src = null) {
     const n = Math.max(1, Math.min(24, Math.round(l / 0.02)));
     for (let k = 0; k < n; k++) {
       const j = (Math.random() - 0.5);
-      this.drops.push({ mat, l: l / n, x, y, vx: vx * (0.85 + Math.random() * 0.3) + j * 14, vy: vy * (0.85 + Math.random() * 0.3) - Math.random() * 10, delay: k * 0.012, color });
+      this.drops.push({ mat, l: l / n, x, y, vx: vx * (0.92 + Math.random() * 0.16) + j * 6, vy: vy * (0.92 + Math.random() * 0.16) - Math.random() * 6, delay: k * 0.012, color, src: src || `pour${this.seq}`, born: ++this.seq });
     }
   }
   /** A steady leak: a little each moment, in an arc from the hole. */
-  leak(mat, lps, dt, x, y, dir, color = null) {
+  leak(mat, lps, dt, x, y, dir, color = null, src = null) {
     const l = lps * dt; if (l <= 0) return;
-    this.drops.push({ mat, l, x, y, vx: dir * (40 + Math.random() * 25), vy: -20 - Math.random() * 25, delay: 0, color });
+    // a steady jet: the harder it runs, the further it arcs
+    const v = 30 + Math.min(70, lps * 400);
+    this.drops.push({ mat, l, x, y, vx: dir * v * (0.95 + Math.random() * 0.1), vy: -v * 0.55, delay: 0, color, src, born: ++this.seq });
   }
   /** The litres of `mat` lying in pools (and falling) in the world. */
   total(mat) { return this.pools.filter(p => p.mat === mat).reduce((s, p) => s + p.l, 0); }
@@ -73,7 +75,7 @@ export class Liquids {
   add(mat, l, x, y, color = null) {
     const p = this.pools.find(q => q.mat === mat && Math.abs(q.y - y) < 3 && Math.abs(q.x - x) <= Liquids.width(q.l) / 2 + 4);
     if (p) { p.x = (p.x * p.l + x * l) / (p.l + l); p.l += l; p.grow = 1; return p; }
-    const q = { id: `pool${++this.seq}`, mat, l, x, y, color, grow: 1 };
+    const q = { id: `pool${++this.seq}`, mat, l, x, y, color, grow: 1, shown: 0 };
     this.pools.push(q); return q;
   }
   /** Pools of the same stuff on the same ground that touch are one body. */

@@ -2,7 +2,7 @@
 * { box-sizing: border-box; }
 html, body { margin:0; height:100%; overflow:hidden; background:#000; color:var(--ink); font: 14px/1.4 Georgia, 'Times New Roman', serif; }
 canvas#overlay { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; }
-canvas#game { position:fixed; inset:0; width:100%; height:100%; image-rendering: pixelated; cursor: crosshair; }
+canvas#game { position:fixed; inset:0; width:100%; height:100%; cursor: crosshair; }
 .panel { position:fixed; background:var(--bg); border:2px solid var(--line); box-shadow:0 0 0 2px #000, 0 8px 40px #000a; padding:18px 22px; }
 #lobby { left:50%; top:50%; transform:translate(-50%,-50%); width:min(720px,94vw); max-height:94vh; overflow:auto; }
 h1 { margin:0; font-size:44px; color:var(--gold); letter-spacing:2px; font-variant:small-caps; text-shadow:2px 2px 0 #000; }
