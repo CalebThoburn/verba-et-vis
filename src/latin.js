@@ -864,7 +864,42 @@ const relRole = (rel, cas) => ['out', 'away', 'down'].includes(rel) ? 'source' :
  * Parse an incantation into an intent:
  * { action, patient:{lemma,num,poss,mods,self}, agent, goal, source, adverbs:[], neg, notes:[], words:[], fuzzy }
  */
+/** Read a clause. Every word may be read in more than one way (a case, a number, a noun or a verb …). The first
+ *  reading tried lets the parser choose among them all; if that reading breaks the grammar, every other way of
+ *  reading the words is tried, holding words to one reading at a time, then two, then three, and the first that
+ *  makes good Latin is used. Only when none does is the speaker punished. */
 function parseSimple(lex, text, knownNames = [], frame = null) {
+  const first = parseSimple0(lex, text, knownNames, frame);
+  const grammar = (it) => it.errors.filter(e => e.kind !== 'quantity' && e.kind !== 'unknown').length + (it.strain || 0);
+  if (!grammar(first) || !first.errors.some(e => e.kind !== 'quantity' && e.kind !== 'unknown')) return first;
+  // each word's distinct readings
+  const keyOf = (a) => [a.lemma, a.pos, a.case, a.num, a.gen, a.mood, a.person, a.morphVoice, a.tense, a.partType].join('|');
+  const groups = first.words.map(w => { const m = new Map(); (w.analyses || []).forEach(a => { const k = keyOf(a); if (!m.has(k)) m.set(k, []); m.get(k).push(a); }); return [...m.values()]; });
+  const choices = [];      // [word, readings]
+  groups.forEach((g, i) => { if (g.length > 1) g.forEach(rs => choices.push([i, rs])); });
+  const t0 = Date.now(), budget = 120;
+  let best = null;
+  const tryPins = (pins) => {
+    const it = parseSimple0(lex, text, knownNames, frame, pins);
+    if (!grammar(it)) { best = it; return true; }
+    return false;
+  };
+  for (let size = 1; size <= 3 && !best; size++) {
+    const pick = (start, chosen) => {
+      if (best || Date.now() - t0 > budget) return;
+      if (chosen.length === size) { tryPins(new Map(chosen)); return; }
+      for (let c = start; c < choices.length; c++) {
+        if (chosen.some(([i]) => i === choices[c][0])) continue;
+        pick(c + 1, [...chosen, choices[c]]);
+        if (best) return;
+      }
+    };
+    pick(0, []);
+  }
+  if (best) { best.notes.push('The words can be read more than one way: the magic takes the reading that makes good Latin.'); return best; }
+  return first;
+}
+function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   // commas matter: they set off the one you address ("lapis, frange ianuam")
   const raw = text.match(/[^\s,.;:!?"'()]+|,/g) || [];
   // commas trump every other way of grouping words: no phrase, modifier or attachment reaches across one
@@ -878,7 +913,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     tokens.push(t);
   });
   const notes = [];
-  const words = tokens.map(t => {
+  const words0 = tokens.map(t => {
     const nt = norm(t);
     // a name is a noun of the declension its ending says: -us the second (Bromus, Bromī, Bromō, Bromum, Brome),
     // -a the first (Durza, Durzae, Durzam, Durzā); -um the second neuter (the dummy, Simulacrum)
@@ -898,6 +933,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     }
     return lex.analyze(t);
   });
+  const words = pins ? words0.map((w, i) => pins.has(i) ? { ...w, analyses: pins.get(i) } : w) : words0;
   // the one addressed is a comma group of its own, with no verb in it ("lapis, frange ianuam"; "frange cor, hostis")
   if (g > 0) {
     const verbGroup = new Set();
@@ -1039,8 +1075,8 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   ordered.forEach((n, k) => {
     n.g = n.cands.find(a => a.case === 'gen' || a.pos === 'name' || (a.pos === 'dem' && /ius$/.test(a.form)));
     if (!n.g) return;
-    const prev = ordered[k - 1];
-    n.heads = [prev && prev.i === n.i - 1 && grp[prev.i] === grp[n.i] ? prev : null, ...ordered.filter(m => m !== n && isPart(m) && grp[m.i] === grp[n.i])].filter((m, j, a) => m && a.indexOf(m) === j);
+    const prev = ordered[k - 1], ppPrev = nps.find(m => m.pp && (m.and ? m.and.i : m.i) === n.i - 1 && grp[m.i] === grp[n.i]);
+    n.heads = [prev && prev.i === n.i - 1 && grp[prev.i] === grp[n.i] ? prev : null, ppPrev || null, ...ordered.filter(m => m !== n && isPart(m) && grp[m.i] === grp[n.i])].filter((m, j, a) => m && a.indexOf(m) === j);
   });
   const pick = (n, cases) => n.cands.find(a => cases.includes(a.case) || a.case === 'any');
   // roles are set on the noun-group objects themselves, so adjectives attached to them travel along
@@ -1090,7 +1126,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     const s = has('subj'), lonePn = has('pnom') && !s ? 3 : 0;
     // a word read as genitive must have a head that is itself in the sentence, and no circle of possessors
     const roleOf = new Map(as.map(x => [x.n, x.o]));
-    const genBad = as.reduce((t, x) => t + (x.o.r === 'gen' && (!roleOf.get(x.o.head)?.r || roleOf.get(x.o.head).head === x.n) ? 3 : 0), 0)
+    const genBad = as.reduce((t, x) => t + (x.o.r === 'gen' && !x.o.head.pp && (!roleOf.get(x.o.head)?.r || roleOf.get(x.o.head).head === x.n) ? 3 : 0), 0)
       + [...new Set(as.filter(x => x.o.r === 'gen').map(x => x.o.head))].reduce((t, h) => t + as.filter(x => x.o.r === 'gen' && x.o.head === h).length - 1, 0) * 3;
     return [as.reduce((t, x) => t + x.o.bad, 0) + genBad + lonePn, as.reduce((t, x) => t + (x.o.voc || 0), 0), canObj && !has('obj') ? 1 : 0, as.reduce((t, x) => t + (x.o.genNom || 0), 0), as.reduce((t, x) => t + (x.o.r === 'subj' && x.o.impMeans ? 1 : 0), 0), s ? s.n.i : 1e9];
   };
@@ -1105,6 +1141,7 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
     }
   };
   walkRoles(0, [], new Set());
+  const strain = best?.sc?.[0] || 0;          // what the best sharing of roles still gets wrong
   for (const { n, o } of best?.as || []) {
     if (o.r === 'subj') subj = take(n, o.a);
     else if (o.r === 'obj') obj = take(n, o.a);
@@ -1313,12 +1350,16 @@ function parseSimple(lex, text, knownNames = [], frame = null) {
   if (usesPredicate && subjNoms.length && !predicate.all.some(aa => subjNoms.some(n => agrees(aa, { ...n, case: n.case === 'voc' ? 'nom' : n.case }) || (accSubj && agrees({ ...aa }, n))))) {
     formErr(predicate.i, `"${predicate.w.word}" does not agree with "${subj.w.word}"${hint(lex, predicate.a, pickAgree(subjNoms[0]))}.`);
   }
+  // with no subject spoken, a predicate still agrees in number with its verb ("frāctī sunt", not "frāctus sunt")
+  const cop = vA || copula?.a;
+  if (usesPredicate && !subjNoms.length && cop?.num && predicate.all.length && !predicate.all.some(aa => !aa.num || aa.num === cop.num)) formErr(predicate.i, `"${predicate.w.word}" does not agree with "${words[vA ? vIdx : copula.i].word}" in number.`);
   if (finiteVerbs > 1) {
     intent.refuse = 'The magic heeds one command at a time: say each clause as its own spell.';
   } else {
     words.forEach((w, i) => { if (!role.has(i) && w.analyses.length) formErr(i, `"${w.word}" has no place in this sentence.`); });
   }
   intent.baseAction = action;
+  intent.strain = strain;
   if (intent.neg && action) {
     const inv = INVERSE[action];
     if (inv) { notes.push(`"non" inverts the act: ${action} → ${inv}.`); action = inv; }
