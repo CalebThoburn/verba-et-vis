@@ -696,10 +696,12 @@
    ]
   },
   "spiritus": {
-   "n": 3,
+   "n": 4,
    "d": [
-    "āēr quī in corpus animālis movētur"
-   ]
+    "āēr quī in sanguine per corpus movētur, sine quō animal intra sexaginta mōmenta sentīre nōn potest et intra centum octoginta mōmenta moritur"
+   ],
+   "plin": "11.38.221",
+   "note": "Pliny: blood let out draws the breath (spiritus) with it. Without it the brain fails within a minute or so and the body dies within a few."
   },
   "glacies": {
    "n": 1,
@@ -1069,12 +1071,13 @@
   "membrana": {
    "n": 4,
    "d": [
-    "pars capitis quae cerebrum vēlat, quae rupta nōn iungitur, et quā ruptā animal intra tria mōmenta moritur"
+    "pars capitis quae cerebrum vēlat, quae rupta nōn iungitur"
    ],
    "plin": "11.37.133",
    "W": {
     "velo": 0.3
-   }
+   },
+   "note": "Pliny (11.37.133) has the animal die within three moments of its tearing. It does not knit; what kills is the brain beneath it."
   },
   "oculus": {
    "n": 3,
@@ -1111,12 +1114,13 @@
   "iugulum": {
    "n": 4,
    "d": [
-    "pars collī quā spīritus continētur, quā perfossā spīritus fluit et animal intra quinque mōmenta moritur"
+    "pars collī per quam sanguis ad caput movētur"
    ],
    "plin": "11.45.250",
    "W": {
     "contineo": 0.3
-   }
+   },
+   "note": "Pliny (11.45.250) has the breath held there. Through it the blood goes to the head: cut, it bleeds."
   },
   "arteria": {
    "n": 4,
@@ -1147,32 +1151,35 @@
   "pulmo": {
    "n": 5,
    "d": [
-    "pars pectoris quā animal spīrat, quā frāctā animal intra triginta mōmenta moritur"
+    "pars pectoris quā animal spīrat, in quā āēr continētur, quae spīritum ex āere in sanguinem movet"
    ],
    "plin": "11.37.188",
    "W": {
     "spiro": 0.5
-   }
+   },
+   "note": "Pliny (11.37.188) has the animal die within thirty moments of losing it. The magic follows the body: the lung moves breath from the air into the blood, and what kills is the blood going without it (spīritus)."
   },
   "praecordia": {
    "n": 7,
    "d": [
-    "pars pectoris quae viscera ā ventre sēparat, quā frāctā animal rīdēns statim moritur"
+    "pars pectoris quae viscera ā ventre sēparat, quā animal spīrat"
    ],
    "plin": "11.37.198",
    "W": {
     "separo": 0.3
-   }
+   },
+   "note": "Pliny (11.37.198) has a wound to it kill the animal laughing. It is the muscle the animal breathes with: broken, it cannot breathe."
   },
   "cor": {
    "n": 5,
    "d": [
-    "pars pectoris quae sanguinem per vēnās rigat, quā frāctā animal statim moritur; in quā anima habitat, quā ex corpore mōtā animal statim moritur"
+    "pars pectoris quae sanguinem per vēnās rigat; in quā anima habitat, quā ex corpore mōtā animal statim moritur"
    ],
    "plin": "11.37.182",
    "W": {
     "rigo": 1.1
-   }
+   },
+   "note": "Pliny (11.37.182) has the animal die at once when it is broken. A broken heart moves no blood, so the body goes without breath (spīritus), and it bleeds."
   },
   "stomachus": {
    "n": 9,
@@ -1184,17 +1191,18 @@
   "iecur": {
    "n": 6,
    "d": [
-    "pars ventris quae sanguinem in vēnās fundit, quā frāctā animal intra quadraginta mōmenta moritur"
+    "pars ventris quae bīlem ex sanguine facit"
    ],
    "plin": "11.37.192",
    "W": {
     "fundo": 0.5
-   }
+   },
+   "note": "Pliny (11.37.192) thought it poured the blood into the veins, and death followed within forty moments of its breaking. It makes bile; broken, it bleeds."
   },
   "fel": {
    "n": 6,
    "d": [
-    "pars ventris quae bīlem ā sanguine sēparat, quā ruptā oculī colōrem āmittunt et animal intra centum viginti mōmenta moritur"
+    "pars ventris in quā bīlis continētur, quā ruptā oculī colōrem āmittunt"
    ],
    "plin": "11.37.192",
    "W": {
@@ -1202,14 +1210,16 @@
    },
    "semel": [
     "separo"
-   ]
+   ],
+   "note": "Pliny (11.37.192) adds death within 120 moments. A burst gall bladder leaks bile and colours the eyes; it does not kill so soon."
   },
   "lien": {
    "n": 6,
    "d": [
-    "pars ventris quae cursum impedit, sine quā animal magis celeriter currit"
+    "pars ventris in quā sanguis continētur"
    ],
-   "plin": "11.37.205"
+   "plin": "11.37.205",
+   "note": "Pliny (11.37.205) thought it hindered running, so that runners without it ran faster. It holds blood."
   },
   "ren": {
    "n": 6,
@@ -1279,12 +1289,13 @@
   "genu": {
    "n": 5,
    "d": [
-    "pars crūris media quā spīritus continētur, quā perfossā spīritus fluit et animal intra quinque mōmenta moritur"
+    "pars crūris media quā membrum movētur, quā frāctā membrum movērī nōn potest"
    ],
    "plin": "11.45.250",
    "W": {
     "contineo": 0.3
-   }
+   },
+   "note": "Pliny (11.45.250) thought the breath was held in the knee. It is the joint of the leg."
   },
   "pes": {
    "n": 5,

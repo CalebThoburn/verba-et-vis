@@ -289,8 +289,18 @@ function applyFx(list, from) {
             const o = persons.get(f.from.person);
             if (o?.body) { const ob = o.body, k = f.stuff && f.stuff === ob.fluid ? 'blood' : f.kind; ob[k] = Math.max(0, (ob[k] || 0) - f.l); if (k === 'blood') ob.bloodLoss = ob.fluidFull - ob.blood; }
           }
+          // into a hollow part of it: the part holds it, and past what its walls bear it bursts (and spills into the body)
+          if (f.path) {
+            const n = byPath(b, f.path);
+            if (n) {
+              n.held = (n.held || 0) + f.l; n.heldStuff = f.held || f.stuff || n.heldStuff;
+              const W = wallsOf(comp), cap = n.holds || n.mass;
+              if (n.held > cap * (1 + W.burst / W.stiff) && !n.broken) { breakPart(b, n, `burst: ${n.held.toFixed(2)} L in a ${n.n} that holds ${cap} L`); logNote(`${p.name}'s ${n.n} bursts: ${n.held.toFixed(2)} L in what holds ${cap} L. What was in it runs into the body.`); n.held = 0; afterHarm(p, b.dead, from); }
+            }
+          }
           if (heldBy(b) > burstL(b, comp)) burst(p);
         } else if (f.op === 'out') {
+          if (f.path) { const n = byPath(b, f.path); if (n) { n.held = Math.max(0, (n.held || 0) - f.l); if (!n.held) n.heldStuff = null; } }
           const had = b[f.kind] || 0, l = Math.min(had, f.l ?? had);
           b[f.kind] = had - l;
           if (f.kind === 'air') { for (let k = 0; k < 14; k++) particles.push({ x: c.x, y: c.y - 8, vx: (Math.random() - .5) * 90, vy: -Math.random() * 70, life: .6, c: 'rgba(230,240,255,.8)' }); }
@@ -1297,9 +1307,9 @@ function livingHazards(p, dt) {
 /** The body goes without what its broken parts did (body.js officia): judge whether that has killed it yet. */
 function bodyClock(p) {
   if (p.body.dead) return false;
-  judge(p.body, time);
+  judge(p.body, time, { inLiquid: world.submerged(p.x + p.w / 2, p.y + 6) });     // the head under a liquid: no air to breathe
   const st = p.status = bodyStatus(p.body);
-  if (st.lacking.some(l => l.mora > 0) && Math.random() < 0.05) bubble(p.id, '…');
+  if ((st.lacking.some(l => l.mora > 0) || st.wanting?.length) && Math.random() < 0.05) bubble(p.id, '…');
   if (p.body.dead) { afterHarm(p, false, p.lastHitBy); return p.body.dead; }
   return false;
 }
@@ -1645,6 +1655,7 @@ function hud(dt) {
   // what the body goes without, and what magic is doing in a broken part's place (body.js officia)
   const sup = Object.entries(me.body.supply).filter(([, t]) => t > time).map(([k, t]) => `✦ magic does ${k.split(':')[0]} (${(t - time).toFixed(0)} s)`);
   const lack = (st.lacking || []).map(l => `⚠ no ${l.of}: ${l.en}${l.left != null ? ` — ${l.left.toFixed(0)} s` : ''}`);
+  for (const w of st.wanting || []) lack.push(`⚠ no ${w.key} reaching the body (${w.why})${w.left != null ? ` — ${w.left.toFixed(0)} s` : ''}`);
   $('officia').innerHTML = [...lack, ...sup].map(x => `<div>${esc(x)}</div>`).join('');
   $('game')?.style && ($('game').style.filter = st.colourless ? 'grayscale(1)' : '');
   $('players').innerHTML = [...persons.values()].filter(p => !p.isDummy).map(p => `<div style="color:${p.color}">${p.name}${p === me ? ' (you)' : ''}: ${p.kills || 0} kills / ${p.deaths || 0} deaths</div>`).join('');

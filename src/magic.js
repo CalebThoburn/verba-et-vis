@@ -1316,7 +1316,18 @@ function personAct(ctx, t, act, step, plan, o) {
       const vit = [];
       walk(p.body.root, x => { if (!x.broken && x.does.some(of => p.body.O[of]?.mora === 0 && !p.body.O[of]?.present)) vit.push(x); });
       const opts = vit.map(n => I ? { node: n, ...layeredCost(p.body, n) } : { node: n, J: n.brk, path: [n] }).sort((a, b) => a.J - b.J);
-      if (!opts.length) { plan.notes.push('Everything in that body is broken already: the words are true.'); return; }
+      if (!opts.length) {
+        // no part kills at once by its breaking (the lungs and heart kill only as the blood goes without breath):
+        // what kills at once is the part that leaves the body with the anima in it ("cor: in quā anima habitat, quā
+        // ex corpore mōtā animal statim moritur"). It is torn out.
+        const seat = []; walk(p.body.root, x => { if (!x.detached && x.does.some(of => p.body.O[of]?.mora === 0 && p.body.O[of]?.present)) seat.push(x); });
+        const tear = seat.map(n => I ? { node: n, ...layeredCost(p.body, n) } : { node: n, J: n.brk, path: [n] }).sort((a, b) => a.J - b.J)[0];
+        if (!tear) { plan.notes.push(`Nothing is left in ${self ? 'you' : t.desc} that holds the anima: the words are true.`); return; }
+        for (const n of tear.path) if (n !== tear.node) step(`break through the ${n.n}`, n.brk, 'bond energy');
+        step(`tear the ${tear.node.n} out of ${self ? 'your body' : t.desc}, and the anima in it (the cheapest way for "${ctx.lex.cite(ctx.intent.verb)}" to be true)`, tear.node.brk + (tear.node.bond || 0), 'its bonds, and what holds it in place');
+        fx('detach', { paths: [tear.node.path], cause: `killed ${by}`, toward: { x: t.pos.x + away * 20, y: t.pos.y - 10 } });
+        return;
+      }
       const c = opts[0];
       for (const n of c.path) step(`${n === c.node ? 'destroy' : 'break through'} the ${n.n}${n === c.node ? ` (the cheapest way for "${ctx.lex.cite(ctx.intent.verb)}" to be true)` : ''}`, n.brk, n.note ? n.note.split(':')[0] : 'bond energy of the tissue');
       fx('break', { paths: c.path.map(n => n.path), cause: `killed ${by}` });
@@ -2014,8 +2025,12 @@ function fillAct(ctx, t, step, plan) {
   // full of what is named in the ablative; with nothing named, of what is all around it: the air
   let np = it.means || it.with;
   if (!np) { np = { lemma: 'aer', mods: [] }; say('With nothing named, it fills with what is all around it: the air.'); }
-  if (t.type !== 'person') { plan.ok = false; say(`${cap(t.desc)} has no inside that holds a liquid or a gas: there is nothing to fill.`); return; }
-  const p = t.p, b = p.body, stuff = bareF(np.lemma);
+  const stuff = bareF(np.lemma);
+  // what holds a liquid or a gas: a body, or a part of one that its definition makes hollow ("stomachus: in quā cibus
+  // concoquitur", "pulmō: in quā āēr continētur"), however deep within things it lies
+  const hollowNode = t.type === 'part' ? t.nodes.find(n => !n.fluid && ctx.lex.D?.hollow?.[bareF(n.n)] && !n.broken) : null;
+  if (t.type !== 'person' && !hollowNode) return fillSolid(ctx, t, np, stuff, step, plan);
+  const p = t.p, b = p.body;
   let kind = contentKind(ctx, np.lemma, b);
   if (!kind) {
     // a solid runs into it only as grains that run like water (fluere: "sīcut aqua movērī")
@@ -2024,7 +2039,10 @@ function fillAct(ctx, t, step, plan) {
     say(`${cap(stuff)} is no liquid: ground to grains, it runs in as water does.`);
     kind = 'water';
   }
-  let l = burstL(b, ctx.comp) - 0.5 - heldBy(b); const name = p === ctx.caster ? 'you' : p.name;
+  const W = wallsOf(ctx.comp), partCap = hollowNode ? (hollowNode.holds || hollowNode.mass) : 0;
+  // a part inside a body has only the room the body has too: filled, the body round it fills with it
+  let l = hollowNode ? Math.min(partCap * (1 + W.burst / W.stiff) * 0.95 - (hollowNode.held || 0), burstL(b, ctx.comp) - 0.5 - heldBy(b)) : burstL(b, ctx.comp) - 0.5 - heldBy(b);
+  const name = hollowNode ? t.desc : p === ctx.caster ? 'you' : p.name;
   // where it comes from: the nearest of it in the world, not the body being filled; the air is everywhere
   const src = kind === 'air' ? null : resolve(ctx, { ...np, mods: np.mods || [] }, 'move', { exclude: (c) => c.p === p });
   if (src?.p?.body) { const ob = src.p.body; l = Math.min(l, stuff === ob.fluid ? ob.blood : (ob[kind] || 0)); }   // another body gives only what it has
@@ -2035,8 +2053,30 @@ function fillAct(ctx, t, step, plan) {
   const d = from ? Math.hypot(at.x - from.x, at.y - from.y) / PXM : 1;
   step(`run ${l.toFixed(1)} L of ${stuff} into ${name}${from ? `, from ${d.toFixed(0)} m off` : ''}`, 0.5 * kg * 16 + (kind === 'air' ? ATM * l / 1000 : kg * G * Math.max(0, (from ? from.y - at.y : 0) / PXM)), kind === 'air' ? '½mv² + p·ΔV' : '½mv² + mgh');
   if (from) plan.fx.push({ k: 'stream', x: from.x, y: from.y, to: p.id, mat: stuff, l });
-  plan.fx.push({ k: 'contents', id: p.id, op: 'add', kind, l, stuff: kind === 'water' ? stuff : undefined, from: src?.type === 'pool' ? { pool: src.pool.id } : src?.p ? { person: src.p.id } : src?.tiles ? { tiles: src.tiles.slice(0, Math.max(1, Math.round(l / 216))) } : null, delay: from ? Math.min(1.2, Math.max(0.4, d / 12)) : 0 });
-  say(`${cap(name)} ${p === ctx.caster ? 'fill' : 'fills'} with ${stuff}, as full as a body can be without bursting.`);
+  plan.fx.push({ k: 'contents', id: p.id, op: 'add', kind, l, stuff: kind === 'water' ? stuff : undefined, held: stuff, path: hollowNode?.path, from: src?.type === 'pool' ? { pool: src.pool.id } : src?.p ? { person: src.p.id } : src?.tiles ? { tiles: src.tiles.slice(0, Math.max(1, Math.round(l / 216))) } : null, delay: from ? Math.min(1.2, Math.max(0.4, d / 12)) : 0 });
+  say(hollowNode ? `${cap(name)} fills with ${stuff} (it holds ${partCap} L), as full as it can be without bursting.` : `${cap(name)} ${p === ctx.caster ? 'fill' : 'fills'} with ${stuff}, as full as a body can be without bursting.`);
+}
+/** What has no hollow in it is full already, of its own stuff: a stone is full of stone, a bone of bone, a pool of its
+ *  own liquid. More forced in splits a solid along its grain (it cracks: the work of breaking it), and what was
+ *  forced in runs into the cracks and out of them; into a liquid it simply runs, and is more of it, or mixed. */
+function fillSolid(ctx, t, np, stuff, step, plan) {
+  const say = (m) => plan.notes.push(m), own = (t.type === 'part' ? t.nodes[0]?.n : null) || stuffOf(ctx, t) || 'itself';
+  const liquid = t.type === 'pool' || (t.type === 'tile' && t.tiles?.every(q => ctx.world.isLiquid?.(q.x, q.y)));
+  const rho = ctx.world.mats[stuff]?.density || (ctx.lex.D?.status?.[stuff] === 'gas' ? 1.2 : 1000);
+  if (liquid) {
+    const l = 5, kg = l / 1000 * rho;
+    step(`run ${l} L of ${stuff} into ${t.desc}`, 0.5 * kg * 16, '½mv²');
+    plan.fx.push({ k: 'pour', mat: stuff, l, x: t.pos.x, y: t.pos.y - 8, vx: 0, vy: 0 });
+    say(`${cap(t.desc)} is a liquid, full of itself: what runs into it is ${stuff === own ? 'more of it' : 'mixed into it'}.`);
+    return;
+  }
+  // a solid: forced fuller than full, it cracks; the magic does the breaking, and the stuff runs into the cracks
+  const sub = castOne({ ...ctx, presetTarget: { ...t, noContents: true }, intent: { ...ctx.intent, action: 'break', means: null, with: null, agent: null, goal: null, source: null } });
+  say(`${cap(t.desc)} is full already, of ${own}: there is no room in it. Forced in, the ${stuff} splits it: it cracks, and the ${stuff} runs into the cracks.`);
+  plan.steps.push(...sub.steps.map(x => ({ ...x, what: `force ${stuff} into it: ${x.what}` }))); plan.fx.push(...sub.fx);
+  if (sub.wardOf) plan.wardOf = sub.wardOf;
+  const kg = (massOfThing(ctx, t) || 1) / (ctx.world.mats[own]?.density || 1000) * 0.05 * rho;    // the cracks: a twentieth of it
+  if (ctx.lex.D?.status?.[stuff] === 'liquid' && t.pos) plan.fx.push({ k: 'pour', mat: stuff, l: kg / rho * 1000, x: t.pos.x, y: t.pos.y, vx: 0, vy: -20 });
 }
 function contentsAct(ctx, t, act, step, plan) {
   if (act === 'fill') { fillAct(ctx, t, step, plan); return true; }
@@ -2046,15 +2086,23 @@ function contentsAct(ctx, t, act, step, plan) {
   const personAt = (np) => { if (!np) return null; const c = resolve(ctx, np, 'move'); return c?.type === 'person' ? c.p : null; };
   const say = (m) => plan.notes.push(m);
   // into a body
-  const into = it.goal && it.goal.rel === 'in' ? personAt(it.goal) : null;
+  // into a body, or into a hollow part of one ("aqua in stomachum Simulācrī moveātur")
+  const gC = it.goal && it.goal.rel === 'in' ? resolve(ctx, it.goal, 'move') : null;
+  const intoNode = gC?.type === 'part' ? gC.nodes.find(n => !n.fluid && ctx.lex.D?.hollow?.[bareF(n.n)] && !n.broken) : null;
+  const into = gC?.type === 'person' || intoNode ? gC.p : null;
   if (into && act !== 'drink') {
-    const b = into.body, room = burstL(b, ctx.comp) - heldBy(b); kind = contentKind(ctx, it.patient?.lemma, b) || kind;
+    const b = into.body, Wl = wallsOf(ctx.comp), nCap = intoNode ? (intoNode.holds || intoNode.mass) : 0;
+    const room = intoNode ? nCap * (1 + Wl.burst / Wl.stiff) - (intoNode.held || 0) : burstL(b, ctx.comp) - heldBy(b); kind = contentKind(ctx, it.patient?.lemma, b) || kind;
     const STUFF_OF = { [kind]: stuffName(ctx, kind, b, it.patient?.lemma) };
     const have = t.type === 'pool' ? t.pool.l : t.type === 'tile' || t.tiles ? (t.tiles?.length || 1) * 216 : Infinity;
-    const l = Math.min(have, room + 0.5), kg = kind === 'air' ? l * 0.0012 : l;
-    step(`drive ${l.toFixed(1)} L of ${STUFF_OF[kind]} into ${into === ctx.caster ? 'yourself' : into.name}`, 0.5 * kg * 16 + (kind === 'air' ? ATM * l / 1000 : kg * G * 1), kind === 'air' ? '½mv² + p·ΔV' : '½mv² + mgh');
-    plan.fx.push({ k: 'contents', id: into.id, op: 'add', kind, l, stuff: kind === 'water' ? bareF(it.patient?.lemma) : undefined, from: t.type === 'pool' ? { pool: t.pool.id } : t.tiles ? { tiles: t.tiles.slice(0, Math.ceil(l / 216)) } : null });
-    { // the force on the walls, outward, against what they bear
+    // what is everywhere (the air) runs in until the thing is full; a body of it is driven in, all of it
+    const endless = have === Infinity, l = endless ? Math.max(0, intoNode ? nCap - (intoNode.held || 0) : capOf(b) - heldBy(b)) : Math.min(have, room + (intoNode ? 0.05 * nCap : 0.5)), kg = kind === 'air' ? l * 0.0012 : l;
+    step(`drive ${l.toFixed(1)} L of ${STUFF_OF[kind]} into ${intoNode ? `${into === ctx.caster ? 'your' : into.name + "'s"} ${intoNode.n}` : into === ctx.caster ? 'yourself' : into.name}`, 0.5 * kg * 16 + (kind === 'air' ? ATM * l / 1000 : kg * G * 1), kind === 'air' ? '½mv² + p·ΔV' : '½mv² + mgh');
+    plan.fx.push({ k: 'contents', id: into.id, op: 'add', kind, l, stuff: kind === 'water' ? bareF(it.patient?.lemma) : undefined, held: bareF(it.patient?.lemma) || undefined, path: intoNode?.path, from: t.type === 'pool' ? { pool: t.pool.id } : t.tiles ? { tiles: t.tiles.slice(0, Math.ceil(l / 216)) } : null });
+    if (intoNode) {        // the force on the part's own walls
+      const f = ((intoNode.held || 0) + l) / nCap, P = wallPressure(Wl, f), part = `${into === ctx.caster ? 'your' : into.name + "'s"} ${intoNode.n}`;
+      say(P > Wl.burst ? `So full (${(f * 100).toFixed(0)}% of the ${nCap} L it holds), the walls of ${part} are pushed out with ${(P / 1000).toFixed(0)} kPa, more than the ${(Wl.burst / 1000).toFixed(0)} kPa they bear: it bursts, and what was in it runs into the body.` : `${cap(part)} swells with it.`);
+    } else { // the force on the walls, outward, against what they bear
       const W = wallsOf(ctx.comp), A = wallArea(bodyKg(into, ctx.comp)), f = (heldBy(b) + l) / capOf(b), P = wallPressure(W, f), who = into === ctx.caster ? 'your' : into.name + "'s";
       if (P > W.burst) say(`So full (${(f * 100).toFixed(0)}% of what it holds), the walls are pushed out with ${(P / 1000).toFixed(0)} kPa over ${A.toFixed(2)} m²: ${(P * A / 1000).toFixed(1)} kN, more than the ${(W.burst * A / 1000).toFixed(1)} kN ${who} walls bear. They give way outward: it explodes.`);
       else say(`${into === ctx.caster ? 'You swell' : into.name + ' swells'} with it${f > 1 ? `, rounded out: ${(P / 1000).toFixed(0)} kPa on the walls, ${(P * A / 1000).toFixed(1)} kN of the ${(W.burst * A / 1000).toFixed(1)} kN they bear` : ''}.`);
@@ -2062,6 +2110,15 @@ function contentsAct(ctx, t, act, step, plan) {
     return true;
   }
   // out of a body: "sanguis ex Simulācrō moveātur", "āēr ex Simulācrō", "sanguis Simulācrī effluat"
+  // out of a hollow part of a body ("aqua ex pulmōne Simulācrī moveātur"): what it holds, and only that
+  const sC = it.source ? resolve(ctx, it.source, 'move') : null;
+  const fromNode = sC?.type === 'part' ? sC.nodes.find(n => (n.held || 0) > 0) : null;
+  if (fromNode) {
+    const l = fromNode.held, who = sC.p === ctx.caster ? 'your' : sC.p.name + "'s";
+    step(`draw ${l.toFixed(2)} L of ${fromNode.heldStuff} out of ${who} ${fromNode.n}`, 200 + 0.5 * l * 16, 'a way opened, and ½mv²');
+    plan.fx.push({ k: 'contents', id: sC.p.id, op: 'out', kind: kind || 'water', l, path: fromNode.path, stuff: fromNode.heldStuff });
+    return true;
+  }
   const from = (t.type === 'part' && t.nodes?.every(n => contentKind(ctx, n.n)) ? t.p : null) || (it.source ? personAt(it.source) : null);
   if (!from || into === from) return false;
   kind = contentKind(ctx, it.patient?.lemma, from.body) || kind;

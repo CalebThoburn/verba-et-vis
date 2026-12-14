@@ -292,6 +292,41 @@ for (const [l, e] of Object.entries(D.nomina)) for (const c of e.ast?.[0]?.does 
   if (f == null) continue;
   D.vita[l] = { lose: f, mora: NUMW(c), text: c.text, cite: e.plin || null };
 }
+// ---------- what the body must be kept supplied with, read from the definitions:
+//   the stuff: "spīritus: āēr quī in sanguine per corpus movētur, sine quō animal intra sexaginta mōmenta sentīre
+//     nōn potest et intra centum octoginta mōmenta moritur" (what it lies in, and what going without it costs, when)
+//   who supplies it: "pulmō: … quae spīritum ex āere in sanguinem movet" (and from what: āēr)
+//   who moves what it lies in: "cor: … quae sanguinem per vēnās rigat"
+// The body keeps a count of how long it has gone without; supplied again, it recovers (body.js judge).
+D.store = {};
+const headOf = (x) => x?.head || x?.np?.head || (typeof x === 'string' ? x : null);
+const ppHead = (c, ps) => headOf((c.pps || []).find(q => ps.includes(q.p))?.np);
+for (const [l, e] of Object.entries(D.nomina)) for (const c of e.ast?.[0]?.does || []) {
+  const sine = (c.cost || []).filter(k => k.how === 'sine'); if (!sine.length) continue;
+  const costs = [];
+  for (const k of sine) for (const cl of k.clauses) {
+    const m = NUMW(cl); if (m == null) continue;
+    if (cl.v === 'morior') costs.push({ mora: m, die: true, text: k.text });
+    else costs.push({ mora: m, effects: effectsOf({ clauses: [cl], text: k.text }).effects, text: k.text });
+  }
+  if (!costs.length) continue;
+  const via = ppHead(c, ['in']);
+  const suppliers = [], movers = []; let from = null;
+  for (const part of bodyParts) for (const d of D.nomina[part]?.ast?.[0]?.does || []) {
+    const obj = headOf(d.obj?.[0]);
+    if (['moueo', 'fundo'].includes(d.v) && obj === l && (!via || ppHead(d, ['in']) === via)) { suppliers.push(part); from = from || ppHead(d, ['ex', 'e']); }
+    if (via && ['moueo', 'rigo'].includes(d.v) && obj === via && d.role === 'subj') movers.push(part);
+  }
+  if (!suppliers.length) continue;
+  D.store[l] = { via, from, suppliers: [...new Set(suppliers)], movers: [...new Set(movers)], costs: costs.sort((a, b) => a.mora - b.mora), cite: e.plin || null };
+}
+// hollow parts: what their definitions say is in them ("in quā cibus concoquitur") or moves through them ("per quam
+// sanguis movētur"): those, and only those, hold something, and may be filled
+D.hollow = {};
+for (const part of bodyParts) for (const d of D.nomina[part]?.ast?.[0]?.does || []) {
+  if (!['in', 'per'].includes(d.role)) continue;
+  const what = headOf(d.subj) || headOf(d.obj?.[0]); if (what && !D.hollow[part]) D.hollow[part] = what;
+}
 for (const g of ['verba', 'nomina', 'adiectiva']) for (const e of Object.values(D[g])) delete e.ast;
 fs.writeFileSync(R + 'data/definitiones.json', JSON.stringify(D));
 const n = Object.keys(D.verba).length + Object.keys(D.nomina).length + Object.keys(D.adiectiva).length;

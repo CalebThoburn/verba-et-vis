@@ -183,6 +183,38 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## Breath, blood and the organs, as the body is
+
+The organs are defined as the body works, not as Pliny thought it did. Where the two differ, the word's note in the dictionary says what Pliny believed.
+- **spīritus**: "āēr quī in sanguine per corpus movētur, sine quō animal intra sexaginta mōmenta sentīre nōn potest et intra centum octoginta mōmenta moritur". Pliny 11.38.221 has blood draw the breath with it.
+- **pulmō** moves the breath from the air into the blood. **cor** moves the blood round (*rigat*). **praecordia** (the diaphragm) is what the animal breathes with, beside the windpipe and lungs.
+- **What the build reads.** The build reads from these definitions what must be supplied (*spīritus*), what it lies in (*sanguis*), who supplies it, from what, and who moves the carrier (`D.store`).
+- **Going without.** The body counts the time it goes without, and recovers twice as fast once supplied again.
+  - The senses go at 60 s, and death comes at 180 s.
+  - It goes without when the lungs, windpipe or diaphragm are broken, when the heart is broken, when the head is under a liquid (drowning), or when the lungs are full of a liquid.
+  - Magic doing a broken part's work keeps the supply going.
+  - The HUD shows the countdown.
+- **Other organs, corrected.**
+  - The **liver** makes bile and bleeds when broken; Pliny had it pour the blood, with death in 40 s.
+  - The **gall bladder** holds bile and colours the eyes when it bursts; Pliny added death in 120 s.
+  - The **spleen** holds blood; Pliny thought it slowed runners.
+  - The **meninx** does not knit, but no longer kills in 3 s.
+  - The **throat** (*iugulum*) carries blood to the head and bleeds when cut; Pliny had it hold the breath.
+  - The **knee** is the joint of the leg; Pliny had the breath held there.
+  - A broken **heart** bleeds heavily. Torn out, it takes the anima with it, so death is at once.
+- **Killing.** *necāre* is "animam ex corpore movēre". With no part that kills at once by breaking, it tears out the part the anima dwells in.
+
+## Filling anything
+
+- **A body.** It fills as before.
+- **A hollow part of a body.** What its definition says is in it or moves through it makes it hollow: stomach, lungs, heart, gall bladder, spleen, bladder, gut, veins, windpipe, gullet. How many litres it holds is world data (`holds`).
+  - It fills to just short of bursting, and only as far as the body round it has room.
+  - Forced past what its walls bear, it bursts, and its contents run into the body.
+  - Things can be drawn back out of it (*aqua ex pulmōne … moveātur*).
+- **Anything without a hollow** is full already, of its own stuff: a stone, a bone, a door, a tree, the rock.
+  - More forced in cracks it, at the work of breaking it, and the stuff runs into the cracks.
+  - A pool or a body of liquid is full of itself: what runs into it is more of it, or is mixed in.
+
 ## Fullness, bursting, implosion and black holes
 
 How full a body is becomes a pressure on its walls, and that pressure over the walls' area is a force. Whether the walls hold depends on their strength, which is world data (compositions `walls`, the same for every body).

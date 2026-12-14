@@ -9,7 +9,7 @@ export const bare = (l) => norm(String(l || '')).replace(/[²³⁴⁵⁶⁷⁸�
 export const PRIM_V = ['moueo', 'muto', 'diuido', 'iungo', 'facio', 'dico', 'sentio', 'sum'];
 // grammar: words that are not things or doings, and need no definition
 const GRAMMAR_POS = new Set(['pron', 'dem', 'prep', 'conj', 'neg']);
-export const NUM = { unus: 1, duo: 2, tres: 3, quattuor: 4, quinque: 5, sex: 6, septem: 7, octo: 8, nouem: 9, decem: 10, uiginti: 20, triginta: 30, quadraginta: 40, quinquaginta: 50, sexaginta: 60, centum: 100 };
+export const NUM = { unus: 1, duo: 2, tres: 3, quattuor: 4, quinque: 5, sex: 6, septem: 7, octo: 8, nouem: 9, decem: 10, uiginti: 20, triginta: 30, quadraginta: 40, quinquaginta: 50, sexaginta: 60, septuaginta: 70, octoginta: 80, nonaginta: 90, centum: 100, ducenti: 200, trecenti: 300 };
 const BASIC_ADV = new Set(['non', 'celeriter', 'cito', 'leniter', 'ualde', 'fortiter', 'maxime', 'magis', 'minus', 'sursum', 'deorsum', 'procul', 'longe', 'prope', 'statim', 'nunc', 'iam', 'semper', 'diu', 'retro', 'saepe', 'deinde', 'sicut', 'ita', 'circum', 'intus', 'semel', 'bis', 'ter', 'omnino', 'intra', 'extra', 'supra', 'infra', 'circa', 'contra', 'ante', 'post']);
 const SLOT = { aliquis: true, alius: true };
 const REL = 'qui';

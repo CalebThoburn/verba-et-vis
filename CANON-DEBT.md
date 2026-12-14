@@ -39,6 +39,8 @@ Do not add to this list. When you remove one, delete its line.
 
 ## Removed (2026-12-14)
 
+- Timed deaths that a part's own breaking caused (lung, liver, gall bladder, meninx, knee, throat) where the body does not die that way. Breath is now a store read from the definitions (`D.store`).
+
 - Every place that treated *aqua* as the only liquid. These now go by the one rule of *ūmidus*, for every liquid:
   - world.js `isWater`;
   - the swimming, digging, building, fire and path checks in main.js;

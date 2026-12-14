@@ -38,7 +38,7 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
     const node = {
       n: spec.n, path, mass: spec.mass || 0, brk: spec.break || 0, bond: spec.bond || 0, d: spec.d ?? 0,
       does: (does[bare(spec.n)] || []).filter(k => O[k]), nomend: nomend.has(bare(spec.n)), offpath: !!spec.offpath, bleed: spec.bleed || 0, side: !!spec.side, fluid: !!spec.fluid, aka: spec.aka || [], note: spec.note || null,
-      material: spec.material || null, kindling: spec.kindling || 0, ignite: spec.ignite || 0,
+      material: spec.material || null, kindling: spec.kindling || 0, ignite: spec.ignite || 0, holds: spec.holds || 0, held: 0,
       broken: false, burning: 0, detached: false, children: [],
     };
     for (const p of spec.parts || []) {
@@ -54,7 +54,8 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
   // is how much of it is in the body now. Which words are held by a body, and what losing them does, is read from
   // their definitions (D.heldInBody, D.vita), never from their names.
   let fl = null; walk(root, x => { if (!fl && x.fluid) fl = x; });
-  return { root, fluid: fl?.n || null, fluidFull: fl?.mass || 5, blood: fl?.mass || 5, water: 0, air: 3, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {} };
+  return { root, fluid: fl?.n || null, fluidFull: fl?.mass || 5, blood: fl?.mass || 5, water: 0, air: 3, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {},
+    stores: D?.store || {}, matter: D?.status || {}, lack: Object.fromEntries(Object.keys(D?.store || {}).map(k => [k, 0])), hollow: D?.hollow || {} };
 }
 
 /** One body become another kind ("mūtā mē in canem"): a new body of that kind, in which every part both bodies have
@@ -79,7 +80,7 @@ export function sharedParts(a, b) {
   return out;
 }
 export function walk(node, f) { f(node); node.children.forEach(c => walk(c, f)); }
-const named = (x, n) => x.n === n || x.aka.includes(n);
+const named = (x, n) => x.n === n || x.aka?.includes(n);
 export function partsNamed(body, n, within) { const r = []; walk(within || body.root, x => { if (named(x, n) && !x.broken) r.push(x); }); return r; }
 export function byPath(body, path) { let r = null; walk(body.root, x => { if (x.path === path) r = x; }); return r; }
 /** The top-level region (caput, pectus, bracchium2...) a node belongs to. */
@@ -130,7 +131,7 @@ export function status(body) {
     if (x.n === 'auris') s.deaf++;
   });
   // what the body cannot do: the costs its parts' definitions name ("qua fracta animal loqui non potest")
-  const ef = new Set(O.filter(o => lack.has(o.key)).flatMap(o => o.def.effects || []));
+  const ef = new Set([...O.filter(o => lack.has(o.key)).flatMap(o => o.def.effects || []), ...storeCosts(body).effects]);
   if (ef.has('breathless') || O.some(o => lack.has(o.key) && o.of === 'spiro')) s.breath = false;
   if (ef.has('mute')) s.mute = true;
   if (ef.has('senseless')) { s.senseless = true; s.blind = 2; s.deaf = 2; s.mute = true; s.arms = 0; s.hands = 0; s.legs = 0; }
@@ -140,10 +141,49 @@ export function status(body) {
   if (ef.has('unnourished')) s.nourished = false;
   if (ef.has('colourless')) s.colourless = true;
   if (s.lame) s.legs = 0;
+  // going without a store: what it lacks, and how long it has left
+  s.wanting = Object.entries(body.want || {}).filter(([, w]) => w).map(([k, w]) => { const d = body.stores[k], die = d.costs.find(c => c.die); return { key: k, why: w, lack: +(body.lack[k] || 0).toFixed(1), left: die ? Math.max(0, die.mora - (body.lack[k] || 0)) : null }; });
   s.lacking = O.filter(o => lack.has(o.key)).map(o => ({ key: o.key, of: o.of, en: o.def.en, mora: o.def.mora, left: o.def.mora != null && body.since[o.key] != null ? Math.max(0, o.def.mora - (body.now - body.since[o.key])) : o.def.mora ?? null }));
   return s;
 }
 
+// ------------------------------------------------------------ what the body must be kept supplied with (D.store)
+// "spīritus: āēr quī in sanguine per corpus movētur, sine quō …": the blood must have it, its suppliers must move
+// it in ("pulmō: quae spīritum ex āere in sanguinem movet"), from what they take it from (the air: so not with the
+// head under a liquid), and what it lies in must be moved round ("cor: quae sanguinem per vēnās rigat").
+/** Does a part do its work: whole, in the body, and no officium it takes part in failing (the lung with no windpipe)? */
+function works(body, x, O) { const mine = O.filter(o => o.nodes.includes(x)); const broke = mine.filter(o => !o.def.present); return (!ruined(body, x, false) || (broke.length > 0 && broke.every(o => supplied(body, o.key)))) && !mine.some(o => lacks(body, o)); }     // magic doing a broken part's work counts
+/** Is the body supplied with this stuff now? What is missing, or null. env.inLiquid: the head is under a liquid. */
+export function storeWant(body, k, env = {}) {
+  const d = body.stores?.[k]; if (!d) return null;
+  const O = officia(body), parts = (ns) => { const r = []; walk(body.root, x => { if (ns.some(n => named(x, n))) r.push(x); }); return r; };
+  const sup = parts(d.suppliers);
+  if (!sup.some(x => works(body, x, O))) return `${d.suppliers.join(', ')}: ${sup.length ? 'not doing its work' : 'gone'}`;
+  // a supplier filled with something other than what it takes the store from (a lung full of water) takes in none
+  if (d.from && sup.filter(x => works(body, x, O)).every(x => x.heldStuff && (body.matter[x.heldStuff] || 'liquid') !== (body.matter[d.from] || 'gas') && x.held >= 0.5 * (x.holds || x.mass))) return `${d.suppliers.join(', ')}: full of ${sup.find(x => x.heldStuff)?.heldStuff}, with no ${d.from} in it`;
+  if (d.from && env.inLiquid) return `no ${d.from} to take it from: the head is under a liquid`;
+  if (d.via && d.via === body.fluid && body.blood <= 0.05) return `no ${d.via} to carry it`;
+  if (d.movers?.length && !parts(d.movers).some(x => works(body, x, O))) return `${d.movers.join(', ')}: the ${d.via} is not moved`;
+  return null;
+}
+/** Count the time the body goes without each store; supplied again, it recovers twice as fast. */
+function runStores(body, now, env) {
+  const dt = Math.max(0, Math.min(1, now - (body.storeT ?? now))); body.storeT = now;
+  body.want = {};
+  for (const k of Object.keys(body.stores || {})) {
+    const w = storeWant(body, k, env); body.want[k] = w;
+    body.lack[k] = w ? (body.lack[k] || 0) + dt : Math.max(0, (body.lack[k] || 0) - 2 * dt);
+  }
+}
+/** What going without a store has done so far: { effects, death } (the costs its definition names, by their times). */
+function storeCosts(body) {
+  const ef = new Set(); let death = null;
+  for (const [k, d] of Object.entries(body.stores || {})) for (const c of d.costs) {
+    if ((body.lack?.[k] || 0) < c.mora) continue;
+    if (c.die) death ||= `${k}: sine ${c.text}${d.cite ? ` (Plin. ${d.cite})` : ''}`; else (c.effects || []).forEach(e => ef.add(e));
+  }
+  return { effects: ef, death };
+}
 /** Has the body lost what its stuffs' definitions say it cannot live without? (sanguis: "cuius dīmidiō ex corpore
  *  mōtō animal moritur", Plin. 11.38.221: half the blood out, the body dies). The cause, or null. */
 export function bledOut(body) {
@@ -156,9 +196,11 @@ export function bledOut(body) {
   return null;
 }
 /** Judge the body at this moment: what it goes without, and whether that has killed it yet. */
-export function judge(body, now) {
+export function judge(body, now, env = {}) {
   body.now = now;
   if (body.dead) return body;
+  runStores(body, now, env);
+  { const c = storeCosts(body).death; if (c) { body.dead = true; body.cause = c; return body; } }
   const v = bledOut(body); if (v) { body.dead = true; body.cause = v; return body; }
   if (body.root.children.some(r => r.detached && (r.n === 'caput' || r.n === 'collum'))) { body.dead = true; body.cause = 'beheaded'; return body; }
   for (const o of officia(body)) {
@@ -176,6 +218,7 @@ export function judge(body, now) {
 /** Would this body be dead as it is now? (Used to undo a death that a ward answered.) */
 export function lethal(body, now = body.now) {
   if (bledOut(body)) return true;
+  if (storeCosts(body).death) return true;
   if (body.root.children.some(r => r.detached && (r.n === 'caput' || r.n === 'collum'))) return true;
   return officia(body).some(o => o.def.mora != null && lacks(body, o, now) && now - (body.since[o.key] ?? now) >= o.def.mora);
 }
@@ -230,7 +273,7 @@ export function heal(body) {
   let cost = 0;
   walk(body.root, x => { if (x.broken && !x.nomend && !detachedAbove(body, x)) { cost += x.brk + x.bond; x.broken = false; x.torn = false; } x.burning = 0; });
   cost += body.bloodLoss * 20000;
-  body.blood = body.fluidFull || 5; body.air = Math.max(body.air ?? 3, 3); body.bloodLoss = 0; body.since = {}; body.purged = false;
+  body.blood = body.fluidFull || 5; body.air = Math.max(body.air ?? 3, 3); body.bloodLoss = 0; body.since = {}; body.purged = false; for (const k of Object.keys(body.lack || {})) body.lack[k] = 0;
   return cost;
 }
 export function healCost(body) {
@@ -260,7 +303,7 @@ export function serialize(body) {
   const tn = [];
   walk(body.root, x => { if (x.broken) b.push(x.path); if (x.torn) tn.push(x.path); if (x.burning > 0) f.push(x.path); if (x.detached) dt.push(x.path); });
   const sp = {}; for (const [k, t] of Object.entries(body.supply)) if (t > body.now) sp[k] = +(t - body.now).toFixed(1);
-  return { b, f, dt, tn, bl: +body.blood.toFixed(2), bw: +(body.water || 0).toFixed(2), ba: +(body.air ?? 3).toFixed(2), d: body.dead ? 1 : 0, l: body.laughing ? 1 : 0, sp, pg: body.purged ? 1 : 0 };
+  return { b, f, dt, tn, bl: +body.blood.toFixed(2), bw: +(body.water || 0).toFixed(2), ba: +(body.air ?? 3).toFixed(2), d: body.dead ? 1 : 0, l: body.laughing ? 1 : 0, sp, pg: body.purged ? 1 : 0, lk: Object.fromEntries(Object.entries(body.lack || {}).map(([k, v]) => [k, +v.toFixed(1)])) };
 }
 /** Apply a remote body state; reports what newly happened so the observer can show it. */
 export function deserialize(body, s) {
@@ -274,5 +317,6 @@ export function deserialize(body, s) {
   });
   body.blood = s.bl; if (s.bw != null) body.water = s.bw; if (s.ba != null) body.air = s.ba; body.dead = !!s.d; body.laughing = !!s.l; body.purged = !!s.pg;
   body.supply = {}; for (const [k, t] of Object.entries(s.sp || {})) body.supply[k] = body.now + t;
+  if (s.lk) body.lack = { ...(body.lack || {}), ...s.lk };
   return { newlyDetached, died, revived };
 }
