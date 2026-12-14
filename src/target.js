@@ -102,7 +102,7 @@ export function viewOf(ctx, p) {
   return { x0: c.x - sz.w / 2, y0: c.y - sz.h / 2, w: sz.w, h: sz.h };
 }
 export function inView(ctx, p, pos) { const v = viewOf(ctx, p); return !!pos && pos.x >= v.x0 && pos.x <= v.x0 + v.w && pos.y >= v.y0 && pos.y <= v.y0 + v.h; }
-export const MOTION = ['move', 'push', 'pull', 'raise', 'fall', 'throw', 'detach', 'flow', 'create'];
+export const MOTION = ['move', 'push', 'pull', 'raise', 'fall', 'throw', 'detach', 'flow', 'create', 'walk', 'jump'];
 /** How well the candidate stands where a phrase puts it: 3 if it does, 1 if near enough to be meant, -1 if not.
  *  in/ex: inside it (a part of a body, a thing lodged in it, buried, under water); ad, prope: beside it;
  *  super/suprā, sub/īnfrā: above, below; ante, post, trāns: on the speaker's side of it, or the far side;

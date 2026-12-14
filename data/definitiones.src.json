@@ -61,6 +61,8 @@
   "traho": { "n": 1, "d": ["aliquid ad sē movēre"] },
   "pello": { "n": 1, "d": ["aliquid ab sē movēre"] },
   "cado": { "n": 1, "d": ["deōrsum movērī"] },
+  "ambulo": { "n": 5, "d": ["crūribus movērī"] },
+  "salio": { "n": 5, "d": ["crūribus sursum movērī"] },
   "volo": { "n": 1, "d": ["per aerem movērī"] },
   "sto": { "n": 1, "d": ["nōn movērī"] },
   "curro": { "n": 1, "d": ["celeriter movērī"] },

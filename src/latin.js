@@ -559,6 +559,7 @@ export class Lexicon {
         if (b === 'sum' || b === 'fio' || b === 'possum') { e.defd = true; continue; }
         const d = D.verba[b];
         if (basic) { e.defd = true; e.basic = true; e.act = BASIC_ACT[b] || null; e.acts = e.act ? [[e.act]] : null; continue; }
+        if (d) { const o0 = d.opts?.[0]?.[0]?.op; e.defVoice = o0?.voice || null; e.defObj = o0?.obj?.slot ? 'slot' : o0?.obj?.l || null; }
         if (d) { e.defd = true; const acts = D.acts[b]; e.acts = Array.isArray(acts) ? acts.filter(o => o.every(Boolean)) : null; e.act = e.acts?.[0]?.[0] || null; if (!e.act) { delete e.act; e.realm = e.realm || 'relation'; } continue; }
         if (e.act || e.state) { e.undefined = true; delete e.act; delete e.state; }
         else e.undefined = true;
@@ -838,7 +839,7 @@ function hint(lex, a, want) {
   }
   return '';
 }
-export const INVERSE = { flow: 'stanch', stanch: 'flow', move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'stop', fall: 'stop', push: 'stop', pull: 'stop', throw: 'stop', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
+export const INVERSE = { walk: 'stop', jump: 'stop', flow: 'stanch', stanch: 'flow', move: 'stop', open: 'close', close: 'open', burn: 'extinguish', extinguish: 'burn', heat: 'cool', cool: 'heat', freeze: 'heat', kill: 'heal', heal: 'kill', repair: 'break', break: 'repair', raise: 'stop', fall: 'stop', push: 'stop', pull: 'stop', throw: 'stop', light: 'darken', detach: 'repair', stop: 'move', join: 'detach' };
 
 /** Where each preposition puts a thing, by the case it takes. With the accusative a place it goes to; with the
  *  ablative a place it is at; ex/ē, ab/ā, dē (and extrā) a place it comes out of, away from, down from. */

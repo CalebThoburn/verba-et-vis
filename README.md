@@ -102,6 +102,23 @@ Every preposition says where. With a verb of motion the accusative is where the 
 - **What came from a thing is still its own (the genitive).** A heart torn out is still *cor simulacrī*, a plank of a broken door is the door's, and a log is its tree's.
 - **What the words name but is gone is made again,** where it belongs. *cor simulacrī* when the simulacrum has none makes a new heart in its body first. Flesh comes only out of nothing, at E = mc².
 
+## Only the definition decides
+
+What a verb does, and what a ward watches for, comes from the definition the player reads, through its basic act. Nothing comes from an English gloss.
+- ***cadere*, "deōrsum movērī", is moving downward.** *sī simulācrum cadat* fires while the dummy is coming down, not when it lands. By the same definition, the way down from a jump is falling too.
+- **The other movement verbs read the same way:**
+  - *surgere/volāre* (upward) is rising;
+  - *movērī* is moving;
+  - *stāre*, "nōn movērī", is keeping still.
+- **Watching another thing:** a ward on a verb that acts on something else watches that thing's state.
+- ***dēsinere* stops only the motion the verb names.** *dēsine cadere* takes away downward motion only. A jump keeps rising and slows as it would; for 1.5 s the jumper cannot come down. *dēsine movērī* stops all motion.
+- ***ambulāre*, "crūribus movērī", and *salīre*, "crūribus sursum movērī", move a thing by its own legs.**
+  - It needs legs that work. A stone "has no legs". A leg named (*crūs simulacrī ambulet*) means its body.
+  - *ambulā ad iānuam* walks there at the body's own pace.
+  - *salī* springs 1.2 m, or 0.45 m on one leg, and only from the ground.
+  - With no one named, it is the speaker.
+  - As ward conditions, they mean moving along, or up, while one has legs.
+
 ## Joined and nested
 
 A thing can be *nested* in another, like a stone in a pouch or a heart lodged in someone else's breast, without being part of it. Or it can be *joined* to it:

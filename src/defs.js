@@ -65,6 +65,7 @@ function segment(run, firstCase) {
     const a = known.find(okCase) || known[0] || cands.find(okCase) || cands[0];
     if (!a) return null;
     const np = { head: bare(a.lemma), pos: a.pos, case: a.case && a.case !== 'any' ? a.case : (wantCase || 'any'), num: a.num, gen: a.gen, adjs: [], gens: [], nums: [], w: t.w, combos: cands.filter(x => x.lemma === a.lemma && (x.case === a.case || !wantCase)).map(x => ({ case: x.case === 'any' ? (wantCase || 'any') : x.case, num: x.num, gen: x.gen })) };
+    Object.defineProperty(np, 'cases', { value: new Set(cands.filter(x => x.lemma === a.lemma).map(x => x.case)), enumerable: false });
     if (NUM[bare(a.lemma)]) { np.nums.push(NUM[bare(a.lemma)]); np.numOnly = true; }
     return np;
   };
@@ -176,6 +177,9 @@ function clause(toks, mood, ctx = {}) {
       else if (mood === 'inf' && passiveLike && !c.subj && !ctx.finite) c.subj = np;     // acc + inf: "aliquid apud se esse"
       else c.obj.push(np);
     }
+    // a form that is dative or ablative: with a verb that gives or joins to someone it is the dative; with any other,
+    // the ablative, the means ("crūribus movērī": moved by the legs)
+    else if (np.case === 'dat' && !['iungo', 'dico', 'do'].includes(c.v) && np.cases?.has('abl')) { np.case = 'abl'; (c.abl ||= []).push(np); }
     else if (np.case === 'dat') c.dat = np;
     else if (np.case === 'abl') (c.abl ||= []).push(np);
     else if (np.case === 'gen') { const host = c.obj[c.obj.length - 1] || c.subj; if (host) host.gens.push(np); else throw new Error(`genitive "${np.w}" belongs to nothing`); }
@@ -392,6 +396,7 @@ export function actOf(op) {
       if (to && L(to.a) === 'ostium') return 'close';
       if (L(op.obj) === 'claustrum' && has('retro')) return 'open';
       if (op.manner && ['aqua', 'umor'].includes(L(op.manner))) return 'flow';
+      if (op.abl && ['crus', 'pes'].includes(L(op.abl))) return has('sursum') ? 'jump' : 'walk';   // moved by means of legs
       if (has('sursum') || (via && L(via.a) === 'aer')) return 'raise';
       if (has('deorsum')) return 'fall';
       if (has('celeriter') && L(op.obj) === 'res' && to) return 'strike';

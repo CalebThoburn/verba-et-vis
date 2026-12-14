@@ -228,8 +228,17 @@ function personFx(p, f, from) {
     case 'burn': { const n = byPath(p.body, f.path); if (n) n.burning = 6; break; }
     case 'extinguish': walk(p.body.root, n => n.burning = 0); break;
     case 'heal': healBody(p.body); break;
-    case 'vel': p.vx = f.vx; p.vy = f.vy * VSCALE; p.onGround = false; if (f.stop) { p.vx = 0; p.vy = 0; p.fallY = p.y; if (f.hold) p.holdT = f.hold; } p.knock = 0.5; break;
+    case 'vel': p.vx = f.vx; p.vy = f.vy * VSCALE; p.onGround = false; if (f.stop) { p.vx = 0; p.vy = 0; p.fallY = p.y; if (f.hold) p.holdT = f.hold; }
+ p.knock = 0.5; break;
+    // the magic stops only the motion the words name: "dēsine cadere" stops moving downward, not a jump's rise
+    case 'halt':
+      if (f.dir === 'down') { p.vy = Math.min(p.vy, 0); p.fallY = p.y; }
+      else if (f.dir === 'up') p.vy = Math.max(p.vy, 0);
+      else { p.vx = 0; p.vy = 0; p.fallY = p.y; }
+      if (f.hold) p.holdT = f.hold;
+      break;
     case 'stun': p.stunT = f.t; break;
+    case 'walk': p.walkT = f.t; p.walkDir = f.dir; p.walkTo = f.to; p.face = f.dir; break;    // their own legs carry them
     case 'turn': p.face = -(p.face || 1); break;
     case 'sleep': p.stunT = Math.max(p.stunT, f.t); p.asleepT = time + f.t; bubble(p.id, 'z z z…'); break;
     case 'impact': { let J = f.J; const ab = Math.min(p.ward, J); p.ward -= ab; J -= ab; if (J > 0) impact(p.body, f.region, J, f.cause); break; }
@@ -243,7 +252,8 @@ function personFx(p, f, from) {
     case 'lose': { const n = byPath(p.body, f.path); if (n) walk(n, x => { x.torn = false; }); break; }
     case 'glide': p.glide = { from: { x: p.x, y: p.y }, to: { x: f.to.x - p.w / 2, y: f.to.y - p.h / 2 }, t0: time, dur: f.dur }; p.vx = 0; p.vy = 0; break;
   }
-  if (['vel', 'glide'].includes(f.op)) p.events.move = time;
+  if (['vel', 'glide', 'walk'].includes(f.op)) p.events.move = time;
+  if (f.op === 'halt') p.events.halt = time;
   if (['impact', 'break', 'detach'].includes(f.op)) { p.events.hit = time; if (p.asleepT > time) { p.asleepT = 0; p.stunT = 0; } }   // struck awake
   if (f.op === 'stun') p.events.fall = time;
   if (f.op === 'detach' && !was) { const pose = poseOf(p, time), look = lookOf(p); f.paths.forEach(path => { const n = byPath(p.body, path); if (n) limbFalls(p, n, pose, look); }); }
@@ -783,10 +793,18 @@ function collides(x, y, w, h) {
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (world.solid(tx, ty)) return true;
   return false;
 }
+/** Walking by the magic ("ambulet"): which way the legs go this frame, 0 once there or the time is up. */
+function legWalk(p, dt) {
+  p.walkT -= dt;
+  const c = p.x + p.w / 2;
+  if (p.walkT <= 0 || (p.walkTo != null && Math.abs(p.walkTo - c) < 6) || !bodyStatus(p.body).legs) { p.walkT = 0; return 0; }
+  return p.walkDir;
+}
 function moveBody(p, dt, grav = GAME_G) {
-  // held where the magic stopped them ("dēsine cadere"): no falling until it lets go; the fall counts from here
-  if (p.holdT > 0) { p.holdT -= dt; p.vy = Math.min(p.vy, 0); grav = 0; p.fallY = p.y; }
-  p.vy = Math.min(p.vy + grav * dt, 900);
+  // held where the magic stopped them ("dēsine cadere"): no moving downward until it lets go. Moving up is not
+  // falling: a jump still rises and slows as it would, and stops at its top instead of coming down
+  if (p.holdT > 0) { p.holdT -= dt; p.vy = Math.min(p.vy + grav * dt, 0); p.fallY = Math.min(p.fallY ?? p.y, p.y); }
+  else p.vy = Math.min(p.vy + grav * dt, 900);
   // horizontal with auto step-up of one tile
   let nx = p.x + p.vx * dt;
   if (collides(nx, p.y, p.w, p.h)) {
@@ -821,6 +839,7 @@ function updateMe(dt) {
   const speed = 150 * (st.legs === 2 ? 1 : st.legs === 1 ? 0.55 : st.paralysed ? 0 : 0.25) * (p.vis < room.vis * 0.1 ? 0.6 : 1) * (st.swift ? 1.25 : 1);   // Plin. 11.37.205: the spleen hinders running
   let ax = 0;
   if (p.stunT <= 0 && !st.senseless) { if (keys.has('a') || keys.has('arrowleft')) ax -= 1; if (keys.has('d') || keys.has('arrowright')) ax += 1; }
+  if (!ax && p.walkT > 0 && p.stunT <= 0 && !st.senseless) ax = legWalk(p, dt);
   if (p.knock > 0 && !p.onGround) { /* flying from a spell: keep momentum */ }
   else p.vx = ax * speed + (p.onGround ? 0 : p.vx * 0) ;
   if (ax && !st.stiff) p.face = ax;                 // Plin. 11.37.177: a broken neck no longer turns to look about
@@ -909,6 +928,7 @@ function updateDummy(p, dt) {
   if (p.body.dead) { p.deadT -= dt; if (p.deadT <= 0) respawn(p); return; }
   if (bodyClock(p) || glide(p)) return;
   p.castT = 0; p.vx *= p.onGround ? 0.8 : 1; p.stunT = Math.max(0, (p.stunT || 0) - dt);
+  if (p.walkT > 0 && p.stunT <= 0) { const a = legWalk(p, dt); if (a) p.vx = a * 150 * (bodyStatus(p.body).legs === 2 ? 1 : 0.55); }
   if (p.onGround) p.fallY = p.y;
   const { landed } = moveBody(p, dt);
   if (!p.onGround && p.vy < 0) p.fallY = Math.min(p.fallY, p.y);

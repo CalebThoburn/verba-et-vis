@@ -46,7 +46,20 @@ export const HAND_KIND = {
   loquor: 'speak', dico: 'speak', inquam: 'speak', aio: 'speak', clamo: 'speak', voco: 'speak', uoco: 'speak', video: 'see', uideo: 'see', aspicio: 'see', conspicio: 'see', specto: 'see', cerno: 'see', audio: 'hear', dormio: 'sleep',
 };
 const bare = (l) => String(l || '').normalize('NFKD').replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '').toLowerCase().replace(/v/g, 'u').replace(/j/g, 'i');
+// what a ward watches for is what the verb's definition says, read from its basic act:
+//   the thing itself moves (passive "movērī", or no object): cadere "deōrsum movērī" is moving downward (not landing)
+const SELF_KIND = { fall: 'descend', raise: 'rise', jump: 'jump', walk: 'walk', move: 'go', pull: 'approach', push: 'depart', stop: 'still', turn: 'turn', sleep: 'sleep', kill: 'die', flow: 'flow', heat: 'warm', light: 'shine', speak: 'speak' };
+//   it does a fixed thing (morī "animam … mittere", lūcēre "lūcem facere", loquī "verba dīcere")
+const FIXED_KIND = { kill: 'die', light: 'shine', speak: 'speak', strike: 'hit', heat: 'warm' };
+//   it acts on something: the state of that thing is watched (null), except a blow, felt by what is struck
+const OBJ_KIND = { strike: 'hit', heat: 'warm' };
 export function verbKind(lex, lemma) {
+  const e = lex?.entries.get(lemma), first = e?.defd ? e.acts?.[0]?.[0] : null;
+  if (first) {
+    const map = e.defVoice === 'pas' || !e.defObj ? SELF_KIND : e.defObj === 'slot' ? OBJ_KIND : FIXED_KIND;
+    if (first in map) return map[first];
+    if (e.defObj === 'slot' && first !== 'sense') return null;
+  }
   const hk = bare(lemma); if (hk in HAND_KIND) return HAND_KIND[hk];
   // every other verb's watch was settled when the vocabulary was made (tools/assign_meanings.mjs), from its Latin first
   return lex?.entries.get(lemma)?.watch ?? null;
@@ -189,7 +202,9 @@ function kindValue(b, ctx) {
     case 'wake': return p ? !p.body.dead && !((p.stunT || 0) > 0) : null;
     case 'stand': return p ? !p.body.dead && !(p.stunT > 0) && p.onGround && Math.abs(p.vx || 0) < 10 : null;
     case 'lie': return p ? !!p.body.dead || (p.stunT || 0) > 0 : null;
-    case 'jump': case 'rise': return p ? !p.body.dead && !p.onGround && (p.vy || 0) < -40 : null;
+    case 'jump': return p ? !p.body.dead && st.legs > 0 && !p.onGround && (p.vy || 0) < -40 : null;     // up, by the legs
+    case 'rise': return p ? !p.body.dead && !p.onGround && (p.vy || 0) < -40 : null;
+    case 'walk': return p ? !p.body.dead && st.legs > 0 && p.onGround && Math.abs(p.vx || 0) > 30 : null;     // along, by the legs
     case 'descend': return p ? !p.onGround && (p.vy || 0) > 40 : null;
     case 'swim': return p ? inTile(p, 26, 'aqua') : null;
     case 'sink': return p ? inTile(p, 4, 'aqua') : null;

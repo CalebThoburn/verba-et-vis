@@ -4,7 +4,7 @@
 //   "ianua clausa non est"  -> slide the bolt 3 cm, swing the door     (~5 J of work)
 import { TILE, TILE_M, W, H, M, MAT } from './world.js';
 import { joined, massAt, kgText } from './links.js';
-import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable } from './body.js';
+import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable, status as bodyStatus } from './body.js';
 import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView } from './target.js';
 
 export const G = 9.81;
@@ -184,8 +184,13 @@ function castOne(ctx) {
   let t = ctx.presetTarget ? refresh(ctx, ctx.presetTarget) : resolve(ctx, intent.patient, intent.action);
   // "cor simulacrī" when the simulacrum has no heart: the words name it, so the magic makes it, in its body
   if ((!t || t.type === 'none') && intent.patient?.poss && intent.action !== 'create') t = regrowPart(ctx, intent.patient, step, plan) || t;
+  // "ambulā", "salī" with no one named: the speaker's own legs (harmless, unlike "dormī")
+  if ((!t || t.type === 'none') && !intent.patient && !intent.agent && ['walk', 'jump'].includes(intent.action)) {
+    t = { type: 'person', p: ctx.caster, pos: center(ctx.caster), desc: 'yourself' }; say('No one is named: it is the speaker who goes.');
+  }
   if (!t || t.type === 'none') {
     const np = intent.patient, e = np && lex.entries.get(np.lemma);
+    if (np && ['walk', 'jump'].includes(intent.action) && !['person', 'enemy'].includes(e?.ref)) { plan.base = 0; plan.ok = false; say(`There is no ${np.lemma} here, and the magic will not make one to walk: ${intent.action === 'walk' ? 'ambulāre' : 'salīre'} is to be moved by one's own legs.`); return finish(plan, ctx); }
     if (np && np.pos !== 'dem' && (!np.poss || resolve(ctx, np.poss, 'use').type !== 'none') && e && e.absent !== 'abstract' && (e.ref || e.absent === 'thing' || e.pos === 'N')) {
       createThing(ctx, np, intent.action, step, plan);
       plan.base = plan.ok ? plan.steps.reduce((s, x) => s + x.J, 0) : 0;
@@ -221,6 +226,11 @@ function castOne(ctx) {
 
   // "movē lapidem ad hostem", "saxum in aquam movētur": the thing is carried where the words say
   if (!o.instrument && (intent.goal || intent.source) && (['move', 'push', 'pull', 'raise', 'fall'].includes(act) || (act === 'detach' && (intent.goal || t.type !== 'part'))) && placeAct(ctx, t, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); if (!plan.steps.length && plan.ok) say('Nothing needs to change: the words are already true.'); return finish(plan, ctx); }
+  if (['walk', 'jump'].includes(act) && t.type !== 'person') {
+    if (t.type === 'part') { const q = { type: 'person', p: t.p, pos: personPos(ctx, t.p), desc: t.p === ctx.caster ? 'you' : t.p.name }; plan.notes.push(`${cap(t.desc)} is joined to ${q.desc === 'you' ? 'you' : q.desc}: the body is what walks.`); personAct(ctx, q, act, step, plan, o); }
+    else { plan.ok = false; plan.notes.push(`${cap(t.desc)} has no legs: ${act === 'walk' ? 'ambulāre' : 'salīre'} is to be moved by the legs.`); }
+    plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx);
+  }
   // moving moves whatever is joined: a head its body, a rooted tree the land (links.js). Nothing is torn free.
   if (!o.instrument && ['move', 'push', 'pull', 'raise', 'fall', 'turn'].includes(act) && moveJoined(ctx, t, act, step, plan, o)) { plan.base = plan.steps.reduce((s, x) => s + x.J, 0); return finish(plan, ctx); }
   // a broken part's work, done by the magic in its place: "sanguis meus fluat" when the heart is broken
@@ -233,7 +243,7 @@ function castOne(ctx) {
   } else {
     const n0 = plan.notes.length, s0 = plan.steps.length, f0 = plan.fx.length;
     handler(ctx, t, act, step, plan, o);
-    if (!plan.ok && plan.steps.length === s0 && t.type !== 'energy') {
+    if (!plan.ok && plan.steps.length === s0 && t.type !== 'energy' && !(t.type === 'person' && ['walk', 'jump'].includes(act))) {
       plan.notes.length = n0; plan.fx.length = f0;
       physical(ctx, t, act, step, plan, o);
     }
@@ -1090,19 +1100,46 @@ function personAct(ctx, t, act, step, plan, o) {
       fx('break', { paths: bones.map(b => b.path), cause: `shattered ${by}` });
       return;
     }
+    // ambulāre "crūribus movērī", salīre "crūribus sursum movērī": moved by their own legs, so they must have legs
+    case 'walk': case 'jump': {
+      const st = bodyStatus(p.body);
+      const Who = self ? 'You' : cap(t.desc);
+      if (!st.legs || st.paralysed || st.senseless) { plan.ok = false; plan.notes.push(`${Who} ${self ? 'have' : 'has'} no legs that move: ${act === 'walk' ? 'ambulāre' : 'salīre'} is to be moved by the legs ("crūribus ${act === 'jump' ? 'sursum ' : ''}movērī").`); return; }
+      const v = 150 / PXM * (st.legs === 2 ? 1 : 0.55);                     // a walking pace: what the player's legs do
+      if (act === 'jump') {
+        if (!p.onGround) { plan.ok = false; plan.notes.push(`${Who} ${self ? 'are' : 'is'} off the ground: legs have nothing to spring from.`); return; }
+        const h = st.legs === 2 ? 1.2 : 0.45, u = Math.sqrt(2 * G * h);
+        step(`spring ${m} kg ${h} m up by the legs`, 0.5 * m * u * u, '½mv² = mgh');
+        fx('vel', { vx: p.vx || 0, vy: -u * PXM, legs: true }); return;
+      }
+      let goalX = ctx.cursor?.x ?? center(p).x + (p.face || 1) * 3 * PXM;
+      if (ctx.intent?.goal) { const g = resolveNP(ctx, ctx.intent.goal, 'move'); if (g && g.type !== 'none' && g.pos) goalX = g.pos.x; }
+      const dx = goalX - center(p).x, dist = Math.min(12, Math.max(1, Math.abs(dx) / PXM)), dir = Math.sign(dx) || p.face || 1;
+      step(`set ${m} kg walking at ${v.toFixed(1)} m/s by the legs, and stop again`, m * v * v, '½mv², twice');
+      fx('walk', { dir, t: dist / v, to: goalX }); return;
+    }
     case 'raise': step(`lift ${m} kg 2.4 m`, m * G * 2.4, 'mgh — gravity does the rest'); fx('vel', { vx: 0, vy: -Math.sqrt(2 * G * 2.4) * PXM }); return;
     case 'fall': step('knock the legs from under them', 20, 'a small shove at the knee'); fx('stun', { t: 1.5 }); return;
     case 'push': case 'detach': step(`hurl ${m} kg at 8 m/s`, 0.5 * m * 64, '½mv²'); fx('vel', { vx: away * 8 * PXM, vy: -2 * PXM }); return;
     case 'pull': step(`drag ${m} kg toward you at 8 m/s`, 0.5 * m * 64, '½mv²'); fx('vel', { vx: -away * 8 * PXM, vy: -2 * PXM }); return;
     case 'move': { const dir = Math.sign(ctx.cursor.x - t.pos.x) || 1; step(`move ${m} kg at 6 m/s`, 0.5 * m * 36, '½mv²'); fx('vel', { vx: dir * 6 * PXM, vy: -1.5 * PXM }); return; }
     case 'stop': {
-      // stopped falling: their momentum is taken away and they are held up a moment (mg for 1.5 s: no work, only the holding)
-      const v2 = ((p.vx || 0) / PXM) ** 2 + ((p.vy || 0) / PXM) ** 2, falling = !p.onGround && (p.vy || 0) > 0;
-      const base = ctx.intent?.baseAction;
-      if (!v2 && !falling && !['fall', 'raise'].includes(base)) { plan.notes.push(`${cap(t.desc)} is not moving: still already.`); return; }
-      step('take away their momentum', 0.5 * m * v2, '½mv²');
-      if (falling || base === 'fall') { step('hold them up for 1.5 s', 0.5 * m * (G * 1.5) ** 2 * 0.02, 'a little of ½m(gt)², the rest is borne, not spent'); plan.notes.push(`${self ? 'You stop' : p.name + ' stops'} falling, held in the air a moment; the fall counts from there.`); }
-      fx('vel', { vx: 0, vy: 0, stop: true, hold: falling || base === 'fall' ? 1.5 : 0 }); return;
+      // what stops is the motion the stopped verb's definition names: cadere "deōrsum movērī" is motion downward,
+      // so only that is taken away (a jump's rise is not falling); surgere "sursum movērī" upward; movērī all of it
+      const base = ctx.intent?.baseAction, PX = (v) => (v || 0) / PXM;
+      const dir = base === 'fall' ? 'down' : base === 'raise' ? 'up' : 'all';
+      const vy = PX(p.vy), vx = PX(p.vx);
+      const v2 = dir === 'down' ? Math.max(0, vy) ** 2 : dir === 'up' ? Math.min(0, vy) ** 2 : vx * vx + vy * vy;
+      const who = self ? 'You' : p.name;
+      if (dir === 'all' && !v2) { plan.notes.push(`${cap(t.desc)} is not moving: still already.`); return; }
+      if (v2) step(`take away their ${dir === 'down' ? 'downward ' : dir === 'up' ? 'upward ' : ''}momentum`, 0.5 * m * v2, '½mv²');
+      if (dir === 'down') {
+        step('bear them up for 1.5 s', 0.5 * m * (G * 1.5) ** 2 * 0.02, 'a little of ½m(gt)², the rest is borne, not spent');
+        plan.notes.push(p.onGround ? `${who} ${self ? 'are' : 'is'} not falling now; for 1.5 s ${self ? 'you' : 'they'} will not move downward.`
+          : vy > 0 ? `${who} ${self ? 'stop' : 'stops'} falling and ${self ? 'are' : 'is'} borne up 1.5 s; the fall counts from there.`
+          : `${who} ${self ? 'are' : 'is'} rising, not falling: the rise goes on, and for 1.5 s ${self ? 'you' : 'they'} will not come down.`);
+      } else if (dir === 'up' && !v2) plan.notes.push(`${who} ${self ? 'are' : 'is'} not moving upward.`);
+      fx('halt', { dir, hold: dir === 'down' ? 1.5 : 0 }); return;
     }
     case 'burn': {
       const tun = partsNamed(p.body, 'tunica')[0], hair = partsNamed(p.body, 'capillus')[0];
