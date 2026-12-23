@@ -5,7 +5,7 @@
 import { TILE, TILE_M, W, H, M, MAT, LIQUID_OF } from './world.js';
 import { joined, massAt, kgText } from './links.js';
 import { partsNamed, healCost, walk, layeredCost, regionOf, byPath, mendCost, failing, unmendable, status as bodyStatus, buildBody, sharedParts } from './body.js';
-import { resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M, stateMatch, wherePhrases, isWhere } from './target.js';
+import { cmpHolds, resolve as resolveNP, rank as rankNP, refOf, doorCenter, personPos, inside as insideOf, extentOf, placeFit, inView, gapM, NEAR_M, stateMatch, wherePhrases, isWhere } from './target.js';
 
 export const G = 9.81;
 export const ETA = 0.25;                 // a body turns food into work at ~25%
@@ -112,7 +112,7 @@ function castAct(ctx) {
   if ((it0.such || where.length) && np && !ctx.presetTarget) {
     const st = it0.such, word = it0.suchWord || it0.verb;
     const all = rankNP(ctx, np, st || 'use');
-    const fits = all.filter(c => (!st || stateMatch(c, st, ctx) === true) && where.every(w => isWhere(ctx, c, w)));
+    const fits = all.filter(c => (it0.cmp ? cmpHolds(ctx, c, it0.cmp, all) : (!st || stateMatch(c, st, ctx) === true)) && where.every(w => isWhere(ctx, c, w)));
     const said = [st ? word : null, ...where.map(w => w.adv ? (it0.words || []).find(x => x.analyses?.some(a => a.pos === 'adv' && a.role === w.adv))?.word || w.adv : `${w.rel === 'away' ? 'away from' : w.rel === 'not-in' ? 'out of' : w.rel === 'at' ? 'at' : w.rel} ${w.np.name || (w.np.self ? 'you' : w.np.lemma)}`)].filter(Boolean).join(', ');
     if (fits.length >= (np.num === 'pl' ? 2 : 1)) {
       const plan = { steps: [], fx: [], notes: [...it0.notes, `${cap(fits[0].desc)} is ${said}: such ${/^[aeiou]/.test(np.lemma) ? 'an' : 'a'} ${np.lemma} is in the world, so the words are true already.`], targetDesc: fits[0].desc, targetPos: fits[0].pos, wardOf: null, ok: true, base: 0 };
@@ -1293,7 +1293,7 @@ function tileAct(ctx, t, act, step, plan, o) {
 
 // ------------------------------------------------------------ people
 function personAct(ctx, t, act, step, plan, o) {
-  const p = t.p, self = p === ctx.caster, m = p.isAnimal ? (p.kg || ctx.comp?.animalia?.[p.isAnimal] || 25) : 70, I = o.instrument;
+  const p = t.p, self = p === ctx.caster, m = p.isAnimal ? (p.kg || ctx.comp?.animalia?.[p.isAnimal] || 25) : (p.kg || 70), I = o.instrument;
   plan.wardOf = p;
   const fx = (op, extra = {}) => plan.fx.push({ k: 'person', id: p.id, op, ...extra });
   const away = Math.sign(t.pos.x - center(ctx.caster).x) || 1;
@@ -1866,7 +1866,13 @@ function makeup(ctx, lemma) {
   if (!known) leaves.push({ mat: null, kg: 1 });
   const kg = leaves.reduce((s, l) => s + l.kg, 0);
   const main = leaves.slice().sort((a, b) => b.kg - a.kg)[0].mat;
-  return { creature: ref.startsWith('animal:'), leaves, kg, mat: main, known, color: ctx.world.mats[main]?.color || { caro: '#b06a55', linum: '#d8d0b8', lux: '#fff2b0' }[main] || '#8a7a6a', absent: e?.absent };
+  // a body is made of its own flesh: what it would wear (a tunic) is not the body, and is not made with it
+  if (ref === 'person' || ref.startsWith('animal:')) for (let i = leaves.length - 1; i >= 0; i--) if (leaves[i].mat && leaves[i].mat !== 'caro') leaves.splice(i, 1);
+  // one stuff is made at once, not part by part
+  { const by = new Map(); for (const l of leaves) by.set(l.mat, (by.get(l.mat) || 0) + l.kg); leaves.length = 0; for (const [mat, kg] of by) leaves.push({ mat, kg }); }
+  // a kind of man ('person': puer, fēmina, rēx …) is made as a person, of its kind's weight
+  if (ref === 'person' && comp?.animalia?.[lemma] && leaves.length) { const k = comp.animalia[lemma] / (leaves.reduce((s, l) => s + l.kg, 0) || 1); leaves.forEach(l => { l.kg *= k; }); }
+  return { creature: ref.startsWith('animal:') || ref === 'person', human: ref === 'person', leaves, kg, mat: main, known, color: ctx.world.mats[main]?.color || { caro: '#b06a55', linum: '#d8d0b8', lux: '#fff2b0' }[main] || '#8a7a6a', absent: e?.absent };
 }
 export function createThing(ctx, np, act, step, plan, existing = null) {
   const lemma = np.lemma, mk = makeup(ctx, lemma);
@@ -1896,12 +1902,13 @@ export function createThing(ctx, np, act, step, plan, existing = null) {
   const id = `mk${Math.random().toString(36).slice(2, 8)}`, len = Math.max(3, Math.min(24, Math.cbrt(mk.kg / 1000) * PXM));
   if (mk.creature) {
     // a creature is made alive, whole, on its feet: it does what such a creature does
-    plan.fx.push({ k: 'animal', id: 'an' + id, kind: lemma, x: at.x, y: at.y, by: ctx.caster.id });
+    plan.fx.push({ k: 'animal', id: 'an' + id, kind: lemma, x: at.x, y: at.y, by: ctx.caster.id, kg: mk.human ? mk.kg : undefined, human: mk.human || undefined });
+    if (mk.human) plan.notes.push(`Made by ${ctx.caster.name}: ${ctx.caster.name} is the one who made this ${lemma}.`);
     plan.targetPos = at;
     if (!['create', 'nothing'].includes(act)) {
       // then the rest of the words happen to it, as to any creature
-      const kg = ctx.comp.animalia[lemma], b = buildBody(ctx.comp.things, null, lemma, kg);
-      const p = { id: 'an' + id, name: lemma, isAnimal: lemma, body: b, x: at.x - 13, y: at.y - 19, w: 26, h: 19, vx: 0, vy: 0, face: 1, onGround: true, stunT: 0, events: {} };
+      const kg = mk.human ? mk.kg : ctx.comp.animalia[lemma], b = buildBody(ctx.comp.things, null, mk.human ? 'homo' : lemma, kg);
+      const p = { id: 'an' + id, name: lemma, isAnimal: mk.human ? null : lemma, maker: ctx.caster.id, body: b, x: at.x - 13, y: at.y - 19, w: 26, h: 19, vx: 0, vy: 0, face: 1, onGround: true, stunT: 0, events: {} };
       personAct(ctx, { type: 'person', p, pos: at, desc: `the new ${lemma}` }, act, step, plan, { instrument: null });
     }
     return;
@@ -2177,7 +2184,7 @@ function paintAct(ctx, t, step, plan) {
   plan.fx.push({ k: 'paint', ...ref, color: PAINT[col] || col, name: col });
 }
 function massOfThing(ctx, t) {
-  if (t.type === 'person' || t.type === 'part') return t.p.isAnimal ? (t.p.kg || 25) : 70;
+  if (t.type === 'person' || t.type === 'part') return t.p.kg || (t.p.isAnimal ? 25 : 70);
   if (t.type === 'door' || t.type === 'doorpart') return DOOR.mass;
   if (t.type === 'stone') return 2;
   if (t.tiles?.length) return t.tiles.reduce((s, q) => s + (ctx.world.mats[MAT[ctx.world.get(q.x, q.y)]]?.density || 1000) * TILE_VOL, 0);

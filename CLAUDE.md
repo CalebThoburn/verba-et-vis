@@ -30,6 +30,14 @@ Before committing any change, check it against these rules:
    - Moving *to* a thing is done only within its range; moving *away from* it only outside its range.
    - What is already there is not moved.
    - A part joined to the thing it must leave can never leave that thing's range, so the joint is torn first. The same holds for *ex-* / *ab-* verbs with no source named: their source is what holds the thing.
-9. **Pliny grounds the vocabulary.** Definitions are Latin of basic words, with a Pliny citation where possible.
+9. **A noun is what its definition says it is** (target.js `kindOf`). A noun the world finds directly (`D.world`: homo, lapis …) is that. Any other must satisfy its definition and its kinds', down to such a noun:
+   - each quality (by what it measures: `D.measure`);
+   - each clause, tested by the basic act its verb comes to: facere (who made what), esse apud (having), esse in (being in or by), movēre (deeds of moving), dīcere (deeds of speaking).
+   A clause the world cannot test is not held against a thing. One naming a kind the world finds, where none will do, is.
+10. **The genitive** (target.js `possLevel`) is tried in order:
+    - (1) held, holding, in, or containing; or come from it (torn from it, made by it);
+    - (2) else, the owner filling one of the other nouns' places in the head noun's definition ("rēx Carthāginis": the rēx whose cīvitās is Carthage; "pater puerī": the vir who made the puer).
+11. **Comparisons** compare what the adjective measures (`D.measure`, from the basic adjectives' rules: mass, heat, height, nearness, number).
+12. **Pliny grounds the vocabulary.** Definitions are Latin of basic words, with a Pliny citation where possible.
 
 Known old exceptions still to remove are listed in `CANON-DEBT.md`. Do not add to them; remove them when you can.

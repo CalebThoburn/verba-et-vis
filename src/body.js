@@ -38,7 +38,7 @@ function scaledSpec(spec, kg) {
   const scale = (q) => ({ ...q, mass: (q.mass || 0) * k, break: q.break ? q.break * bk : q.break, bond: q.bond ? q.bond * bk : q.bond, holds: q.holds ? q.holds * k : q.holds, parts: (q.parts || []).map(scale) });
   return { ...scale(spec), n: spec.n, mass: kg };
 }
-export function buildBody(things, D = null, kind = 'homo', kg = 0) {
+export function buildBody(things, D = null, kind = 'homo', kg = 0, sex = null) {
   const O = officiaFrom(D), does = D?.does || {}, nomend = new Set(D?.nomend || []);
   const make = (spec, path) => {
     const node = {
@@ -48,6 +48,7 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
       broken: false, burning: 0, detached: false, children: [],
     };
     for (const p of spec.parts || []) {
+      if (p.sex && p.sex !== sex) continue;          // a part of one sex only (world data)
       const count = p.count || 1;
       for (let k = 0; k < count; k++) { const ch = make(p, `${path}/${p.as || p.n}${k ? k + 1 : ''}`); if (p.pair?.[k]) walk(ch, x => { x.pair ||= p.pair[k]; }); node.children.push(ch); }     // which of a pair (world data)
     }
@@ -60,7 +61,7 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
   // is how much of it is in the body now. Which words are held by a body, and what losing them does, is read from
   // their definitions (D.heldInBody, D.vita), never from their names.
   let fl = null; walk(root, x => { if (!fl && x.fluid) fl = x; });
-  return { root, fluid: fl?.n || null, fluidFull: fl?.mass || 5, blood: fl?.mass || 5, water: 0, air: 3, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {},
+  return { root, sex, fluid: fl?.n || null, fluidFull: fl?.mass || 5, blood: fl?.mass || 5, water: 0, air: 3, bloodLoss: 0, dead: false, cause: null, O, supply: {}, since: {}, purged: false, now: 0, vita: D?.vita || {},
     stores: D?.store || {}, matter: D?.status || {}, lack: Object.fromEntries(Object.keys(D?.store || {}).map(k => [k, 0])), hollow: D?.hollow || {} };
 }
 
@@ -68,7 +69,7 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
  *  (the same part, in the same place) is kept as it was, wounds and all; what the blood, water and air were, in
  *  proportion. The parts both have, and the paths of those kept, are given by sharedParts. */
 export function reshapeBody(old, things, D, kind, kg) {
-  const nb = buildBody(things, D, kind, kg), was = new Map();
+  const nb = buildBody(things, D, kind, kg, old.sex), was = new Map();
   // what a body wears is not the body: a body made of another has no clothes but what it already wore
   nb.root.children = nb.root.children.filter(x => !(x.material && x.material !== 'caro') || byPath(old, x.path));
   walk(old.root, x => was.set(x.path, x));

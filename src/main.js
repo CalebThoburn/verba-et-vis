@@ -1,7 +1,7 @@
 import { World, TILE, TILE_M, W, H, M, MAT, rng, registerLiquids, LIQUID_OF } from './world.js';
-import { Lexicon, parseSpell, parseCast, norm, shown, nameDeclension } from './latin.js';
+import { Lexicon, parseSpell, parseCast, norm, shown, nameDeclension, nameSex } from './latin.js';
 import { bindCondition, conditionValue, triggered, holdsNow, holdingNow, thingKeys, watchedBy } from './wards.js';
-import { resolve, useDefinitions } from './target.js';
+import { resolve, useDefinitions, useWorldData } from './target.js';
 import { Senses, keysOfPerson } from './senses.js';
 import { castSpell, fmtJ, ETA, PXM, G, HOLDS, burstL, heldBy, PAINT, wallsOf, capOf, wallPressure, bodyKg, wallArea } from './magic.js';
 import { Liquids } from './liquid.js';
@@ -13,7 +13,7 @@ import { Net } from './net.js';
 
 // ------------------------------------------------------------------ data
 const [lexSrc, codex, comp, book1, ls, DEFS] = await Promise.all(['data/lexicon.src.json', 'data/codex.json', 'data/compositions.src.json', 'data/lexicon.wide.json', 'data/lexicon.ls.json', 'data/definitiones.json'].map(u => fetch(u, { cache: 'no-cache' }).then(r => r.json())));   // always the newest data, revalidated
-useDefinitions(DEFS);
+useDefinitions(DEFS); useWorldData(comp);
 // what each stuff is, an object, a liquid or a gas, is what its definition makes it (definitiones: status)
 for (const [m, v] of Object.entries(comp.materials)) { const st = DEFS.status?.[m]; if (!st) continue; v.state = st; v.fluid = st === 'liquid'; v.gas = st === 'gas'; if (st !== 'object') v.solid = false; }
 registerLiquids(comp.materials, DEFS.status || {});     // every liquid lies, pools and runs by one rule (liquid.js)
@@ -78,11 +78,19 @@ function standAt(x, y, h = 44, w = 12) {
   }
   return best ? { x: best.x, y: best.y } : { x, y };
 }
+/** The sex a kind of man is made with: a part of one sex (compositions) its definition says it has, or has not
+ *  ("fēmina: homō quī uterum habet"; "vir: … quī uterum nōn habet"). */
+function sexOfKind(kind) {
+  const sexed = []; (function w(s) { for (const q of s.parts || []) { if (q.sex) sexed.push(q); w(q); } })(comp.things.homo);
+  for (let l = norm(kind), k = 0; l && k < 12; l = DEFS.clauses?.[l]?.genus, k++)
+    for (const c of DEFS.clauses?.[l]?.clauses || []) for (const o of c.others) { const q = sexed.find(x => norm(x.n) === o.l); if (q && c.base === 'sum') return c.neg ? 'm' : q.sex; }
+  return 'm';
+}
 function newPerson(id, name, color, x, y, extra = {}) {
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   if (extra.isAnimal) return newBeast(id, extra.isAnimal, x, y, extra);
-  lex.defineName(name);       // a player's name is a defined word of this game
-  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: room.vis, ward: SPAWN_WARD, body: buildBody(comp.things, DEFS), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
+  if (!extra.made) lex.defineName(name);       // a player's name is a defined word of this game (one the magic made is named by its kind)
+  return { id, name, color, x, y, w: 12, h: 44, vx: 0, vy: 0, face: 1, onGround: false, vis: room.vis, ward: SPAWN_WARD, body: buildBody(comp.things, DEFS, 'homo', 0, extra.sex || nameSex(name)), sex: extra.sex || nameSex(name), inv: { lapis: 3 }, skin: Math.floor(r() * 4), hair: ['#2a1a10', '#5a3010', '#c09040', '#111'][Math.floor(r() * 4)], castT: 0, stunT: 0, deadT: 0, kills: 0, deaths: 0, fallY: y, status: {}, wards: [], events: {}, ...extra };
 }
 
 /** A creature the magic made ("fīat canis"): a body of its kind (body.js creatureSpec), sized by its weight. */
@@ -327,7 +335,12 @@ function applyFx(list, from) {
       }
       case 'tree': treeFx(f); break;
       case 'carry': carryFx(f, from); break;
-      case 'animal': if (!persons.has(f.id)) { const b = newPerson(f.id, f.kind, '#8a6238', f.x, f.y, { isAnimal: f.kind, maker: f.by, remote: from !== myId }); if (f.kg) reform(b, f.kind, f.kg, buildBody(comp.things, DEFS, f.kind, f.kg)); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b); } break;
+      case 'animal': if (f.human && !persons.has(f.id)) {
+          // a person the magic made: of its kind's weight, of the sex its definition gives, made by the speaker
+          const sex = sexOfKind(f.kind), b = newPerson(f.id, f.kind, '#8a6238', f.x, f.y, { sex, maker: f.by, made: true, remote: from !== myId });
+          reform(b, 'homo', f.kg || 70, buildBody(comp.things, DEFS, 'homo', f.kg || 70, sex)); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b); break;
+        }
+        if (!persons.has(f.id)) { const b = newPerson(f.id, f.kind, '#8a6238', f.x, f.y, { isAnimal: f.kind, maker: f.by, remote: from !== myId }); if (f.kg) reform(b, f.kind, f.kg, buildBody(comp.things, DEFS, f.kind, f.kg)); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b); } break;
       case 'contain': for (const q of wreck.list) if (q.group === f.group) { q.inside = f.in; q.carry = null; } break;
       case 'proj': projs.push({ id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, mass: f.mass, kind: f.kind, mat: f.mat, owner: f.owner, life: 6 }); break;
       case 'light': lights.push({ x: f.x, y: f.y, P: f.P, until: time + f.dur, attach: f.attach }); break;
@@ -436,7 +449,7 @@ function die(p, cause, by) {
 }
 function respawn(p) {
   const sp0 = p.home || world.spawns[p.id === 'host' || p.id === 'me' ? 0 : 1], sp = standAt(sp0.x, sp0.y, 44, 12);
-  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: room.vis, ward: 0, wards: [], events: {}, body: buildBody(comp.things, DEFS), deadT: 0, stunT: 0, fallY: sp.y, w: 12, h: 44, scale: 1, kg: 70, unmade: false, stuck: null, isAnimal: null, form: 'homo' });
+  Object.assign(p, { x: sp.x, y: sp.y, vx: 0, vy: 0, vis: room.vis, ward: 0, wards: [], events: {}, body: buildBody(comp.things, DEFS, 'homo', 0, p.sex), deadT: 0, stunT: 0, fallY: sp.y, w: 12, h: 44, scale: 1, kg: 70, unmade: false, stuck: null, isAnimal: null, form: 'homo' });
   if (p === me) $('death').hidden = true;
 }
 // ------------------------------------------------------------------ breaking into parts

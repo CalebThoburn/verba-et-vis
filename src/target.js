@@ -54,7 +54,10 @@ export function rank(ctx, np, act, opts = {}) {
   }
   const out = [];
   for (const c of C) {
-    if (owner && !ownedBy(c, owner)) continue;
+    // what the noun names must be such by its definition, and by its kinds' ("rēx: vir quī cīvitātem regit")
+    if (np.lemma && !np.name && np.pos !== 'dem' && !kindOf(ctx, c, bareL(np.lemma), opts.depth || 0)) continue;
+    // the genitive (possLevel): held, holding, in or within it, or come from it; else its place in the definition
+    if (owner) { const lv = possLevel(ctx, c, owner, bareL(np.lemma), opts.depth || 0); if (!lv) continue; c.possLvl = lv; }
     if (opts.exclude && opts.exclude(c)) continue;
     let s = c.tier;
     for (const st of np.desc || []) { const m = stateMatch(c, st, ctx); if (m === true) s += 2; if (m === false) s -= 2; }
@@ -70,7 +73,7 @@ export function rank(ctx, np, act, opts = {}) {
   // the rest of the sentence chooses too, before nearness does. What it says of where the thing is now must be
   // true of it ("lignum ex aquā movētur", "lignum in aquā": the wood in the water); what it says of where it is to
   // end up should not be true already ("in aquam", "sursum": the wood not yet in the water, the one lying low)
-  const it = ctx.intent;
+  const it = opts.depth ? null : ctx.intent;     // a search inside a definition (kindOf, possLevel) is not shaped by the sentence
   if (it && out.length > 1 && (np === it.patient || (np === it.agent && !it.patient))) {
     // with a verb of motion, a place in the accusative is where the thing goes; with any other verb, where it is
     // ("frange lapidem prope arborem": the stone by the tree)
@@ -84,6 +87,9 @@ export function rank(ctx, np, act, opts = {}) {
     const adv = { up: (c) => c.pos.y >= Math.max(...ys) - 1, down: (c) => c.pos.y <= Math.min(...ys) + 1, far: (c) => c.dist <= Math.min(...ds) + 1e-6, near: (c) => c.dist >= Math.max(...ds) - 1e-6 };
     for (const a of it.adverbs || []) if (adv[a]) for (const c of out) if (adv[a](c)) c.score += 1;
   }
+  if (owner && out.length) { const best = Math.min(...out.map(c => c.possLvl)); for (let i = out.length - 1; i >= 0; i--) if (out[i].possLvl !== best) out.splice(i, 1); }
+  // comparisons said of it: "maior quam canis", "tam calidus quam ignis", "maximus" (cmpScore)
+  for (const k of np.cmps || []) { const sc = cmpScores(ctx, out, k, opts.depth || 0); out.forEach((c, i) => { c.score += sc[i]; }); }
   // descriptions that compare the candidates: the biggest, the smallest, the farthest, the nearest, the highest
   const rel = { 'size+': (c) => massOf(c), 'size-': (c) => -massOf(c), far: (c) => c.dist, near: (c) => -c.dist, raise: (c) => -c.pos.y, fall: (c) => c.pos.y };
   for (const st of np.desc || []) {
@@ -255,7 +261,7 @@ export function locatedIn(ctx, c, x) {
 function massOf(c) {
   if (c.mass) return c.mass;
   if (c.tiles) return c.tiles.length * 500;
-  if (c.type === 'person') return 70;
+  if (c.type === 'person') return c.p?.kg || (c.p?.isAnimal ? 25 : 70);     // a body weighs what it is made to weigh
   if (c.type === 'part') return c.nodes.reduce((s, n) => s + (n.mass || 1), 0);
   if (c.type === 'tree') return 2000;
   if (c.type === 'silva') return 2000 * c.trees.length;
@@ -272,11 +278,11 @@ function matOf(c) {
   return null;
 }
 const COLOR = { terra: 'brown', herba: 'green', frons: 'green', harena: 'yellow', saxum: 'white', lignum: 'brown', arbor: 'brown', radix: 'brown', ramus: 'brown', aqua: 'blue', ferrum: 'black', argentum: 'white', aurum: 'yellow', caro: 'red' };
-let COLOR_D = null, STATUS_D = null;
+let COLOR_D = null, STATUS_D = null, CLAUSES_D = {}, MEASURE_D = {}, WORLD_D = new Set();
 /** The definitions' own colours and states (definitiones.json: color, status). */
 /** A stuff's state of matter by its definition (liquid, gas, solid), or null. */
 export function statusOf(l) { return STATUS_D?.[l] || null; }
-export function useDefinitions(D) { COLOR_D = D?.color || null; STATUS_D = D?.status || null; }
+export function useDefinitions(D) { CLAUSES_D = D?.clauses || {}; MEASURE_D = D?.measure || {}; WORLD_D = new Set(D?.world || []); COLOR_D = D?.color || null; STATUS_D = D?.status || null; }
 function colorOf(c) {
   // a thing given a colour by the magic has that colour
   const painted = c.type === 'person' || c.type === 'part' ? c.p.tint?.name : c.type === 'piece' ? c.piece?.tint?.name : c.type === 'door' || c.type === 'doorpart' ? c.door.tint?.name : c.type === 'pool' ? null : null;
@@ -489,3 +495,111 @@ function underCursor(ctx) {
   if (m !== M.air) return [{ type: 'tile', mat: MAT[m], tiles: [{ x: tx, y: ty }], tier: EXACT, desc: MAT[m], pos: tileC({ x: tx, y: ty }) }];
   return [];
 }
+
+// ------------------------------------------------------------ what a thing is, by its definition (kinds of people)
+// A noun the world finds directly (homo, lapis …) is that. Any other is what its definition says, down to such a noun:
+// each quality must hold of it (magnus, parvus: its mass against its kind's; multus: many together), and each clause
+// must be true in the world, for some thing of the kind the clause names. A clause is tested by the basic act its verb
+// comes to: facere (who made what: the world keeps the maker), esse apud (having: a part of its body, or what it
+// holds), esse in (being in or by), movēre (a deed of moving it: regere is dūcere, sēcum movēre), dīcere (a deed of
+// speaking). A clause of any other kind the world cannot test, and it is not held against the thing.
+const bareL = (l) => String(l || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/v/g, 'u').replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
+const idOf = (c) => c?.p?.id || c?.group || c?.door?.id || c?.tree?.id || null;
+const makerOf = (c) => c?.p?.maker || c?.piece?.maker || null;
+function typicalKg(ctx, c) { const A = ctx.comp?.animalia || {}; return c.p ? (c.p.isAnimal ? A[c.p.isAnimal] : A.homo) || 70 : null; }
+function qualHolds(ctx, c, q) {
+  const m = MEASURE_D[q];
+  if (m?.by === 'mass') { const t = typicalKg(ctx, c); if (!t) return null; const big = massOf(c) >= 0.75 * t; return m.sign > 0 ? big : !big; }
+  if (m?.by === 'number' && c.p) return ctx.persons.filter(p => !p.body?.dead && Math.hypot(p.x - c.p.x, p.y - c.p.y) / PXM_T <= 6).length >= 3;     // many (its rule): three or more together
+  return null;
+}
+function deedsBy(ctx, by, acts, keys) { return (ctx.deeds || []).some(d => d.by === by && acts.includes(d.act) && (!keys || d.keys?.some(k => keys.includes(k)))); }
+const keysOf = (c) => c?.p ? ['p:' + c.p.id] : c?.group ? ['g:' + c.group] : [];
+/** Is the clause true of c, with G in the other noun's place? true, false, or null (the world cannot tell). */
+export function relationHolds(ctx, c, cl, G) {
+  const subj = cl.role === 'subj';
+  if (cl.base === 'facio') { const a = subj ? G : c, b = subj ? c : G; return makerOf(a) != null || makerOf(b) != null ? makerOf(a) === idOf(b) : false; }
+  if (cl.base === 'sum' && cl.basePP.includes('apud')) { const has = subj ? c : G, had = subj ? G : c; return (had.p && has.p && had.p === has.p && had.type === 'part') || same(inside(ctx, had) || {}, has); }
+  if (cl.base === 'sum' && cl.basePP.includes('in')) { const a = subj ? c : G, b = subj ? G : c; if (!a.pos || !b.pos) return null; return same(inside(ctx, a) || {}, b) || gapM(ctx, a.pos, b) <= 2 * NEAR_M; }
+  if (cl.base === 'moueo' && !cl.basePas) { const by = subj ? c : G, on = subj ? G : c; return idOf(by) ? deedsBy(ctx, idOf(by), MOTION, keysOf(on)) : null; }
+  if (cl.base === 'dico') { const by = subj ? c : G; return idOf(by) ? deedsBy(ctx, idOf(by), ['speak'], null) : null; }
+  return null;
+}
+/** Is some thing of the clause's other kind in that relation to c (or, for a part of a body, does c's body have one)?
+ *  null when the world cannot test it (a passive clause; a verb that comes to no act the world keeps; a kind such as
+ *  locus that is no thing). false when the kind is one the world finds and none of them will do. */
+function clauseHolds(ctx, c, cl, depth) {
+  const apud = cl.base === 'sum' && cl.basePP.includes('apud'), inn = cl.base === 'sum' && cl.basePP.includes('in');
+  const testable = ['facio', 'dico'].includes(cl.base) || (cl.base === 'moueo' && !cl.basePas) || apud || inn;
+  if (!testable || cl.voice === 'pas' || !cl.others.length) return null;
+  let known = false;
+  for (const o of cl.others) {
+    if (apud && cl.role === 'subj' && partNames().has(o.l)) { if (!c.p) return null; let f = false; walk(c.p.body.root, x => { if (bareL(x.n) === o.l && !x.detached) f = true; }); return f; }
+    if (!apud && !inn && !['obj', 'subj'].includes(o.as)) continue;
+    if (depth > 1 || !refOf(ctx, o.l)) continue;
+    known = true;
+    for (const G of rank(ctx, { lemma: o.l, mods: [], desc: [] }, 'use', { depth: depth + 1 })) { if (same(G, c)) continue; if (relationHolds(ctx, c, cl, G) === true) return true; }
+  }
+  return known ? false : null;
+}
+let PART_NAMES = null;
+function partNames() { if (!PART_NAMES) { PART_NAMES = new Set(); (function w(s) { for (const q of s?.parts || []) { PART_NAMES.add(bareL(q.n)); w(q); } })(COMP_THINGS?.homo); } return PART_NAMES; }
+let COMP_THINGS = null;
+export function useWorldData(comp) { COMP_THINGS = comp?.things || null; PART_NAMES = null; }
+/** Is c such as the noun l names, by l's definition and its kinds' (down to a noun the world finds directly)? */
+export function kindOf(ctx, c, l, depth = 0) {
+  for (let k = 0; l && !WORLD_D.has(l) && k < 12; l = CLAUSES_D[l]?.genus, k++) {
+    const D = CLAUSES_D[l]; if (!D) return true;
+    for (const q of D.quals) if (qualHolds(ctx, c, q) === false) return false;
+    for (const cl of D.clauses) { const r = clauseHolds(ctx, c, cl, depth); if (r === null) continue; if (r === cl.neg) return false; }
+  }
+  return true;
+}
+/** How a thing is the owner's: 1 held, holding, in or containing it, or come from it; 2 its place in the noun's
+ *  definition filled by the owner ("rēx Carthāginis": the rēx whose cīvitās is Carthage); 0 not at all. */
+function possLevel(ctx, c, owner, l, depth) {
+  if (ownedBy(c, owner)) return 1;
+  if (same(inside(ctx, c) || {}, owner) || same(inside(ctx, owner) || {}, c)) return 1;
+  if (makerOf(c) && makerOf(c) === idOf(owner)) return 1;          // come from it: what it made
+  for (let k = 0, m = l; m && !WORLD_D.has(m) && k < 12; m = CLAUSES_D[m]?.genus, k++)
+    for (const cl of CLAUSES_D[m]?.clauses || []) {
+      if (cl.neg) continue;
+      for (const o of cl.others) {
+        if (depth > 1) continue;
+        const ofKind = rank(ctx, { lemma: o.l, mods: [], desc: [] }, 'use', { depth: depth + 1 }).some(G => same(G, owner));
+        if (ofKind && relationHolds(ctx, c, cl, owner) === true) return 2;
+      }
+    }
+  return 0;
+}
+// ------------------------------------------------------------ comparing: what an adjective measures (D.measure)
+function measureOf(ctx, c, by) {
+  if (by === 'mass') return massOf(c);
+  if (by === 'height') return c.pos ? -c.pos.y : null;
+  if (by === 'nearness') return c.pos ? -distM(center(ctx.caster), c.pos) : null;
+  if (by === 'heat') {
+    if (c.type === 'fire') return 800;
+    if (c.p) return c.p.body?.root && (() => { let b = false; walk(c.p.body.root, x => { if (x.burning > 0) b = true; }); return b; })() ? 600 : c.p.body?.dead ? 20 : 37;
+    if (c.tiles?.length && ctx.world) { const W0 = ctx.world; let t = 0; for (const q of c.tiles) { const i = q.y * W + q.x; t += W0.fire?.[i] > 0 ? 600 : 20 + (W0.heat?.[i] || 0); } return t / c.tiles.length; }
+    if (c.door) return c.door.fire > 0 ? 600 : 20;
+    return 20;
+  }
+  return null;
+}
+/** The scores a comparison gives the candidates: with a standard ("quam canis", "cane"), what is more, less or as much
+ *  as it; without, the most or least of them ("maximus", "maior" of two). */
+export function cmpScores(ctx, out, k, depth = 0) {
+  const m = MEASURE_D[bareL(k.adj)]; if (!m) return out.map(() => 0);
+  const val = (c) => { const v = measureOf(ctx, c, m.by); return v == null ? null : v * m.sign; };
+  const vs = out.map(val);
+  if (k.than && depth < 2) {
+    const S = resolve(ctx, k.than, 'use', { depth: depth + 1 }); const s0 = S && S.type !== 'none' ? val(S) : null;
+    if (s0 == null) return out.map(() => 0);
+    return vs.map((v, i) => { if (v == null || same(out[i], S)) return -3; const ok = k.op === 'more' ? v > s0 : k.op === 'less' ? v < s0 : Math.abs(v - s0) <= 0.2 * Math.abs(s0) + 1e-6; return ok ? 3 : -3; });
+  }
+  const ok = vs.filter(v => v != null); if (!ok.length) return out.map(() => 0);
+  const best = ['less', 'least'].includes(k.op) ? Math.min(...ok) : Math.max(...ok);
+  return vs.map(v => v != null && Math.abs(v - best) < 1e-9 ? 2 : 0);
+}
+/** Is c compared so (for "est": is there such a one)? */
+export function cmpHolds(ctx, c, k, pool) { const all = pool && pool.length ? pool : [c]; const sc = cmpScores(ctx, all, k); const i = all.findIndex(x => same(x, c)); return i >= 0 && sc[i] > 0; }

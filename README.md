@@ -183,6 +183,27 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## Kinds of people, the genitive by definition, comparisons
+
+- **What a noun names must be what its definition says.**
+  - *fēmina* is "homō quī uterum habet": women's bodies have a uterus (world data). A player's sex is the gender their name is declined in.
+  - *vir* is "homō magnus quī uterum nōn habet", and *puer* "homō parvus quī …". *magnus* and *parvus* are judged by mass against the kind's (a man 70 kg).
+  - *fīlius* / *fīlia* are "… quem homō fēcit", and *pater* / *māter* "… quī hominem fēcit". The world keeps who made each person or creature the magic makes.
+  - *cīvitās* is "multī hominēs quī in ūnō locō habitant" (many: three or more together). *cīvis* dwells in one.
+  - *rēx* / *rēgīna* "cīvitātem regit": regere is dūcere, "sēcum movēre", so it means someone who has moved the cīvitās in a deed.
+  - A clause the world cannot test is not held against a thing.
+- **People the magic makes** (*fac puerum*) are made as persons: of flesh only, at their kind's weight, of the sex their definition gives, with the speaker as their maker.
+- **The genitive**, in order:
+  - (1) what holds, is held by, is in, or contains the owner, or came from it (torn from it, made by it): *fīlius meus* is the boy I made;
+  - (2) else, the owner filling one of the other nouns' places in the head noun's definition: *pater puerī* is the man who made the boy, *māter puellae* the woman who made the girl.
+- **Comparisons.**
+  - Forms: *māior* / *minor* / *māximus* / *minimus* (irregular, from the lexicon), *calidior*, *calidissimus*, *magis* / *minus* / *maximē* / *minimē* + adjective, and *tam* + adjective.
+  - The standard: *quam* + noun, or an ablative beside a comparative (*puerō māior*).
+  - They compare what the adjective measures: mass, heat, height, nearness.
+  - As a predicate they make it so. More mass grows the thing, less breaks it into smaller pieces; more heat heats it; more height raises it; more nearness pulls it to the speaker.
+  - With *est*, it is already true if such a thing exists.
+- **stilla** is "aqua parva quae cadit", and *rōs* is "stilla quae ex āere in herbam cadit".
+
 ## New words (people, the sea, flowers, praise, right and left)
 
 - **People.** *fēmina*, *puer*, *puella*, *fīlius*, *fīlia*, *rēx*, *rēgīna* and *advena* are defined down to *homō*, so they find people. There are no kings in this world, so *rēx* finds whoever is nearest.

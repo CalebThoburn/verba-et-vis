@@ -34,6 +34,9 @@ Do not add to this list. When you remove one, delete its line.
   - *in aliam partem* (turning), *circā*, *inter*, *suprā*, *trāns*;
   - *per* anything that is not a gas.
   In these cases only the motion itself is checked.
+- **src/target.js `relationHolds`.** The basic verbs the world can test are wired by hand: facere (maker), esse apud/in, movēre (deeds), dīcere (deeds). Every other basic verb is left untested.
+- **src/main.js `sexOfKind`** reads the sexed parts of compositions against a kind's "have" clauses. It assumes two sexes.
+- **Comparisons as a predicate** map a measure to an existing act (mass → grow / break). Nothing shrinks a thing yet.
 - **Becoming a plant.** By their definitions plants have an *anima* (*arbor*: "rēs vīva"; *vīvus*: "quī animam habet"). So by the rule for becoming, a person made into a tree should live on as the tree. But the magic cannot yet make a living tree: it makes a log. Until it can, becoming a plant unmakes the person.
 - **Bodies of other kinds.** Only kinds in compositions.src.json `animalia` that also have a definition can be given to a person; at present that is *canis* and *homo*.
 

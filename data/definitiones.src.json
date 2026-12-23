@@ -31,15 +31,15 @@
    "momentum": "The least part of time the magic counts (a second)."
   },
   "adiectiva": {
-   "calidus": "hot",
-   "frigidus": "cold",
+   "calidus": "hot (measured by heat)",
+   "frigidus": "cold (measured by heat, the less the more)",
    "umidus": "wet. A stuff its definition calls ūmidus is a liquid, and every liquid does the same: it runs down and spreads; where it stops it gathers into a pool, and pools of it that touch are one; where more lies together than a pool holds (a sixteenth of a tile, 13.5 L) it is a body of that liquid, a sixteenth of a tile deep and deeper by sixteenths, which runs down and levels itself; what falls into a body of its own stuff adds to it, into another liquid it is lost. Whatever is made to flow (fluere, sicut aqua movērī) becomes a liquid of its own stuff: molten, or ground fine enough to pour.",
    "siccus": "dry",
    "durus": "hard. A stuff its definition calls dūrus is an object.",
    "mollis": "soft",
-   "magnus": "great",
-   "parvus": "small",
-   "multus": "much, many",
+   "magnus": "great: of more mass than most of its kind (measured by mass)",
+   "parvus": "small: of less mass than most of its kind (measured by mass, the less the more)",
+   "multus": "much, many (measured by number: many is three or more together)",
    "similis": "like",
    "ruber": "red",
    "albus": "white",
@@ -667,11 +667,11 @@
    ]
   },
   "vir": {
-   "n": 4,
+   "n": 7,
    "d": [
-    "homō magnus"
+    "homō magnus quī uterum nōn habet"
    ],
-   "note": "a grown man: in the world, any person"
+   "note": "a grown man"
   },
   "locutor": {
    "n": 2,
@@ -1351,21 +1351,21 @@
    }
   },
   "femina": {
-   "n": 6,
+   "n": 7,
    "d": [
-    "homō in cuius ventre aliī hominēs fīunt"
+    "homō quī uterum habet"
    ],
    "note": "a woman"
   },
   "puer": {
-   "n": 4,
+   "n": 7,
    "d": [
-    "homō parvus"
+    "homō parvus quī uterum nōn habet"
    ],
-   "note": "a child; in Latin chiefly a boy"
+   "note": "a boy"
   },
   "puella": {
-   "n": 7,
+   "n": 8,
    "d": [
     "fēmina parva"
    ],
@@ -1374,16 +1374,16 @@
   "filius": {
    "n": 7,
    "d": [
-    "puer aut vir quī in ventre fēminae factus est"
+    "homō quī uterum nōn habet, quem homō fēcit"
    ],
-   "note": "a son: every male is one"
+   "note": "a son: in this world, a man the magic of another made"
   },
   "filia": {
-   "n": 7,
+   "n": 8,
    "d": [
-    "fēmina quae in ventre fēminae facta est"
+    "fēmina quam homō fēcit"
    ],
-   "note": "a daughter: every female is one"
+   "note": "a daughter"
   },
   "civitas": {
    "n": 4,
@@ -1393,13 +1393,13 @@
    "note": "a community of citizens; there are no cities in this world, so it finds people"
   },
   "rex": {
-   "n": 5,
+   "n": 8,
    "d": [
     "vir quī cīvitātem regit"
    ]
   },
   "regina": {
-   "n": 7,
+   "n": 8,
    "d": [
     "fēmina quae cīvitātem regit"
    ]
@@ -1442,16 +1442,16 @@
   "ros": {
    "n": 4,
    "d": [
-    "aqua quae ex āere in herbam cadit"
+    "stilla quae ex āere in herbam cadit"
    ],
-   "note": "dew"
+   "note": "dew: drops falling from the air onto the grass"
   },
   "stilla": {
    "n": 2,
    "d": [
-    "ūmor parvus quī cadit"
+    "aqua parva quae cadit"
    ],
-   "note": "a drop"
+   "note": "a drop: a little falling water"
   },
   "mare": {
    "n": 2,
@@ -1487,6 +1487,34 @@
     "homō quī ex aliō locō vēnit"
    ],
    "note": "a stranger, newcomer"
+  },
+  "uterus": {
+   "n": 6,
+   "d": [
+    "pars ventris in quā aliī hominēs fīunt"
+   ],
+   "note": "the womb: in the world, a woman's body has one"
+  },
+  "pater": {
+   "n": 8,
+   "d": [
+    "vir quī hominem fēcit"
+   ],
+   "note": "a father: one who made a human"
+  },
+  "mater": {
+   "n": 8,
+   "d": [
+    "fēmina quae hominem fēcit"
+   ],
+   "note": "a mother"
+  },
+  "civis": {
+   "n": 5,
+   "d": [
+    "homō quī in cīvitāte habitat"
+   ],
+   "note": "a citizen"
   }
  },
  "adiectiva": {

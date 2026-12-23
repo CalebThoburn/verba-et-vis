@@ -1426,7 +1426,7 @@
    "g": "f",
    "gloss": "drop",
    "q": {
-    "l": "stīllă"
+    "l": "stĭllă"
    },
    "from": "hand: Verba et Vis"
   },
@@ -1491,6 +1491,62 @@
    "ref": "person",
    "q": {
     "l": "ădvĕnă"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "uterus",
+   "d": 2,
+   "g": "m",
+   "gloss": "womb",
+   "q": {
+    "l": "ŭtĕrŭs"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "pater",
+   "d": 3,
+   "g": "m",
+   "gen": "patris",
+   "st": "patr",
+   "gloss": "father",
+   "ref": "person",
+   "q": {
+    "l": "pătĕr",
+    "gen": "pătrĭs",
+    "st": "pătr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "mater",
+   "d": 3,
+   "g": "f",
+   "gen": "matris",
+   "st": "matr",
+   "gloss": "mother",
+   "ref": "person",
+   "q": {
+    "l": "mātĕr",
+    "gen": "mātrĭs",
+    "st": "mātr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "ciuis",
+   "d": 3,
+   "g": "m",
+   "gen": "ciuis",
+   "st": "ciu",
+   "i": true,
+   "gloss": "citizen",
+   "ref": "person",
+   "q": {
+    "l": "cīvĭs",
+    "gen": "cīvĭs",
+    "st": "cīv"
    },
    "from": "hand: Verba et Vis"
   }
@@ -1615,6 +1671,11 @@
    "mod": "strong",
    "q": {
     "l": "măgnŭs"
+   },
+   "irreg": {
+    "comp": "māi",
+    "compN": "māius",
+    "sup": "māxĭm"
    }
   },
   {
@@ -1624,6 +1685,11 @@
    "mod": "weak",
    "q": {
     "l": "părvŭs"
+   },
+   "irreg": {
+    "comp": "mĭn",
+    "compN": "mĭnus",
+    "sup": "mĭnĭm"
    }
   },
   {

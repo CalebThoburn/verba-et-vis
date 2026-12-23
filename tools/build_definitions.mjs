@@ -136,10 +136,13 @@ for (const [g, set] of Object.entries(under)) {
 // "res" finds anything
 D.kinds.res = [...new Set(Object.values(WORLD))];
 // a narrowing of a world kind ("spiritus: aer qui in corpus animalis movetur") finds what its genus finds
-for (const l of Object.keys(D.nomina)) {
-  if (D.refs[l] || D.kinds[l]) continue;
-  const g = genusOf(l);
-  if (g && D.refs[g] && !(D.nomina[l].ast[0]?.of || []).length) D.refs[l] = D.refs[g];
+for (let changed = true; changed;) {          // a narrowing of a narrowing ("rōs: stilla …", "stilla: aqua …") too
+  changed = false;
+  for (const l of Object.keys(D.nomina)) {
+    if (D.refs[l] || D.kinds[l]) continue;
+    const g = genusOf(l);
+    if (g && D.refs[g] && !(D.nomina[l].ast[0]?.of || []).length) { D.refs[l] = D.refs[g]; changed = true; }
+  }
 }
 // is it a body at all? (what is not cannot be made)
 const physical = (l, seen = new Set()) => { if (seen.has(l)) return false; seen.add(l); { const a = D.nomina[l]?.ast?.[0]; if (a?.genus === 'pars' && (a.of || []).some(o => physical(o, new Set(seen)))) return true; }     // a part of a body is a body (flōs: pars herbae)
@@ -334,6 +337,39 @@ for (const part of bodyParts) for (const d of D.nomina[part]?.ast?.[0]?.does || 
 // ---------- a basic adjective that says where a thing is, in the rule the player reads ("on the right: …")
 D.place = {};
 for (const [l, t] of Object.entries(S.primitiva?.adiectiva || {})) { const m = String(t).match(/^on the (right|left)\b/); if (m) D.place[bare(l)] = m[1]; }
+// ---------- what an adjective measures, for comparing (maior, calidissimus, tam … quam): the basic adjectives say in
+// their rules ("measured by mass"); a defined one measures what its definition does ("gelidus: valdē frīgidus"; "altus:
+// quī sursum est" by where it is, from the adverb's own meaning)
+D.measure = {};
+for (const [l, t] of Object.entries(S.primitiva?.adiectiva || {})) { const m = String(t).match(/measured by (mass|heat|height|nearness|number)(, the less the more)?/); if (m) D.measure[bare(l)] = { by: m[1], sign: m[2] ? -1 : 1 }; }
+const ADV_MEASURE = { up: ['height', 1], down: ['height', -1], near: ['nearness', 1], far: ['nearness', -1] };
+const advMeaning = (x) => (src.particles?.adverbs || {})[x] ?? (src.particles?.adverbs || {})[x.replace(/u/g, 'v')];
+for (let pass = 0; pass < 3; pass++) for (const [l, e] of Object.entries(D.adiectiva)) {
+  if (D.measure[l]) continue;
+  const a = e.ast?.[0]; if (!a) continue;
+  if (a.base && D.measure[a.base]) { D.measure[l] = D.measure[a.base]; continue; }
+  for (const q of a.quals || []) if (D.measure[q]) { D.measure[l] = D.measure[q]; break; }
+  if (D.measure[l]) continue;
+  for (const c of [...(a.restrict || []), ...(a.does || [])]) for (const x of c.advs || []) { const m = ADV_MEASURE[advMeaning(x)]; if (m && !D.measure[l]) D.measure[l] = { by: m[0], sign: m[1] }; }
+}
+// ---------- each noun's definition, as the world can test it: its kind, its qualities, and each clause, with the
+// role the noun has in it and the other nouns in it (for "rēx": who rules; for "rēx Carthāginis": rules Carthage)
+D.clauses = {};
+const headOf2 = (x) => x?.head || x?.np?.head || null;
+for (const [l, e] of Object.entries(D.nomina)) {
+  const a = e.ast?.[0]; if (!a) continue;
+  const cls = (a.does || []).map(c => {
+    const others = [];
+    for (const o of c.obj || []) if (headOf2(o)) others.push({ l: headOf2(o), as: 'obj' });
+    if (c.subj && headOf2(c.subj) && c.role !== 'subj') others.push({ l: headOf2(c.subj), as: 'subj' });
+    for (const q of c.pps || []) if (headOf2(q)) others.push({ l: headOf2(q), as: 'pp:' + q.p });
+    for (const q of c.abl || []) if (headOf2(q)) others.push({ l: headOf2(q), as: 'abl' });
+    const op = D.verba[c.v]?.opts?.[0]?.[0]?.op;
+    return { v: c.v, neg: !!c.neg, role: c.role, voice: c.voice, others, base: PRIM_V.includes(c.v) ? c.v : op?.v || null, basePas: op?.voice === 'pas', basePP: (op?.pps || []).map(q => q.p) };
+  });
+  if (cls.length || (a.quals || []).length) D.clauses[l] = { genus: a.genus || null, quals: a.quals || [], clauses: cls };
+}
+D.world = Object.keys(WORLD);
 for (const g of ['verba', 'nomina', 'adiectiva']) for (const e of Object.values(D[g])) delete e.ast;
 fs.writeFileSync(R + 'data/definitiones.json', JSON.stringify(D));
 const n = Object.keys(D.verba).length + Object.keys(D.nomina).length + Object.keys(D.adiectiva).length;

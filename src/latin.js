@@ -143,6 +143,18 @@ export function adjForms(e) {
   const L = F(e, 'l');
   const stem = e.d === 12 ? (F(e, 'st') || cut(L, 'us')) : cut(F(e, 'gen'), 'is');
   const out = e.d === 12 ? adj12(e.l, stem, asIs(L), {}) : adj3(e.l, asIs(L), asIs(F(e, 'n') || L), stem, {});
+  // irregular degrees (lexicon: irreg): māior, māius, māximus; minor, minus, minimus
+  if (e.irreg) {
+    const I = e.irreg, R = asIs(prep(I.comp)), N = asIs(prep(I.compN)), S = asIs(prep(I.sup));
+    const comp = (g, q, c, n) => { const f = fin(q); out.push({ form: norm(f), q: f, lemma: e.l, pos: 'adj', case: c, num: n, gen: g, degree: 'comp' }); };
+    for (const g of ['m', 'f', 'n']) {
+      const nom = g === 'n' ? N : R + 'or';
+      [nom, R + 'ōris', R + 'ōrī', g === 'n' ? nom : R + 'ōrem', R + 'ōre', nom].forEach((f, i) => comp(g, f, CASES[i], 'sg'));
+      (g === 'n' ? ['ōra', 'ōrum', 'ōribus', 'ōra', 'ōribus', 'ōra'] : ['ōrēs', 'ōrum', 'ōribus', 'ōrēs', 'ōribus', 'ōrēs']).forEach((x, i) => comp(g, R + x, CASES[i], 'pl'));
+    }
+    out.push(...adj12(e.l, S, S + 'us', { pos: 'adj', degree: 'sup' }));
+    return out;
+  }
   if (e.mod || e.noDegree) return out;
   // degrees (longior, longissimus; ācerrimus, facillimus) and the adverb (longē, fortiter)
   const comp = (g, q, c, n) => { const f = fin(q); out.push({ form: norm(f), q: f, lemma: e.l, pos: 'adj', case: c, num: n, gen: g, degree: 'comp' }); };
@@ -426,6 +438,8 @@ export function nameForms(name) {
   return out;
 }
 /** A player's name must end in -us or -a: a noun of the second or the first declension. */
+/** The sex of the one a name names: the gender it is declined in (Durza, first declension, feminine; Bromus masculine). */
+export const nameSex = (name) => /a$/i.test(name) ? 'f' : /us$/i.test(name) ? 'm' : null;
 export const nameDeclension = (name) => /us$/i.test(name) ? 2 : /a$/i.test(name) ? 1 : 0;
 // the quantity of a prefix, where it is fixed: ē-, ā-, dē-, dī- are long; ex-, ab-, ad-, re- short
 const PREFIX_Q = { e: 'ē', a: 'ā', de: 'dē', di: 'dī', ex: 'ĕx', ab: 'ăb', abs: 'ăbs', ad: 'ăd', ob: 'ŏb', per: 'pĕr', sub: 'sŭb', re: 'rĕ', dis: 'dĭs' };
@@ -906,6 +920,13 @@ function fitsKind(lex, x, k) {
   for (let n = 0; c && n < 12; n++, c = D.genus?.[c]) if (c === K) return true;
   return D.genus?.[K] === 'res' && D.status?.[K] && D.status[K] !== 'object' && D.status[b(x)] === D.status[K];
 }
+/** The act that makes a thing more or less what an adjective measures (D.measure): more mass grows it, less breaks it
+ *  into smaller; more heat heats it; more height raises it; more nearness draws it to the speaker. */
+function cmpAct(lex, k) {
+  const m = lex.D?.measure?.[bareLemma(k.adj)], up = (['less', 'least'].includes(k.op) ? -1 : 1) * (m?.sign || 1);
+  const ACT = { mass: ['grow', 'break'], heat: ['heat', 'cool'], height: ['raise', 'fall'], nearness: ['pull', 'push'] };
+  return m ? ACT[m.by]?.[up > 0 ? 0 : 1] || null : null;
+}
 function parseSimple(lex, text, knownNames = [], frame = null) {
   const first = parseSimple0(lex, text, knownNames, frame);
   const grammar = (it) => it.errors.filter(e => e.kind !== 'quantity' && e.kind !== 'unknown').length + (it.strain || 0) + (it.refuse ? 1 : 0);
@@ -1042,6 +1063,32 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     // "fiat lux" goes through fio, but the plain "sit lux" means let there be light too.
   }
 
+  // comparisons: "maior", "calidissimus", "magis/minus/maximē/minimē calidus", "tam magnus" — and what it is compared
+  // with: "quam canis", or a noun in the ablative beside a comparative ("cane maior")
+  const cmpAt = new Map();
+  { const nm = (i) => norm(tokens[i] || ''), PRE = { magis: 'more', minus: 'less', maxime: 'most', minime: 'least', tam: 'as' };
+    const NOUNISH = ['noun', 'name', 'pron', 'dem'];
+    words.forEach((w, i) => {
+      if (used.has(i) && !advs.includes(i)) return;
+      const adj = w.analyses.filter(a => a.pos === 'adj'); if (!adj.length || advs.includes(i)) return;
+      const deg = adj.find(a => a.degree)?.degree, pi = i - 1, pre = pi >= 0 && grp[pi] === grp[i] ? PRE[nm(pi)] : null;
+      const op = deg === 'sup' ? 'most' : deg === 'comp' ? (pre === 'less' ? 'less' : 'more') : pre;
+      if (!op) return;
+      if (pre) { used.add(pi); role.add(pi); const k = advs.indexOf(pi); if (k >= 0) advs.splice(k, 1); }
+      if (deg) w.analyses = w.analyses.filter(a => a.pos !== 'adj' || a.degree === deg);
+      let than = null;
+      if (['more', 'less', 'as'].includes(op)) {
+        if (nm(i + 1) === 'quam' && words[i + 2] && grp[i + 2] === grp[i]) { than = i + 2; used.add(i + 1); role.add(i + 1); }
+        else if (deg === 'comp') for (const j of [i - 1, i + 1]) {
+          const nw = words[j]; if (!nw || used.has(j) || grp[j] !== grp[i]) continue;
+          if (nw.analyses.some(a => NOUNISH.includes(a.pos) && a.case === 'abl') && !nw.analyses.some(a => NOUNISH.includes(a.pos) && adj.some(aa => agrees(aa, a)))) { than = j; break; }
+        }
+      }
+      let thanNP = null;
+      if (than != null) { const a = words[than].analyses.find(x => NOUNISH.includes(x.pos)); if (a) { used.add(than); role.add(than); thanNP = { lemma: a.lemma, pos: a.pos, num: a.num, name: a.pos === 'name' ? a.lemma : null, self: a.lemma === 'ego', you: a.lemma === 'tu', mods: [], desc: [] }; } }
+      cmpAt.set(i, { op, adj: adj[0].lemma, than: thanNP });
+    });
+  }
   // nominal groups
   const nominals = [];
   words.forEach((w, i) => {
@@ -1222,6 +1269,13 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   const nomAdj = (n) => !subj && n.adjOnly.find(a => a.case === 'nom' || a.case === 'any');
   for (const n of adjs) {
     const e = lex.entries.get(n.adjOnly[0].lemma);
+    const K = cmpAt.get(n.i);
+    if (K) {
+      if (copular && !predicate) { predicate = { a: n.adjOnly[0], all: n.adjOnly, e, prefix: null, i: n.i, w: n.w, cmp: K }; continue; }
+      const host = hostFor(n);
+      if (host) { (host.cmps ||= []).push(K); role.add(n.i); continue; }
+      if (nomAdj(n)) { role.add(n.i); continue; }
+    }
     const across = hosts().find(c => grp[c.i] !== grp[n.i] && c.cands.some(na => n.adjOnly.some(aa => agrees(aa, na))));
     if (!hostFor(n) && across && !(copular && !predicate && !e?.mod)) { errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with "${across.w.word}", but a comma cuts it off from it.` }); continue; }
     if (e?.mod) {
@@ -1253,7 +1307,7 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   const np = (n) => n && ({
     at: n.i, gen: genOf(n.a), lemma: n.a.lemma, num: n.a.num, pos: n.a.pos, self: n.a.lemma === 'ego', you: n.a.lemma === 'tu', name: n.a.pos === 'name' ? n.a.lemma : null,
     poss: possOf(n.possN),
-    mods: [...(n.mods || [])], desc: [...(n.desc || [])],
+    mods: [...(n.mods || [])], desc: [...(n.desc || [])], cmps: [...(n.cmps || [])],
   });
   // every prepositional phrase and adverb goes with some verb, in its own comma group: the nearest one there.
   // Only those that go with the main verb (or the copula and its predicate) shape what the spell does.
@@ -1317,6 +1371,7 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     } else if (vA.lemma === 'fio' || vA.lemma === 'creo') {
       patient = np(subj || obj);
       action = predicate ? (predicate.e?.state || actOf(predicate.a.verb)) : 'create';
+      if (predicate?.cmp) { action = cmpAct(lex, predicate.cmp); intent.cmp = predicate.cmp; }     // "Simulācrum māius fīat"
     } else if (passive || intrans || (vEntry?.dep && !obj)) {
       patient = np(subj || obj);
       // "ianua a lapide aperiatur": with a passive verb, a/ab + ablative names the doer
@@ -1372,7 +1427,12 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
   } else if (predicate || copula) {
     // state predicate: "ianua clausa non est", "hostis mortuus sit", "fiat lux"/"sit lux"
     patient = np(subj || obj);
-    if (predicate) {
+    if (predicate?.cmp) {
+      // "lapis maior fīat", "lapis tam calidus quam ignis sit": what the adjective measures (D.measure), made more or less
+      action = cmpAct(lex, predicate.cmp);
+      intent.cmp = predicate.cmp; intent.verb = predicate.a.lemma;
+      if (action && copula?.a.mood === 'ind' && !intent.neg && patient && !patient.self && !patient.you) { intent.such = action; intent.suchWord = predicate.w.word; }
+    } else if (predicate) {
       action = predicate.e?.state || actOf(predicate.a.verb);
       const pm = prefixMod(predicate.a);
       if (pm) action = pm;

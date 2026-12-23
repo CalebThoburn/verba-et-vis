@@ -478,6 +478,13 @@
        "d": 2,
        "note": "Plin. 11.37.208: the bladder is a membrane: wounded, it does not knit",
        "holds": 0.5
+      },
+      {
+       "n": "uterus",
+       "mass": 0.07,
+       "bleed": 0.05,
+       "holds": 0.1,
+       "sex": "f"
       }
      ]
     },
@@ -908,7 +915,8 @@
   "flos": {
    "mass": 0.01,
    "material": "frons"
-  }
+  },
+  "_sex": "A part with 'sex' is in the bodies of that sex only (world data): a person's sex is the gender their name is declined in (-a feminine, -us masculine)."
  },
  "animalia": {
   "_comment": "What a creature weighs (kg, a grown one), for when the magic must make one that is not there.",
