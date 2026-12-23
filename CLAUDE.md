@@ -32,7 +32,8 @@ Before committing any change, check it against these rules:
    - A part joined to the thing it must leave can never leave that thing's range, so the joint is torn first. The same holds for *ex-* / *ab-* verbs with no source named: their source is what holds the thing.
 9. **A noun is what its definition says it is** (target.js `kindOf`). A noun the world finds directly (`D.world`: homo, lapis …) is that. Any other must satisfy its definition and its kinds', down to such a noun:
    - each quality (by what it measures: `D.measure`);
-   - each clause, tested by the basic act its verb comes to: facere (who made what), esse apud (having), esse in (being in or by), movēre (deeds of moving), dīcere (deeds of speaking).
+   - each clause: having (*esse apud*) and being in (*esse in*) are states the world shows; every other verb is tested against the record of deeds (main.js `history`: who did which verb to whom, for every spell that happened, everything made, every blow).
+   - A deed of a verb is a deed of every verb its definition is made of (*dūcere* is a *movēre*). A verb defined by another and nothing more is that verb (*regere*: "aliquid dūcere").
    A clause the world cannot test is not held against a thing. One naming a kind the world finds, where none will do, is.
 10. **The genitive** (target.js `possLevel`) is tried in order:
     - (1) held, holding, in, or containing; or come from it (torn from it, made by it);

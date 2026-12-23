@@ -192,6 +192,10 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - *cīvitās* is "multī hominēs quī in ūnō locō habitant" (many: three or more together). *cīvis* dwells in one.
   - *rēx* / *rēgīna* "cīvitātem regit": regere is dūcere, "sēcum movēre", so it means someone who has moved the cīvitās in a deed.
   - A clause the world cannot test is not held against a thing.
+- **Every deed is remembered:** who did which verb to whom. That covers every spell that happens (its speaker, the doer of its verb, its verbs, what it was done to), everything made, and every blow struck. A definition's clause is tested against this record for any verb.
+  - A deed of *dūcere* counts as one of *movēre*, since *dūcere* is "aliquid sēcum movēre".
+  - It counts as one of *regere* too, since *regere* is nothing but "aliquid dūcere". So leading someone of a *cīvitās* makes you its *rēx*.
+- **mās** is "animal quod testēs habet". *vir*, *puer* and *fīlius* say "quī testēs habet", and male bodies have testes (world data). A made person's sex is only what its definition says it has.
 - **People the magic makes** (*fac puerum*) are made as persons: of flesh only, at their kind's weight, of the sex their definition gives, with the speaker as their maker.
 - **The genitive**, in order:
   - (1) what holds, is held by, is in, or contains the owner, or came from it (torn from it, made by it): *fīlius meus* is the boy I made;

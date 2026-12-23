@@ -1872,7 +1872,7 @@ function makeup(ctx, lemma) {
   { const by = new Map(); for (const l of leaves) by.set(l.mat, (by.get(l.mat) || 0) + l.kg); leaves.length = 0; for (const [mat, kg] of by) leaves.push({ mat, kg }); }
   // a kind of man ('person': puer, fēmina, rēx …) is made as a person, of its kind's weight
   if (ref === 'person' && comp?.animalia?.[lemma] && leaves.length) { const k = comp.animalia[lemma] / (leaves.reduce((s, l) => s + l.kg, 0) || 1); leaves.forEach(l => { l.kg *= k; }); }
-  return { creature: ref.startsWith('animal:') || ref === 'person', human: ref === 'person', leaves, kg, mat: main, known, color: ctx.world.mats[main]?.color || { caro: '#b06a55', linum: '#d8d0b8', lux: '#fff2b0' }[main] || '#8a7a6a', absent: e?.absent };
+  return { creature: ref.startsWith('animal:') || ref === 'person', human: ref === 'person', leaves, kg: leaves.reduce((t, l) => t + l.kg, 0), mat: main, known, color: ctx.world.mats[main]?.color || { caro: '#b06a55', linum: '#d8d0b8', lux: '#fff2b0' }[main] || '#8a7a6a', absent: e?.absent };
 }
 export function createThing(ctx, np, act, step, plan, existing = null) {
   const lemma = np.lemma, mk = makeup(ctx, lemma);

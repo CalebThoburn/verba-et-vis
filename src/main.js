@@ -79,12 +79,12 @@ function standAt(x, y, h = 44, w = 12) {
   return best ? { x: best.x, y: best.y } : { x, y };
 }
 /** The sex a kind of man is made with: a part of one sex (compositions) its definition says it has, or has not
- *  ("fēmina: homō quī uterum habet"; "vir: … quī uterum nōn habet"). */
+ *  ("fēmina: homō quī uterum habet"; "vir: … quī testēs habet"). */
 function sexOfKind(kind) {
   const sexed = []; (function w(s) { for (const q of s.parts || []) { if (q.sex) sexed.push(q); w(q); } })(comp.things.homo);
   for (let l = norm(kind), k = 0; l && k < 12; l = DEFS.clauses?.[l]?.genus, k++)
-    for (const c of DEFS.clauses?.[l]?.clauses || []) for (const o of c.others) { const q = sexed.find(x => norm(x.n) === o.l); if (q && c.base === 'sum') return c.neg ? 'm' : q.sex; }
-  return 'm';
+    for (const c of DEFS.clauses?.[l]?.clauses || []) for (const o of c.others) { const q = sexed.find(x => norm(x.n) === o.l); if (q && c.base === 'sum' && !c.neg) return q.sex; }
+  return null;     // its definition gives it no part of either sex
 }
 function newPerson(id, name, color, x, y, extra = {}) {
   const r = rng([...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
@@ -255,6 +255,7 @@ function applyFx(list, from) {
       case 'stone': wreck.stone(f.id, f.x, f.y, f.vx || 0, f.vy || 0); break;
       case 'spawn': {
         wreck.made(f.id, f.n, f.mat, f.mass, f.x, f.y, f.len, f.color);
+        keepDeed({ by: from, doer: ['p:' + from], verbs: ['facio'], to: ['g:' + f.id] });
         for (let i = 0; i < 18; i++) particles.push({ x: f.x, y: f.y + f.len / 2, vx: (Math.random() - .5) * 120, vy: (Math.random() - .5) * 120, life: .5, c: '#fff6d0' });
         break;
       }
@@ -338,8 +339,10 @@ function applyFx(list, from) {
       case 'animal': if (f.human && !persons.has(f.id)) {
           // a person the magic made: of its kind's weight, of the sex its definition gives, made by the speaker
           const sex = sexOfKind(f.kind), b = newPerson(f.id, f.kind, '#8a6238', f.x, f.y, { sex, maker: f.by, made: true, remote: from !== myId });
-          reform(b, 'homo', f.kg || 70, buildBody(comp.things, DEFS, 'homo', f.kg || 70, sex)); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b); break;
+          reform(b, 'homo', f.kg || 70, buildBody(comp.things, DEFS, 'homo', f.kg || 70, sex)); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b);
+          keepDeed({ by: from, doer: ['p:' + from], verbs: ['facio'], to: ['p:' + f.id] }); break;
         }
+        keepDeed({ by: from, doer: ['p:' + from], verbs: ['facio'], to: ['p:' + f.id] });
         if (!persons.has(f.id)) { const b = newPerson(f.id, f.kind, '#8a6238', f.x, f.y, { isAnimal: f.kind, maker: f.by, remote: from !== myId }); if (f.kg) reform(b, f.kind, f.kg, buildBody(comp.things, DEFS, f.kind, f.kg)); b.x -= b.w / 2; b.y -= b.h; persons.set(f.id, b); } break;
       case 'contain': for (const q of wreck.list) if (q.group === f.group) { q.inside = f.in; q.carry = null; } break;
       case 'proj': projs.push({ id: f.id, x: f.x, y: f.y, vx: f.vx, vy: f.vy, mass: f.mass, kind: f.kind, mat: f.mat, owner: f.owner, life: 6 }); break;
@@ -826,7 +829,7 @@ function castOne(text, intent) {
   net.send({ t: 'say', id: myId, text, report: { ...report, mine: false } });
   return outcome === 'done' ? cast : null;
 }
-function baseCtx(intent, extra = {}) { return { lex, intent, world, liquids, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, senses, lights, time, view: { x0: cam.x, y0: cam.y, w: VW, h: VH }, viewSize: { w: VW, h: VH }, ...extra }; }
+function baseCtx(intent, extra = {}) { return { lex, intent, world, liquids, history, caster: me, persons: [...persons.values()], cursor: { x: mouse.wx, y: mouse.wy }, debris: wreck, comp, deeds, senses, lights, time, view: { x0: cam.x, y0: cam.y, w: VW, h: VH }, viewSize: { w: VW, h: VH }, ...extra }; }
 const senses = new Senses();     // who touches what, without any spell
 /** Things that happen to a body as it moves: a landing after a drop is a fall, whoever's body it is. */
 function trackBody(p) {
@@ -884,8 +887,14 @@ function fillDropped(it) {
 
 // every spell spoken, by anyone, is a deed a ward can watch for: who spoke, the verbs, what it touched
 const deeds = [];
+// and what was done, by whom, to whom, kept for good: every spell that happened (its speaker, the doer of its verb, its
+// verbs, what it was done to), every thing made, every blow struck. A definition's clause is tested against it
+// (target.js relationHolds: "rēx: vir quī cīvitātem regit" — has he led it?)
+const history = [];
+function keepDeed(h) { history.push({ t: time, ...h }); if (history.length > 20000) history.shift(); }
 function recordDeed(r) {
   if (!r || !r.by) return;
+  if (r.outcome === 'done' && r.deed?.verbs?.length) keepDeed({ by: r.by, doer: r.deed.doer?.length ? r.deed.doer : ['p:' + r.by], verbs: r.deed.verbs, to: r.deed.keys || [] });
   const sp = persons.get(r.by);
   deeds.push({ t: time, x: sp?.x, y: sp?.y, by: r.by, wardId: r.wardId || null, verbs: r.deed?.verbs || [], act: r.deed?.act || null, keys: r.deed?.keys || [] });
   while (deeds.length && time - deeds[0].t > 30) deeds.shift();
@@ -1062,6 +1071,10 @@ function smite(text, intent) {
 }
 
 function buildReport(text, intent, plan, outcome, who) {
+  // the doer of the verb: the one named as doing it; else, with a verb that acts on nothing or a passive one, what it
+  // is said of ("lapis cadat": the stone falls); else the speaker
+  const ve = lex.entries.get(intent.verb), selfDone = !!ve?.intr || intent.voice === 'pas';
+  const doerC = intent.agent && !intent.agent.self ? resolve(baseCtx(intent), intent.agent, 'use') : selfDone && intent.patient && !intent.conditional ? (plan.target || resolve(baseCtx(intent), intent.patient, intent.action)) : null;
   const deed = { verbs: [...new Set([intent.verb, intent.frame, ...(intent.words || []).flatMap(w => w.analyses.filter(a => a.pos === 'verb').slice(0, 1).map(a => a.lemma))].filter(Boolean))], act: intent.baseAction || null, keys: thingKeys(plan.target || (intent.patient && !intent.conditional ? resolve(baseCtx(intent), intent.patient, intent.action) : null)) };
   const words = intent.words.map(w => {
     const a = w.analyses[0];
@@ -1073,6 +1086,7 @@ function buildReport(text, intent, plan, outcome, who) {
   const ref = lemma && lex.entries.get(lemma)?.ref;
   const sub = lemma && Object.keys(codex.compositions).find(k => k.endsWith('/' + lemma) && (plan.target?.type === 'treepart' ? k.startsWith('arbor') : !k.startsWith('arbor')));
   const compKey = lemma && (comp.things[lemma] ? lemma : sub || (ref === 'door' ? 'ianua' : ref === 'thing:arbor' ? 'arbor' : ['enemy', 'person', 'dummy'].includes(ref) || intent.patient?.self ? 'homo' : plan.target?.type === 'part' ? 'homo' : plan.target?.type === 'treepart' ? 'arbor' : null));
+  deed.doer = doerC && doerC.type !== 'none' ? thingKeys(doerC) : ['p:' + myId];
   return {
     by: myId, deed, who, text, words, action: intent.action, target: plan.targetDesc, notes: plan.notes.filter(Boolean),
     steps: plan.steps.map(s => ({ what: s.what, J: s.J, how: s.how })), base: plan.base || 0, ward: plan.ward || 0, wardName: (plan.wardList || []).map(p => p.name).join(' and ') || plan.wardOf?.name || '', range: plan.range || 1, dist: plan.dist || 0, fuzz: plan.fuzz || 1, total: plan.total || 0,
@@ -1393,6 +1407,7 @@ function updateThings(dt) {
     if (hit) {
       senses.strike(['j:' + pr.id, 'm:' + (pr.kind === 'lapis' ? 'lapis' : pr.mat)], keysOfPerson(hit), time);
       hit.lastHitBy = pr.owner;
+      keepDeed({ by: pr.owner, doer: ['p:' + pr.owner], verbs: ['ferio'], to: ['p:' + hit.id] });
       if (authoritative(hit)) {
         const v2 = (pr.vx ** 2 + pr.vy ** 2) / PXM ** 2;
         let J = 0.5 * pr.mass * v2;

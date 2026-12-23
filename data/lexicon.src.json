@@ -1549,6 +1549,36 @@
     "st": "cīv"
    },
    "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "mas",
+   "d": 3,
+   "g": "m",
+   "gen": "maris",
+   "st": "mar",
+   "i": true,
+   "gloss": "male",
+   "q": {
+    "l": "mās",
+    "gen": "mărĭs",
+    "st": "măr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "testis",
+   "d": 3,
+   "g": "m",
+   "gen": "testis",
+   "st": "test",
+   "i": true,
+   "gloss": "testicle",
+   "q": {
+    "l": "tĕstĭs",
+    "gen": "tĕstĭs",
+    "st": "tĕst"
+   },
+   "from": "hand: Verba et Vis"
   }
  ],
  "adjectives": [

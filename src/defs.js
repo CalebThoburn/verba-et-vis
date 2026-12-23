@@ -160,7 +160,11 @@ function clause(toks, mood, ctx = {}) {
     if (bare(t.w) === 'sicut') { i++; const run = takeRun(); c.manner = npsAll(run, ['nom', 'abl', 'acc'])[0]; continue; }
     if (t.an.some(a => a.pos === 'neg')) { c.neg = true; i++; continue; }
     if (conjIs(t, 'et', 'aut', 'atque')) { i++; continue; }
-    if (nominal(t)) { const run = takeRun(); if (run.length) { npsAll(run, prefer).forEach(n => free.push({ np: n })); continue; } }
+    if (nominal(t)) {
+      // a noun that cannot be the subject (it does not agree with the verb in number: "quī testēs habet") is not read so
+      const head = t.an.filter(x => ['noun', 'pron'].includes(x.pos)), noNom = (mood === 'fin' || ctx.finite) && va?.num && head.some(x => x.case === 'nom') && head.filter(x => x.case === 'nom').every(x => x.num && x.num !== va.num) && head.some(x => x.case !== 'nom');
+      const run = takeRun(); if (run.length) { npsAll(run, noNom ? prefer.filter(x => x !== 'nom').concat('nom') : prefer).forEach(n => free.push({ np: n })); continue; }
+    }
     const ad = advA(t);
     if (ad) { c.advs.push(bare(ad.lemma)); i++; continue; }
     throw new Error(`"${t.w}" has no place`);

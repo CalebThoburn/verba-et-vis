@@ -278,11 +278,12 @@ function matOf(c) {
   return null;
 }
 const COLOR = { terra: 'brown', herba: 'green', frons: 'green', harena: 'yellow', saxum: 'white', lignum: 'brown', arbor: 'brown', radix: 'brown', ramus: 'brown', aqua: 'blue', ferrum: 'black', argentum: 'white', aurum: 'yellow', caro: 'red' };
+let VNEXT = {};
 let COLOR_D = null, STATUS_D = null, CLAUSES_D = {}, MEASURE_D = {}, WORLD_D = new Set();
 /** The definitions' own colours and states (definitiones.json: color, status). */
 /** A stuff's state of matter by its definition (liquid, gas, solid), or null. */
 export function statusOf(l) { return STATUS_D?.[l] || null; }
-export function useDefinitions(D) { CLAUSES_D = D?.clauses || {}; MEASURE_D = D?.measure || {}; WORLD_D = new Set(D?.world || []); COLOR_D = D?.color || null; STATUS_D = D?.status || null; }
+export function useDefinitions(D) { VNEXT = D?.verbNext || {}; CLAUSES_D = D?.clauses || {}; MEASURE_D = D?.measure || {}; WORLD_D = new Set(D?.world || []); COLOR_D = D?.color || null; STATUS_D = D?.status || null; }
 function colorOf(c) {
   // a thing given a colour by the magic has that colour
   const painted = c.type === 'person' || c.type === 'part' ? c.p.tint?.name : c.type === 'piece' ? c.piece?.tint?.name : c.type === 'door' || c.type === 'doorpart' ? c.door.tint?.name : c.type === 'pool' ? null : null;
@@ -504,8 +505,14 @@ function underCursor(ctx) {
 // holds), esse in (being in or by), movēre (a deed of moving it: regere is dūcere, sēcum movēre), dīcere (a deed of
 // speaking). A clause of any other kind the world cannot test, and it is not held against the thing.
 const bareL = (l) => String(l || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/v/g, 'u').replace(/[²³⁴⁵⁶⁷⁸⁹]/g, '');
-const idOf = (c) => c?.p?.id || c?.group || c?.door?.id || c?.tree?.id || null;
-const makerOf = (c) => c?.p?.maker || c?.piece?.maker || null;
+/** A deed of verb v is a deed of every verb its definition is made of, up to the basic ones (dūcere is a movēre); and a
+ *  verb defined by another and nothing more is that one (regere: aliquid dūcere). Did a deed with these verbs do c? */
+const upVerbs = (v) => { const out = []; for (let k = 0; v && k < 16; v = VNEXT[v]?.next, k++) out.push(v); return out; };
+const canonVerb = (v) => { for (let k = 0; VNEXT[v]?.bare && k < 16; k++) v = VNEXT[v].next; return v; };
+export function verbDone(verbs, c) { const C = bareL(c), K = canonVerb(C); return (verbs || []).some(v => { const up = upVerbs(bareL(v)); return up.includes(C) || up.includes(K); }); }
+const keysC = (c) => !c ? [] : c.type === 'person' || c.type === 'part' ? ['p:' + c.p.id] : c.type === 'piece' ? ['g:' + c.group] : c.door ? ['d:' + c.door.id] : c.tree ? ['t:' + c.tree.id] : c.tiles ? c.tiles.map(q => 'x:' + q.x + ',' + q.y) : [];
+/** Does the world remember doer doing verb v to done (ctx.history)? */
+export function didTo(ctx, doer, v, done) { const dk = keysC(doer), tk = keysC(done); return (ctx.history || []).some(h => h.doer?.some(k => dk.includes(k)) && h.to?.some(k => tk.includes(k)) && verbDone(h.verbs, v)); }
 function typicalKg(ctx, c) { const A = ctx.comp?.animalia || {}; return c.p ? (c.p.isAnimal ? A[c.p.isAnimal] : A.homo) || 70 : null; }
 function qualHolds(ctx, c, q) {
   const m = MEASURE_D[q];
@@ -513,32 +520,31 @@ function qualHolds(ctx, c, q) {
   if (m?.by === 'number' && c.p) return ctx.persons.filter(p => !p.body?.dead && Math.hypot(p.x - c.p.x, p.y - c.p.y) / PXM_T <= 6).length >= 3;     // many (its rule): three or more together
   return null;
 }
-function deedsBy(ctx, by, acts, keys) { return (ctx.deeds || []).some(d => d.by === by && acts.includes(d.act) && (!keys || d.keys?.some(k => keys.includes(k)))); }
-const keysOf = (c) => c?.p ? ['p:' + c.p.id] : c?.group ? ['g:' + c.group] : [];
-/** Is the clause true of c, with G in the other noun's place? true, false, or null (the world cannot tell). */
-export function relationHolds(ctx, c, cl, G) {
+/** Is the clause true of c, with G in the other noun's place o? true, false, or null (the world cannot tell).
+ *  Having and being in are states the world shows; every other verb is a deed the world remembers (didTo). */
+export function relationHolds(ctx, c, cl, G, o = null) {
   const subj = cl.role === 'subj';
-  if (cl.base === 'facio') { const a = subj ? G : c, b = subj ? c : G; return makerOf(a) != null || makerOf(b) != null ? makerOf(a) === idOf(b) : false; }
   if (cl.base === 'sum' && cl.basePP.includes('apud')) { const has = subj ? c : G, had = subj ? G : c; return (had.p && has.p && had.p === has.p && had.type === 'part') || same(inside(ctx, had) || {}, has); }
   if (cl.base === 'sum' && cl.basePP.includes('in')) { const a = subj ? c : G, b = subj ? G : c; if (!a.pos || !b.pos) return null; return same(inside(ctx, a) || {}, b) || gapM(ctx, a.pos, b) <= 2 * NEAR_M; }
-  if (cl.base === 'moueo' && !cl.basePas) { const by = subj ? c : G, on = subj ? G : c; return idOf(by) ? deedsBy(ctx, idOf(by), MOTION, keysOf(on)) : null; }
-  if (cl.base === 'dico') { const by = subj ? c : G; return idOf(by) ? deedsBy(ctx, idOf(by), ['speak'], null) : null; }
-  return null;
+  let doer = null, done = null;
+  if (cl.voice !== 'pas') { if (subj) { doer = c; done = o?.as === 'obj' ? G : null; } else { doer = o?.as === 'subj' ? G : null; done = c; } }
+  else { done = subj ? c : G; doer = /^pp:(a|ab|abs)$/.test(o?.as || '') ? (subj ? G : c) : null; }
+  if (!doer || !done) return null;
+  return didTo(ctx, doer, cl.v, done);
 }
 /** Is some thing of the clause's other kind in that relation to c (or, for a part of a body, does c's body have one)?
  *  null when the world cannot test it (a passive clause; a verb that comes to no act the world keeps; a kind such as
  *  locus that is no thing). false when the kind is one the world finds and none of them will do. */
 function clauseHolds(ctx, c, cl, depth) {
   const apud = cl.base === 'sum' && cl.basePP.includes('apud'), inn = cl.base === 'sum' && cl.basePP.includes('in');
-  const testable = ['facio', 'dico'].includes(cl.base) || (cl.base === 'moueo' && !cl.basePas) || apud || inn;
-  if (!testable || cl.voice === 'pas' || !cl.others.length) return null;
+  if (!cl.others.length) return null;
   let known = false;
   for (const o of cl.others) {
     if (apud && cl.role === 'subj' && partNames().has(o.l)) { if (!c.p) return null; let f = false; walk(c.p.body.root, x => { if (bareL(x.n) === o.l && !x.detached) f = true; }); return f; }
-    if (!apud && !inn && !['obj', 'subj'].includes(o.as)) continue;
+    if (!apud && !inn && !['obj', 'subj'].includes(o.as) && !/^pp:(a|ab|abs)$/.test(o.as)) continue;
     if (depth > 1 || !refOf(ctx, o.l)) continue;
     known = true;
-    for (const G of rank(ctx, { lemma: o.l, mods: [], desc: [] }, 'use', { depth: depth + 1 })) { if (same(G, c)) continue; if (relationHolds(ctx, c, cl, G) === true) return true; }
+    for (const G of rank(ctx, { lemma: o.l, mods: [], desc: [] }, 'use', { depth: depth + 1 })) { if (same(G, c)) continue; if (relationHolds(ctx, c, cl, G, o) === true) return true; }
   }
   return known ? false : null;
 }
@@ -560,14 +566,14 @@ export function kindOf(ctx, c, l, depth = 0) {
 function possLevel(ctx, c, owner, l, depth) {
   if (ownedBy(c, owner)) return 1;
   if (same(inside(ctx, c) || {}, owner) || same(inside(ctx, owner) || {}, c)) return 1;
-  if (makerOf(c) && makerOf(c) === idOf(owner)) return 1;          // come from it: what it made
+  if (didTo(ctx, owner, 'facio', c)) return 1;          // come from it: what it made
   for (let k = 0, m = l; m && !WORLD_D.has(m) && k < 12; m = CLAUSES_D[m]?.genus, k++)
     for (const cl of CLAUSES_D[m]?.clauses || []) {
       if (cl.neg) continue;
       for (const o of cl.others) {
         if (depth > 1) continue;
         const ofKind = rank(ctx, { lemma: o.l, mods: [], desc: [] }, 'use', { depth: depth + 1 }).some(G => same(G, owner));
-        if (ofKind && relationHolds(ctx, c, cl, owner) === true) return 2;
+        if (ofKind && relationHolds(ctx, c, cl, owner, o) === true) return 2;
       }
     }
   return 0;

@@ -370,6 +370,15 @@ for (const [l, e] of Object.entries(D.nomina)) {
   if (cls.length || (a.quals || []).length) D.clauses[l] = { genus: a.genus || null, quals: a.quals || [], clauses: cls };
 }
 D.world = Object.keys(WORLD);
+// ---------- each verb and the verb its definition is made of: a deed of a verb is a deed of every verb above it
+// ("dūcere: aliquid sēcum movēre" is a movēre); a verb defined by another and nothing more is that verb ("regere:
+// aliquid dūcere" is a dūcere: what leads, rules)
+D.verbNext = {};
+for (const [l, e] of Object.entries(D.verba)) {
+  const c = e.ast?.[0]?.clauses?.[0]; if (!c || !c.v || c.v === l) continue;
+  const slotOnly = (xs) => (xs || []).every(x => ['aliquis', 'alius'].includes(x.head));
+  D.verbNext[l] = { next: c.v, bare: !c.neg && slotOnly(c.obj) && !(c.pps || []).length && !(c.advs || []).length && !(c.abl || []).length && !c.manner && !c.pred && (c.voice === 'act' || c.voice == null) };
+}
 for (const g of ['verba', 'nomina', 'adiectiva']) for (const e of Object.values(D[g])) delete e.ast;
 fs.writeFileSync(R + 'data/definitiones.json', JSON.stringify(D));
 const n = Object.keys(D.verba).length + Object.keys(D.nomina).length + Object.keys(D.adiectiva).length;

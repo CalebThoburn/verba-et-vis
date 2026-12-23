@@ -669,7 +669,7 @@
   "vir": {
    "n": 7,
    "d": [
-    "homō magnus quī uterum nōn habet"
+    "homō magnus quī testēs habet"
    ],
    "note": "a grown man"
   },
@@ -1360,7 +1360,7 @@
   "puer": {
    "n": 7,
    "d": [
-    "homō parvus quī uterum nōn habet"
+    "homō parvus quī testēs habet"
    ],
    "note": "a boy"
   },
@@ -1374,9 +1374,9 @@
   "filius": {
    "n": 7,
    "d": [
-    "homō quī uterum nōn habet, quem homō fēcit"
+    "homō quī testēs habet, quem homō fēcit"
    ],
-   "note": "a son: in this world, a man the magic of another made"
+   "note": "a son"
   },
   "filia": {
    "n": 8,
@@ -1515,6 +1515,20 @@
     "homō quī in cīvitāte habitat"
    ],
    "note": "a citizen"
+  },
+  "testis": {
+   "n": 6,
+   "d": [
+    "pars ventris quā animal aliud animal facit"
+   ],
+   "note": "the testicle (Pliny uses the word too for a witness; here it is the part)"
+  },
+  "mas": {
+   "n": 7,
+   "d": [
+    "animal quod testēs habet"
+   ],
+   "note": "male"
   }
  },
  "adiectiva": {
