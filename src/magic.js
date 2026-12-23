@@ -112,7 +112,7 @@ function castAct(ctx) {
   if ((it0.such || where.length) && np && !ctx.presetTarget) {
     const st = it0.such, word = it0.suchWord || it0.verb;
     const all = rankNP(ctx, np, st || 'use');
-    const fits = all.filter(c => (!st || stateMatch(c, st) === true) && where.every(w => isWhere(ctx, c, w)));
+    const fits = all.filter(c => (!st || stateMatch(c, st, ctx) === true) && where.every(w => isWhere(ctx, c, w)));
     const said = [st ? word : null, ...where.map(w => w.adv ? (it0.words || []).find(x => x.analyses?.some(a => a.pos === 'adv' && a.role === w.adv))?.word || w.adv : `${w.rel === 'away' ? 'away from' : w.rel === 'not-in' ? 'out of' : w.rel === 'at' ? 'at' : w.rel} ${w.np.name || (w.np.self ? 'you' : w.np.lemma)}`)].filter(Boolean).join(', ');
     if (fits.length >= (np.num === 'pl' ? 2 : 1)) {
       const plan = { steps: [], fx: [], notes: [...it0.notes, `${cap(fits[0].desc)} is ${said}: such ${/^[aeiou]/.test(np.lemma) ? 'an' : 'a'} ${np.lemma} is in the world, so the words are true already.`], targetDesc: fits[0].desc, targetPos: fits[0].pos, wardOf: null, ok: true, base: 0 };
@@ -230,6 +230,21 @@ function castOne(ctx) {
   if (intent.action === 'blow') return blowSpell(ctx, plan, step);
   if (intent.action === 'drink') return drinkSpell(ctx, plan, step);
 
+  // a verb whose definition names what it makes ("pullulāre: germina ex sē facere"): that is made, of the one the
+  // verb is said of and where it is ("arbor pullulet": buds, from the tree)
+  const vE = lex.entries.get(intent.verb);
+  if (intent.action === 'create' && vE?.objKind && intent.patient && !ctx.presetTarget) {
+    const from = resolve(ctx, intent.patient, 'use');
+    if (from && from.type !== 'none') {
+      // out of itself ("ex sē"): its own matter is reshaped into what is made, as much of it as that weighs
+      const mk = makeup(ctx, vE.objKind), kg = mk.leaves.reduce((s, l) => s + l.kg, 0) || 0.01, own = stuffOf(ctx, from);
+      say(`"${lex.cite(intent.verb)}" makes ${vE.objKind}, out of ${from.desc} itself.`);
+      step(`reshape ${kgs(kg)} of ${from.desc}'s own ${own} into ${vE.objKind}`, bondsOf(ctx, own, kg, true) * 2, 'its bonds taken apart and joined again');
+      const at = from.pos || ctx.cursor, id = `mk${Math.random().toString(36).slice(2, 8)}`;
+      plan.fx.push({ k: 'spawn', id, n: vE.objKind, mat: mk.mat || own, mass: kg, x: at.x, y: at.y - 6, len: 3, color: mk.color || ctx.world.mats[mk.mat || own]?.color });
+      plan.targetDesc = from.desc; plan.targetPos = from.pos; plan.base = plan.ok ? plan.steps.reduce((s, x) => s + x.J, 0) : 0; return finish(plan, ctx);
+    }
+  }
   let t = ctx.presetTarget ? refresh(ctx, ctx.presetTarget) : resolve(ctx, intent.patient, intent.action);
   // "cor simulacrī" when the simulacrum has no heart: the words name it, so the magic makes it, in its body
   if ((!t || t.type === 'none') && intent.patient?.poss && intent.action !== 'create') t = regrowPart(ctx, intent.patient, step, plan) || t;
@@ -260,7 +275,7 @@ function castOne(ctx) {
   // An adjective or participle that says what state the thing is in ("arborem mortuam", "caput ēreptum") is part of
   // what the words say. Ranking prefers a thing that is so already (target.js); if none is, the magic makes the chosen
   // one so first, and charges for it. Comparisons (the biggest, the nearest), stuff and colour only choose
-  const COMPARE = ['size+', 'size-', 'far', 'near', 'raise', 'fall'];
+  const COMPARE = ['size+', 'size-', 'far', 'near', 'raise', 'fall', 'right', 'left'];      // which one is meant, not a change to make
   for (const st of intent.patient?.desc || []) {
     if (COMPARE.includes(st) || st.includes(':') || st === intent.action || stateMatch(t, st) !== false) continue;
     const by = (intent.words || []).find(w => w.analyses?.some(an => (an.verb && lex.entries.get(an.verb)?.act === st) || lex.entries.get(an.lemma)?.state === st));

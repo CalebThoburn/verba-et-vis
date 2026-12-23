@@ -183,6 +183,24 @@ old exceptions still to be removed are in `CANON-DEBT.md`. Blood is an example: 
   - Adverbs of manner (*celeriter*) say how it is made so, not where it is, so they are not checked.
 - **Names agree in case and number.** *Simulācrī ēreptum* no longer joins a genitive name to an accusative participle.
 
+## New words (people, the sea, flowers, praise, right and left)
+
+- **People.** *fēmina*, *puer*, *puella*, *fīlius*, *fīlia*, *rēx*, *rēgīna* and *advena* are defined down to *homō*, so they find people. There are no kings in this world, so *rēx* finds whoever is nearest.
+  - A creature the world gives a weight to, whose definition makes it a man (*puer*), is now found as a person, not as an animal.
+- **cīvitās** is "multī hominēs quī in ūnō locō habitant", so it finds people.
+- **The sea and dew.** *mare* is "aqua multa et amāra quae magnam partem terrae tegit". *pelagus* is the open sea and *rōs* is dew; all three are water. *stilla* is a small falling liquid.
+- **Plants.** *germen* and *flōs* are parts of plants. A part of a physical thing is now physical, so these can be made.
+  - *pullulāre* ("germina ex sē facere") makes buds out of the thing's own matter.
+- **Praise and belief.** *laus*, *laudāre*, *celebrāre* (speaking praise), *tribuere* (giving), and *crēdere*, "aliquid sine lūce sentīre" (perceiving without the light one sees by).
+- **spūmāre** is "āere plērī": it fills the thing with air.
+- **Qualities.** *cōnspicuus*, *hūmānus* and *novus*; also *hūmānum* and *multum* as nouns.
+  - An adjective the world cannot check still agrees with its noun: it is noted, and not punished.
+- **dexter and sinister** are basic words with a stated rule: on the speaker's right or left as the world is seen.
+  - Of a pair of body parts, they mean the right or left copy. Which copy is which is world data (`pair`).
+  - *frange oculum sinistrum* breaks the left eye.
+- **tamen** joins commands as *et* does. Its dictionary entry says "as et", and the parser reads that.
+- **ipse** is read as *is* (the one meant), with emphasis. Demonstratives now agree with any third-person verb.
+
 ## Turning one thing into another (mūtāre, esse)
 
 A thing is turned into the other, not unmade and remade. The same mass goes in and comes out, and the energy is spent only on the change. World data in compositions says what each stuff is made of:

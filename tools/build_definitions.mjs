@@ -116,6 +116,9 @@ WORLD.silua = 'group:silva';
 for (const a of Object.keys(comp.animalia || {})) if (a !== '_comment' && !WORLD[a]) WORLD[a] = 'animal:' + a;
 const genusOf = (l) => { const e = D.nomina[l]; if (!e || !e.ast[0]) return null; return e.ast[0].genus; };
 const ABSTRACT = new Set(['locus', 'tempus', 'uerbum', 'motus', 'sensus', 'anima', 'is', 'sonus', 'color', 'momentum', 'materia']);
+// a creature the world keeps a weight for, whose definition makes it a man ("puer: homō parvus"), is found as a person
+const reachesHomo = (l) => { for (let g = genusOf(l), k = 0; g && k < 12; g = genusOf(g), k++) if (g === 'homo') return true; return false; };
+for (const l of Object.keys(D.nomina)) if (String(WORLD[l] || '').startsWith('animal:') && reachesHomo(l)) delete WORLD[l];
 for (const l of Object.keys(D.nomina).concat([...basic].filter(b => D.basic[b]?.kind === 'noun'))) {
   if (WORLD[l]) { D.refs[l] = WORLD[l]; continue; }
   // a bare synonym or a narrowing of one ("fores: ianua", "porta: ianua magna") finds what its genus finds
@@ -139,7 +142,8 @@ for (const l of Object.keys(D.nomina)) {
   if (g && D.refs[g] && !(D.nomina[l].ast[0]?.of || []).length) D.refs[l] = D.refs[g];
 }
 // is it a body at all? (what is not cannot be made)
-const physical = (l, seen = new Set()) => { if (seen.has(l)) return false; seen.add(l); if (ABSTRACT.has(l)) return false; if (['res', 'corpus', 'terra', 'aqua', 'aer', 'ignis', 'lux'].includes(l)) return true; const g = genusOf(l); return g ? physical(g, seen) : false; };
+const physical = (l, seen = new Set()) => { if (seen.has(l)) return false; seen.add(l); { const a = D.nomina[l]?.ast?.[0]; if (a?.genus === 'pars' && (a.of || []).some(o => physical(o, new Set(seen)))) return true; }     // a part of a body is a body (flōs: pars herbae)
+  if (ABSTRACT.has(l)) return false; if (['res', 'corpus', 'terra', 'aqua', 'aer', 'ignis', 'lux'].includes(l)) return true; const g = genusOf(l); return g ? physical(g, seen) : false; };
 D.physical = Object.fromEntries(Object.keys(D.nomina).map(l => [l, physical(l)]));
 
 // ---------- verbs and states: what each comes to in the world
@@ -327,6 +331,9 @@ for (const part of bodyParts) for (const d of D.nomina[part]?.ast?.[0]?.does || 
   if (!['in', 'per'].includes(d.role)) continue;
   const what = headOf(d.subj) || headOf(d.obj?.[0]); if (what && !D.hollow[part]) D.hollow[part] = what;
 }
+// ---------- a basic adjective that says where a thing is, in the rule the player reads ("on the right: …")
+D.place = {};
+for (const [l, t] of Object.entries(S.primitiva?.adiectiva || {})) { const m = String(t).match(/^on the (right|left)\b/); if (m) D.place[bare(l)] = m[1]; }
 for (const g of ['verba', 'nomina', 'adiectiva']) for (const e of Object.values(D[g])) delete e.ast;
 fs.writeFileSync(R + 'data/definitiones.json', JSON.stringify(D));
 const n = Object.keys(D.verba).length + Object.keys(D.nomina).length + Object.keys(D.adiectiva).length;

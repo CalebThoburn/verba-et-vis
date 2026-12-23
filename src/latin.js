@@ -596,7 +596,7 @@ export class Lexicon {
         // a colour word: to make it true is to give the thing that colour
         if (basic && String(e.desc || '').startsWith('color:')) { e.defd = true; e.basic = true; e.state = 'paint'; e.paint = e.desc.slice(6); continue; }
         // the basic adjectives whose rule (primitiva, as the player reads it) is an act
-        if (basic) { e.defd = true; e.basic = true; const PA = { calidus: 'heat', frigidus: 'cool', plenus: 'fill' }; if (PA[b]) e.state = PA[b]; continue; }
+        if (basic) { e.defd = true; e.basic = true; const PA = { calidus: 'heat', frigidus: 'cool', plenus: 'fill' }; if (PA[b]) e.state = PA[b]; else if (D.place?.[b]) e.state = D.place[b]; continue; }     // where it is, from its rule (D.place)
         if (d) { e.defd = true; if (d.state) e.state = d.state; else delete e.state; e.made = d.made || null; continue; }
         if (!e.mod) { e.undefined = true; delete e.state; delete e.desc; }
       }
@@ -1236,7 +1236,7 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     const state = e?.state || e?.desc || lex.entries.get(n.adjOnly[0].verb)?.act;
     const host = hostFor(n);
     if (host && state) { (host.desc ||= []).push(state); role.add(n.i); }
-    else if (host && e?.quality) { role.add(n.i); notes.push(`"${n.w.word}" (${lex.brief(n.adjOnly[0].lemma)}): the magic sees no such quality in things, so it does not narrow the choice.`); }
+    else if (host) { role.add(n.i); notes.push(`"${n.w.word}" (${lex.brief(n.adjOnly[0].lemma)}): the magic sees no such quality in things, so it does not narrow the choice.`); }
     else if (!host && nomAdj(n)) { const a = nomAdj(n); if (state) dropped.desc.push(state); dropped.gen ||= a.gen; dropped.num ||= a.num; role.add(n.i); }
     else if (!copular) errors.push({ i: n.i, word: n.w.word, kind: 'form', msg: `"${n.w.word}" agrees with no noun in the sentence${(subj || obj) ? hint(lex, n.adjOnly[0], pickAgree((subj || obj).a)) : ''}.` });
   }
@@ -1437,7 +1437,7 @@ function parseSimple0(lex, text, knownNames = [], frame = null, pins = null) {
     }
     if (!subjNoms.length || a.mood === 'imp' || a.mood === 'inf') return;
     const forms = finiteOf(i, a.lemma);
-    const ok = subjNoms.some(n => forms.some(f => (n.pos === 'pron' ? f.person === n.person : f.person === 3) && (n.case === 'any' || f.num === n.num)));
+    const ok = subjNoms.some(n => forms.some(f => (n.pos === 'pron' ? f.person === n.person : f.person === 3) && (n.case === 'any' || !n.num || f.num === n.num)));     // a demonstrative (is, ipse) agrees in any number
     if (!ok) { const n = subjNoms[0]; formErr(i, `"${words[i].word}" does not agree with its subject "${subj.w.word}"${hint(lex, a, { person: n.pos === 'pron' ? n.person : 3, num: n.case === 'any' ? 'sg' : n.num })}.`); }
   };
   if (vA) checkVerb(vIdx, vA);
@@ -1582,6 +1582,8 @@ export function parseSpell(lex, text, knownNames = []) {
 const SERIES_JOIN = new Set(['et', 'atque', 'ac', 'deinde', 'dein', 'tum', 'tunc', 'postea', 'posthac', 'inde', 'denique', 'tandem', 'mox', 'deinceps', 'sed', 'autem']);
 const SERIES_NEG = new Set(['nec', 'neque']);
 const SERIES_TOGETHER = new Set(['dum']);     // "while": the commands either side are begun at once        // "and not": the word stays, as the next clause's "not"
+/** A joining word the dictionary says joins as "et" does (coniunctiones: "tamen … as et"), however deep the chain. */
+function joinsAsEt(lex, n) { const C = lex.D?.coniunctiones || {}; for (let k = 0, w = n; w && C[w] && k < 6; k++) { if (SERIES_JOIN.has(w)) return true; const m = String(C[w].note || '').match(/^as (\S+)/); w = m ? m[1] : null; if (w && SERIES_JOIN.has(w)) return true; } return false; }
 function parseSeries(lex, text, knownNames) {
   let toks = text.match(/[^\s,.;:!?"'()]+|[,;.]/g) || [];
   // "dum X, Y": the clause "dum" begins is said first; the comma after it is where the other begins
@@ -1597,7 +1599,7 @@ function parseSeries(lex, text, knownNames) {
   toks.forEach((t, i) => {
     const n = norm(t);
     if (t === ';' || t === '.') cuts.push({ at: i, drop: 1 });
-    else if (SERIES_JOIN.has(n)) cuts.push({ at: i, drop: 1, word: t });
+    else if (SERIES_JOIN.has(n) || joinsAsEt(lex, n)) cuts.push({ at: i, drop: 1, word: t });
     else if (SERIES_TOGETHER.has(n)) cuts.push({ at: i, drop: 1, word: t, together: true });
     else if (SERIES_NEG.has(n)) cuts.push({ at: i, drop: 0, word: t });
     else if (n.length > 4 && n.endsWith('que') && !lex.analyze(t).analyses.some(a => a.lemma && norm(a.lemma).endsWith('que') && a.via !== 'enclitic') && verbish(t.slice(0, -3))) cuts.push({ at: i, que: true, word: t });

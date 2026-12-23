@@ -229,7 +229,11 @@
        "break": 20,
        "d": 0,
        "count": 2,
-       "side": true
+       "side": true,
+       "pair": [
+        "right",
+        "left"
+       ]
       },
       {
        "n": "auris",
@@ -237,7 +241,11 @@
        "break": 15,
        "d": 0,
        "count": 2,
-       "side": true
+       "side": true,
+       "pair": [
+        "right",
+        "left"
+       ]
       },
       {
        "n": "lingua",
@@ -448,7 +456,11 @@
        "break": 80,
        "d": 2,
        "count": 2,
-       "bleed": 0.05
+       "bleed": 0.05,
+       "pair": [
+        "right",
+        "left"
+       ]
       },
       {
        "n": "intestinum",
@@ -529,6 +541,10 @@
         }
        ]
       }
+     ],
+     "pair": [
+      "right",
+      "left"
      ]
     },
     {
@@ -587,6 +603,10 @@
        "d": 0,
        "side": true
       }
+     ],
+     "pair": [
+      "right",
+      "left"
      ]
     },
     {
@@ -879,7 +899,16 @@
     }
    ]
   },
-  "_holds": "A hollow part's 'holds' is how many litres it holds when full (world data); which parts are hollow is what their definitions say is in them or moves through them."
+  "_holds": "A hollow part's 'holds' is how many litres it holds when full (world data); which parts are hollow is what their definitions say is in them or moves through them.",
+  "_pair": "A part that comes in two has 'pair': which copy is the body's right and which its left (world data).",
+  "germen": {
+   "mass": 0.005,
+   "material": "frons"
+  },
+  "flos": {
+   "mass": 0.01,
+   "material": "frons"
+  }
  },
  "animalia": {
   "_comment": "What a creature weighs (kg, a grown one), for when the magic must make one that is not there.",

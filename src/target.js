@@ -57,7 +57,7 @@ export function rank(ctx, np, act, opts = {}) {
     if (owner && !ownedBy(c, owner)) continue;
     if (opts.exclude && opts.exclude(c)) continue;
     let s = c.tier;
-    for (const st of np.desc || []) { const m = stateMatch(c, st); if (m === true) s += 2; if (m === false) s -= 2; }
+    for (const st of np.desc || []) { const m = stateMatch(c, st, ctx); if (m === true) s += 2; if (m === false) s -= 2; }
     if (np.mods?.includes('mine')) s += c.ownerP === ctx.caster ? 3 : -3;
     if (np.mods?.includes('alien') || np.mods?.includes('yours')) s += c.ownerP && c.ownerP !== ctx.caster ? 3 : -3;
     // to move or wield a thing, the one that can move is meant before the one that is one with the land
@@ -305,7 +305,16 @@ function ownedBy(c, o) {
   if (o.type === 'silva') return o.trees.includes(c.tree);
   return false;
 }
-export function stateMatch(c, st) {
+/** On the speaker's right or left (dexter, sinister: their rules, D.place): of a pair of a body's parts the copy the
+ *  world marks so; of anything else, which side of the speaker it lies, as the world is seen. */
+function sideMatch(c, st, ctx) {
+  if (c.type === 'part' && c.nodes?.some(n => n.pair)) return c.nodes.some(n => n.pair === st);
+  if (!ctx?.caster || !c.pos) return null;
+  const dx = c.pos.x - center(ctx.caster).x;
+  return Math.abs(dx) < 2 ? false : (st === 'right' ? dx > 0 : dx < 0);
+}
+export function stateMatch(c, st, ctx = null) {
+  if (st === 'right' || st === 'left') return sideMatch(c, st, ctx);
   if (c.type === 'door') {
     if (st === 'close') return !c.door.open; if (st === 'open') return c.door.open;
     if (st === 'burn') return c.door.fire > 0; if (st === 'detach') return !c.door.attached;
@@ -384,6 +393,10 @@ function candidates(ctx, np, act) {
       let nodes = partsNamed(p.body, part).filter(n => !regionOf(p.body, n)?.detached);
       // a broken part is still there, and still named: "cor meum" is your heart, broken or not
       if (!nodes.length) { nodes = []; walk(p.body.root, x => { if ((x.n === part || x.aka.includes(part)) && x.broken && !x.detached && !regionOf(p.body, x)?.detached) nodes.push(x); }); }
+      if (!nodes.length) continue;
+      // one of a pair named by its side (dexter, sinister: D.place) is that copy; else the first
+      const side = (np.desc || []).find(st => st === 'right' || st === 'left');
+      if (side && nodes.some(n => n.pair)) nodes = nodes.filter(n => n.pair === side);
       if (!nodes.length) continue;
       if (np.num !== 'pl') nodes = [nodes[0]];
       add({ type: 'part', p, ownerP: p, nodes, tier: EXACT + (p.body.dead ? -1 : 0), desc: `${label(ctx, p)} ${lemma}${np.num === 'pl' && nodes.length > 1 ? ` (${nodes.length})` : ''}`, pos: personPos(ctx, p) });

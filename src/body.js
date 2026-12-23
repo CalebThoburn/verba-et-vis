@@ -49,7 +49,7 @@ export function buildBody(things, D = null, kind = 'homo', kg = 0) {
     };
     for (const p of spec.parts || []) {
       const count = p.count || 1;
-      for (let k = 0; k < count; k++) node.children.push(make(p, `${path}/${p.as || p.n}${k ? k + 1 : ''}`));
+      for (let k = 0; k < count; k++) { const ch = make(p, `${path}/${p.as || p.n}${k ? k + 1 : ''}`); if (p.pair?.[k]) walk(ch, x => { x.pair ||= p.pair[k]; }); node.children.push(ch); }     // which of a pair (world data)
     }
     return node;
   };

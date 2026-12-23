@@ -56,7 +56,9 @@
    "tuus": "yours",
    "suus": "one's own",
    "omnis": "every",
-   "plenus": "full: holding all it can. To make a body plēnus, the magic moves into it as much of what is named with it in the ablative (plēnum aquā) as it can hold, short of bursting it; with nothing named, of the āēr all around it. A solid named is first ground to grains that run like water."
+   "plenus": "full: holding all it can. To make a body plēnus, the magic moves into it as much of what is named with it in the ablative (plēnum aquā) as it can hold, short of bursting it; with nothing named, of the āēr all around it. A solid named is first ground to grains that run like water.",
+   "dexter": "on the right: to the right of the speaker, as the world is seen; of a pair of a body's parts, the right one.",
+   "sinister": "on the left: to the left of the speaker, as the world is seen; of a pair of a body's parts, the left one."
   }
  },
  "verba": {
@@ -595,6 +597,48 @@
    "d": [
     "alium ferīre"
    ]
+  },
+  "laudo": {
+   "n": 2,
+   "d": [
+    "laudem dē aliquō dīcere"
+   ],
+   "note": "to praise"
+  },
+  "celebro": {
+   "n": 2,
+   "d": [
+    "laudem alicuius multīs dīcere"
+   ],
+   "note": "to celebrate, make famous"
+  },
+  "credo": {
+   "n": 2,
+   "d": [
+    "aliquid sine lūce sentīre"
+   ],
+   "note": "to believe: to perceive that something unseen is"
+  },
+  "tribuo": {
+   "n": 2,
+   "d": [
+    "aliquid alicui dare"
+   ],
+   "note": "to assign, grant"
+  },
+  "spumo": {
+   "n": 3,
+   "d": [
+    "āere plērī"
+   ],
+   "note": "to foam"
+  },
+  "pullulo": {
+   "n": 5,
+   "d": [
+    "germina ex sē facere"
+   ],
+   "note": "to sprout"
   }
  },
  "nomina": {
@@ -1305,6 +1349,144 @@
    "W": {
     "moveo": 15
    }
+  },
+  "femina": {
+   "n": 6,
+   "d": [
+    "homō in cuius ventre aliī hominēs fīunt"
+   ],
+   "note": "a woman"
+  },
+  "puer": {
+   "n": 4,
+   "d": [
+    "homō parvus"
+   ],
+   "note": "a child; in Latin chiefly a boy"
+  },
+  "puella": {
+   "n": 7,
+   "d": [
+    "fēmina parva"
+   ],
+   "note": "a girl"
+  },
+  "filius": {
+   "n": 7,
+   "d": [
+    "puer aut vir quī in ventre fēminae factus est"
+   ],
+   "note": "a son: every male is one"
+  },
+  "filia": {
+   "n": 7,
+   "d": [
+    "fēmina quae in ventre fēminae facta est"
+   ],
+   "note": "a daughter: every female is one"
+  },
+  "civitas": {
+   "n": 4,
+   "d": [
+    "multī hominēs quī in ūnō locō habitant"
+   ],
+   "note": "a community of citizens; there are no cities in this world, so it finds people"
+  },
+  "rex": {
+   "n": 5,
+   "d": [
+    "vir quī cīvitātem regit"
+   ]
+  },
+  "regina": {
+   "n": 7,
+   "d": [
+    "fēmina quae cīvitātem regit"
+   ]
+  },
+  "laus": {
+   "n": 1,
+   "d": [
+    "verba quibus aliquis magnus dīcitur"
+   ],
+   "note": "praise"
+  },
+  "humanum": {
+   "n": 5,
+   "d": [
+    "rēs hūmāna"
+   ],
+   "note": "what is human"
+  },
+  "multum": {
+   "n": 1,
+   "d": [
+    "rēs multa"
+   ],
+   "note": "much"
+  },
+  "rumor": {
+   "n": 1,
+   "d": [
+    "verba quae multī aliīs dīcunt"
+   ],
+   "note": "rumour, hearsay"
+  },
+  "pollex": {
+   "n": 7,
+   "d": [
+    "digitus magnus"
+   ],
+   "note": "the thumb"
+  },
+  "ros": {
+   "n": 4,
+   "d": [
+    "aqua quae ex āere in herbam cadit"
+   ],
+   "note": "dew"
+  },
+  "stilla": {
+   "n": 2,
+   "d": [
+    "ūmor parvus quī cadit"
+   ],
+   "note": "a drop"
+  },
+  "mare": {
+   "n": 2,
+   "d": [
+    "aqua multa et amāra quae magnam partem terrae tegit"
+   ],
+   "note": "the sea"
+  },
+  "pelagus": {
+   "n": 3,
+   "d": [
+    "mare quod procul ā terrā est"
+   ],
+   "note": "the open sea"
+  },
+  "germen": {
+   "n": 4,
+   "d": [
+    "pars herbae aut arboris nova quae crēscit"
+   ],
+   "note": "a bud, a shoot"
+  },
+  "flos": {
+   "n": 5,
+   "d": [
+    "pars herbae aut arboris mollis quae ex germine crēscit"
+   ],
+   "note": "a flower"
+  },
+  "advena": {
+   "n": 4,
+   "d": [
+    "homō quī ex aliō locō vēnit"
+   ],
+   "note": "a stranger, newcomer"
   }
  },
  "adiectiva": {
@@ -1373,6 +1555,41 @@
    "d": [
     "ex lignō factus"
    ]
+  },
+  "conspicuus": {
+   "n": 2,
+   "d": [
+    "quī ab omnibus vidētur"
+   ],
+   "note": "seen by all"
+  },
+  "humanus": {
+   "n": 4,
+   "d": [
+    "quī ex hominibus est"
+   ],
+   "note": "human"
+  },
+  "novus": {
+   "n": 1,
+   "d": [
+    "quī nōn diū est"
+   ],
+   "note": "new"
+  },
+  "formosus": {
+   "n": 3,
+   "d": [
+    "quī vīsus laudātur"
+   ],
+   "note": "beautiful: praised when seen"
+  },
+  "stupidus": {
+   "n": 1,
+   "d": [
+    "quī minus sentit"
+   ],
+   "note": "dull, stupid: who perceives less"
   }
  },
  "coniunctiones": {
@@ -1456,6 +1673,10 @@
   "dum": {
    "d": "while: this and that at the same time",
    "note": "the commands on either side of it are begun together, and each goes on until it is true (\"ambulā dum lapis in arborem movētur\"; \"dum lapis movētur, ambulā\")"
+  },
+  "tamen": {
+   "d": "yet, still: this, and nevertheless that",
+   "note": "as et"
   }
  }
 }

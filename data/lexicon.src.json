@@ -1244,6 +1244,255 @@
     "l": "lŏcūtŏr",
     "gen": "lŏcūtōrĭs"
    }
+  },
+  {
+   "l": "femina",
+   "d": 1,
+   "g": "f",
+   "gloss": "woman",
+   "ref": "person",
+   "q": {
+    "l": "fēmĭnă"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "puer",
+   "d": 2,
+   "g": "m",
+   "gen": "pueri",
+   "st": "puer",
+   "gloss": "boy, child",
+   "ref": "person",
+   "q": {
+    "l": "pŭĕr",
+    "gen": "pŭĕrī",
+    "st": "pŭĕr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "puella",
+   "d": 1,
+   "g": "f",
+   "gloss": "girl",
+   "ref": "person",
+   "q": {
+    "l": "pŭĕllă"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "filius",
+   "d": 2,
+   "g": "m",
+   "gloss": "son",
+   "ref": "person",
+   "q": {
+    "l": "fīlĭŭs"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "filia",
+   "d": 1,
+   "g": "f",
+   "gloss": "daughter",
+   "ref": "person",
+   "q": {
+    "l": "fīlĭă"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "ciuitas",
+   "d": 3,
+   "g": "f",
+   "gen": "ciuitatis",
+   "st": "ciuitat",
+   "gloss": "community, state, citizens",
+   "q": {
+    "l": "cīvĭtās",
+    "gen": "cīvĭtātĭs",
+    "st": "cīvĭtāt"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "rex",
+   "d": 3,
+   "g": "m",
+   "gen": "regis",
+   "st": "reg",
+   "gloss": "king",
+   "ref": "person",
+   "q": {
+    "l": "rēx",
+    "gen": "rēgĭs",
+    "st": "rēg"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "regina",
+   "d": 1,
+   "g": "f",
+   "gloss": "queen",
+   "ref": "person",
+   "q": {
+    "l": "rēgīnă"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "laus",
+   "d": 3,
+   "g": "f",
+   "gen": "laudis",
+   "st": "laud",
+   "gloss": "praise",
+   "q": {
+    "l": "laus",
+    "gen": "laudĭs",
+    "st": "laud"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "humanum",
+   "d": 2,
+   "g": "n",
+   "gloss": "what is human",
+   "q": {
+    "l": "hūmānŭm"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "multum",
+   "d": 2,
+   "g": "n",
+   "gloss": "much",
+   "q": {
+    "l": "mŭltŭm"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "rumor",
+   "d": 3,
+   "g": "m",
+   "gen": "rumoris",
+   "st": "rumor",
+   "gloss": "rumour, hearsay",
+   "q": {
+    "l": "rūmŏr",
+    "gen": "rūmōrĭs",
+    "st": "rūmōr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "pollex",
+   "d": 3,
+   "g": "m",
+   "gen": "pollicis",
+   "st": "pollic",
+   "gloss": "thumb",
+   "q": {
+    "l": "pŏllĕx",
+    "gen": "pŏllĭcĭs",
+    "st": "pŏllĭc"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "ros",
+   "d": 3,
+   "g": "m",
+   "gen": "roris",
+   "st": "ror",
+   "gloss": "dew",
+   "q": {
+    "l": "rōs",
+    "gen": "rōrĭs",
+    "st": "rōr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "stilla",
+   "d": 1,
+   "g": "f",
+   "gloss": "drop",
+   "q": {
+    "l": "stīllă"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "mare",
+   "d": 3,
+   "g": "n",
+   "gen": "maris",
+   "st": "mar",
+   "i": true,
+   "gloss": "sea",
+   "q": {
+    "l": "mărĕ",
+    "gen": "mărĭs",
+    "st": "măr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "pelagus",
+   "d": 2,
+   "g": "m",
+   "gloss": "the open sea",
+   "q": {
+    "l": "pĕlăgŭs"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "germen",
+   "d": 3,
+   "g": "n",
+   "gen": "germinis",
+   "st": "germin",
+   "gloss": "bud, shoot",
+   "q": {
+    "l": "gĕrmĕn",
+    "gen": "gĕrmĭnĭs",
+    "st": "gĕrmĭn"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "flos",
+   "d": 3,
+   "g": "m",
+   "gen": "floris",
+   "st": "flor",
+   "gloss": "flower",
+   "q": {
+    "l": "flōs",
+    "gen": "flōrĭs",
+    "st": "flōr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "aduena",
+   "d": 1,
+   "g": "m",
+   "gloss": "stranger, newcomer",
+   "ref": "person",
+   "q": {
+    "l": "ădvĕnă"
+   },
+   "from": "hand: Verba et Vis"
   }
  ],
  "adjectives": [
@@ -1492,6 +1741,83 @@
    "q": {
     "l": "plēnŭs",
     "st": "plēn"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "conspicuus",
+   "d": 12,
+   "st": "conspicu",
+   "gloss": "seen by all",
+   "q": {
+    "l": "cōnspĭcŭŭs",
+    "st": "cōnspĭcŭ"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "humanus",
+   "d": 12,
+   "st": "human",
+   "gloss": "human",
+   "q": {
+    "l": "hūmānŭs",
+    "st": "hūmān"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "nouus",
+   "d": 12,
+   "st": "nou",
+   "gloss": "new",
+   "q": {
+    "l": "nŏvŭs",
+    "st": "nŏv"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "formosus",
+   "d": 12,
+   "st": "formos",
+   "gloss": "beautiful",
+   "q": {
+    "l": "fōrmōsŭs",
+    "st": "fōrmōs"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "stupidus",
+   "d": 12,
+   "st": "stupid",
+   "gloss": "dull, stupid",
+   "q": {
+    "l": "stŭpĭdŭs",
+    "st": "stŭpĭd"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "dexter",
+   "d": 12,
+   "st": "dexter",
+   "gloss": "right",
+   "q": {
+    "l": "dĕxtĕr",
+    "st": "dĕxtĕr"
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "sinister",
+   "d": 12,
+   "st": "sinistr",
+   "gloss": "left",
+   "q": {
+    "l": "sĭnĭstĕr",
+    "st": "sĭnĭstr"
    },
    "from": "hand: Verba et Vis"
   }
@@ -2487,6 +2813,128 @@
     ]
    },
    "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "laudo",
+   "c": 1,
+   "pp": [
+    "laudo",
+    "laudare",
+    "laudaui",
+    "laudatum"
+   ],
+   "gloss": "praise",
+   "q": {
+    "pp": [
+     "laudō",
+     "laudārĕ",
+     "laudāvī",
+     "laudātŭm"
+    ]
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "celebro",
+   "c": 1,
+   "pp": [
+    "celebro",
+    "celebrare",
+    "celebraui",
+    "celebratum"
+   ],
+   "gloss": "celebrate",
+   "q": {
+    "pp": [
+     "cĕlĕbrō",
+     "cĕlĕbrārĕ",
+     "cĕlĕbrāvī",
+     "cĕlĕbrātŭm"
+    ]
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "credo",
+   "c": 3,
+   "pp": [
+    "credo",
+    "credere",
+    "credidi",
+    "creditum"
+   ],
+   "gloss": "believe",
+   "q": {
+    "pp": [
+     "crēdō",
+     "crēdĕrĕ",
+     "crēdĭdī",
+     "crēdĭtŭm"
+    ]
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "tribuo",
+   "c": 3,
+   "pp": [
+    "tribuo",
+    "tribuere",
+    "tribui",
+    "tributum"
+   ],
+   "gloss": "assign, grant",
+   "q": {
+    "pp": [
+     "trĭbŭō",
+     "trĭbŭĕrĕ",
+     "trĭbŭī",
+     "trĭbūtŭm"
+    ]
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "spumo",
+   "c": 1,
+   "pp": [
+    "spumo",
+    "spumare",
+    "spumaui",
+    "spumatum"
+   ],
+   "gloss": "foam",
+   "intr": true,
+   "q": {
+    "pp": [
+     "spūmō",
+     "spūmārĕ",
+     "spūmāvī",
+     "spūmātŭm"
+    ]
+   },
+   "from": "hand: Verba et Vis"
+  },
+  {
+   "l": "pullulo",
+   "c": 1,
+   "pp": [
+    "pullulo",
+    "pullulare",
+    "pullulaui",
+    "pullulatum"
+   ],
+   "gloss": "sprout",
+   "intr": true,
+   "q": {
+    "pp": [
+     "pŭllŭlō",
+     "pŭllŭlārĕ",
+     "pŭllŭlāvī",
+     "pŭllŭlātŭm"
+    ]
+   },
+   "from": "hand: Verba et Vis"
   }
  ],
  "particles": {
@@ -2608,7 +3056,19 @@
    "ista",
    "istud",
    "istum",
-   "istam"
+   "istam",
+   "ipse",
+   "ipsa",
+   "ipsum",
+   "ipsius",
+   "ipsi",
+   "ipsam",
+   "ipsos",
+   "ipsas",
+   "ipsorum",
+   "ipsarum",
+   "ipsis",
+   "ipso"
   ],
   "q": {
    "non": "nōn",
@@ -2733,7 +3193,19 @@
    "denique": "dēnĭquĕ",
    "tandem": "tăndĕm",
    "mox": "mŏx",
-   "deinceps": "dĕincĕps"
+   "deinceps": "dĕincĕps",
+   "ipse": "ĭpsĕ",
+   "ipsa": "ĭpsă",
+   "ipsum": "ĭpsŭm",
+   "ipsius": "ĭpsīŭs",
+   "ipsi": "ĭpsī",
+   "ipsam": "ĭpsăm",
+   "ipsos": "ĭpsōs",
+   "ipsas": "ĭpsās",
+   "ipsorum": "ĭpsōrŭm",
+   "ipsarum": "ĭpsārŭm",
+   "ipsis": "ĭpsīs",
+   "ipso": "ĭpsō"
   }
  }
 }
